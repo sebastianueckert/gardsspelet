@@ -18,6 +18,7 @@ export default defineConfig({
         description: 'Ett gårdsspel', start_url: './', scope: './',
         display: 'fullscreen', orientation: 'landscape', background_color: '#6f9e4c', theme_color: '#3b2430',
         icons: [
+          { src: 'app-icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
           { src: 'app-icon.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
           { src: 'app-icon.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],

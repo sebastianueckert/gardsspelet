@@ -1,6 +1,10 @@
 {
   "sheets": [
-    "ground"
+    "animals",
+    "ground",
+    "icons",
+    "people",
+    "things"
   ],
   "pictures": [
     "ground.autumn",

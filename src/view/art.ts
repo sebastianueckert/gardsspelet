@@ -4,7 +4,7 @@ import { Rectangle, Texture } from 'pixi.js';
 interface Frame { x: number; y: number; w: number; h: number; ax: number; ay: number }
 interface Sheet { frames: Record<string, Frame>; anims?: Record<string, { frames: string[]; ms: number; loop?: boolean }>; spots?: Record<string, [number, number][]> }
 export interface Pic { tex: Texture; ax: number; ay: number }
-export interface Anim { pics: Pic[]; ms: number; loop: boolean }
+export interface Anim { pics: Pic[]; ids: string[]; ms: number; loop: boolean }
 
 /** The plain name is the summer picture. */
 const SEASON_ORDER = ['', '.summer'];
@@ -45,7 +45,10 @@ export class Art {
         }
         Object.assign(art.spots, sheet.spots);
         for (const [id, a] of Object.entries(sheet.anims ?? {}))
-          art.anims.set(id, { pics: a.frames.map((f) => art.pics.get(f)!).filter(Boolean), ms: a.ms, loop: a.loop ?? true });
+        {
+          const ids = a.frames.filter((f) => art.pics.has(f));
+          if (ids.length) art.anims.set(id, { ids, pics: ids.map((f) => art.pics.get(f)!), ms: a.ms, loop: a.loop ?? true });
+        }
       }),
       ...list.pictures.map(async (name) => {
         const img = await image(`${base}${name}.png`);
@@ -58,20 +61,18 @@ export class Art {
   private find(name: string, season: string): string | undefined {
     return [`.${season}`, ...SEASON_ORDER].map((s) => name + s).find((n) => this.pics.has(n));
   }
-  has(name: string, season = 'summer') { return this.find(name, season) !== undefined || this.anims.has(name); }
+  has(name: string, season = 'summer') { return this.find(name, season) !== undefined || this.anims.has(`${name}.${season}`) || this.anims.has(name); }
 
   pic(name: string, season = 'summer'): Pic {
     const id = this.find(name, season);
     if (id) return this.pics.get(id)!;
     const anim = this.anims.get(name);
-    if (anim?.pics.length) return anim.pics[0];
+    if (anim) return anim.pics[0];
     return this.standIn(name);
   }
 
-  anim(name: string): Anim {
-    const a = this.anims.get(name);
-    if (a?.pics.length) return a;
-    return { pics: [this.pic(name)], ms: 200, loop: true };
+  anim(name: string, season = 'summer'): Anim {
+    return this.anims.get(`${name}.${season}`) ?? this.anims.get(name) ?? { pics: [this.pic(name, season)], ids: [name], ms: 200, loop: true };
   }
 
   /** A picture for the menus, as an address an <img> can show. */

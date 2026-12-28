@@ -10,14 +10,15 @@ const covers = (t: Thing, x: number, y: number) => {
 };
 export const thingAt = (g: GameState, x: number, y: number) => g.things.find((t) => covers(t, x, y));
 
+/** 0 = blocked, 1 = open, 2 = a field: the farmer rather walks round it. */
 function walkMap(things: Thing[]): Uint8Array {
   const open = new Uint8Array(WORLD.w * WORLD.h);
   for (let y = 0; y < WORLD.h; y++) for (let x = 0; x < WORLD.w; x++) open[y * WORLD.w + x] = isWild(x, y) ? 0 : 1;
   for (const t of things) {
     const s = sizeOf(t.kind);
-    if (!s.solid) continue;
+    const mark = s.solid ? 0 : 2;
     for (let y = t.y; y < t.y + s.h; y++) for (let x = t.x; x < t.x + s.w; x++)
-      if (x >= 0 && y >= 0 && x < WORLD.w && y < WORLD.h) open[y * WORLD.w + x] = 0;
+      if (x >= 0 && y >= 0 && x < WORLD.w && y < WORLD.h) open[y * WORLD.w + x] = open[y * WORLD.w + x] && mark;
   }
   return open;
 }
@@ -37,7 +38,7 @@ export function workSpots(t: Thing): Point[] {
 /** Shortest walk with 8 directions and no corner cutting. Includes the end, not the start. Null when there is no way. */
 export function findPath(things: Thing[], from: Point, goals: Point[]): Point[] | null {
   const W = WORLD.w, open = walkMap(things);
-  const at = (x: number, y: number) => x >= 0 && y >= 0 && x < W && y < WORLD.h && open[y * W + x] === 1;
+  const at = (x: number, y: number) => x >= 0 && y >= 0 && x < W && y < WORLD.h && open[y * W + x] > 0;
   const goal = new Set(goals.filter((p) => at(p.x, p.y)).map((p) => p.y * W + p.x));
   if (!goal.size) return null;
   const start = from.y * W + from.x;
@@ -62,7 +63,7 @@ export function findPath(things: Thing[], from: Point, goals: Point[]): Point[] 
       if (!dx && !dy) continue;
       const x = cx + dx, y = cy + dy;
       if (!at(x, y) || (dx && dy && (!at(cx + dx, cy) || !at(cx, cy + dy)))) continue;
-      const n = y * W + x, d = dist[cur] + (dx && dy ? Math.SQRT2 : 1);
+      const n = y * W + x, d = dist[cur] + (dx && dy ? Math.SQRT2 : 1) * (open[n] === 2 ? 3 : 1);
       if (d < dist[n] - 1e-9) { dist[n] = d; prev[n] = cur; queue.push(n); }
     }
   }
@@ -74,7 +75,7 @@ function reachable(things: Thing[], from: Point): Set<number> {
   const seen = new Set([start]);
   for (const c of seen) {
     const x = c % W;
-    for (const n of [c - W, c + W, ...(x > 0 ? [c - 1] : []), ...(x < W - 1 ? [c + 1] : [])]) if (open[n] === 1) seen.add(n);
+    for (const n of [c - W, c + W, ...(x > 0 ? [c - 1] : []), ...(x < W - 1 ? [c + 1] : [])]) if (open[n] > 0) seen.add(n);
   }
   return seen;
 }

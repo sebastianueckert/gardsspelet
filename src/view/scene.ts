@@ -1,5 +1,5 @@
 import { Application, Container, Graphics, Sprite, Texture } from 'pixi.js';
-import { ANIMALS, WORLD } from '../data/balance';
+import { ANIMALS, CART_SECONDS, WORLD } from '../data/balance';
 import { calendar } from '../core/rules';
 import { placeProblem, sizeOf, thingAt, type Point } from '../core/grid';
 import type { Animal, GameState, Thing } from '../core/state';
@@ -10,8 +10,8 @@ export const TILE = 24;
 const MAX_ZOOM = 10;
 
 interface Look { body: Sprite; shadow?: Sprite; soil?: Sprite }
-interface HenLook { body: Sprite; x: number; y: number; tx: number; ty: number; wait: number; left: boolean; act: string; t: number }
-interface Fly { node: Container; x: number; y: number; t: number; life: number; rise: number }
+interface HenLook { body: Sprite; shadow: Sprite; x: number; y: number; tx: number; ty: number; wait: number; left: boolean; act: string; t: number }
+interface Fly { node: Container; x: number; y: number; t: number; life: number; rise: number; anim?: Anim }
 
 function put(s: Sprite, p: Pic): void {
   s.texture = p.tex;
@@ -33,8 +33,10 @@ export class Scene {
   private hens = new Map<number, HenLook>();
   private bubbleOf = new Map<number, Container & { key?: string }>();
   private farmerBody = new Sprite();
-  private farmerShadow = new Graphics().ellipse(0, 0, 8, 3).fill({ color: 0x1d2b22, alpha: 0.28 });
+  private farmerShadow = new Sprite();
   private flies: Fly[] = [];
+  private bits: { body: Sprite; x: number; y: number; vx: number; vy: number; t: number; kind: string }[] = [];
+  private smokeIn = 0;
   private glints: { body: Sprite; t: number }[] = [];
   private clock = 0;
   private season = '';
@@ -53,7 +55,7 @@ export class Scene {
     this.things.addChild(this.farmerBody);
     const dpr = window.devicePixelRatio || 1;
     this.zoom = this.fit(Math.round((Math.min(innerWidth / 640, innerHeight / 400)) * dpr));
-    this.camX = 17 * TILE; this.camY = 11.6 * TILE;
+    this.camX = 17 * TILE; this.camY = 10.85 * TILE;
     this.setSeason(true);
   }
 
@@ -152,6 +154,35 @@ export class Scene {
     }
   }
 
+  /** Chimney smoke, butterflies, falling leaves and snow. Only for looks. */
+  private weather(dt: number) {
+    const house = this.g.things.find((t) => t.kind === 'house');
+    if (house && (this.smokeIn -= dt) < 0 && this.art.has('fx.smoke')) {
+      this.smokeIn = 1.1;
+      const s = sizeOf('house'), [dx, dy] = this.art.spots['house.smoke']?.[0] ?? [0, -100];
+      const body = new Sprite();
+      this.fly(body, (house.x + s.w / 2) * TILE + dx, (house.y + s.h) * TILE + dy, 3, 26, this.art.anim('fx.smoke'));
+    }
+    const [kind, want] = ({ spring: ['butterfly.yellow', 4], summer: ['butterfly.white', 6], autumn: ['fx.leaf', 12], winter: ['fx.snow.0', 60] } as Record<string, [string, number]>)[this.season];
+    if (!this.art.has(kind)) return;
+    const W = WORLD.w * TILE, H = WORLD.h * TILE, flutter = kind.startsWith('butterfly');
+    this.bits = this.bits.filter((b) => { if (b.kind !== kind) b.body.destroy(); return b.kind === kind; });
+    while (this.bits.length < want) {
+      const body = new Sprite();
+      this.fx.addChild(body);
+      this.bits.push({ body, kind, x: Math.random() * W, y: Math.random() * H, vx: flutter ? 12 : 8, vy: flutter ? 0 : kind === 'fx.leaf' ? 16 : 22, t: Math.random() * 9 });
+    }
+    for (const [i, b] of this.bits.entries()) {
+      b.t += dt;
+      if (flutter && Math.random() < dt) { const a = Math.random() * 6.28; b.vx = Math.cos(a) * 18; b.vy = Math.sin(a) * 12; }
+      b.x = (b.x + (b.vx + Math.sin(b.t * 2 + i) * 8) * dt + W) % W;
+      b.y = (b.y + (b.vy + (flutter ? Math.sin(b.t * 5) * 10 : 0)) * dt + H) % H;
+      const name = kind === 'butterfly.white' && i % 2 ? 'butterfly.blue' : kind;
+      put(b.body, this.frame(this.art.anim(name), b.t));
+      b.body.position.set(Math.round(b.x), Math.round(b.y));
+    }
+  }
+
   private syncThings() {
     const alive = new Set<number>();
     for (const t of this.g.things) {
@@ -167,6 +198,7 @@ export class Scene {
       const s = sizeOf(t.kind), x = (t.x + s.w / 2) * TILE, y = (t.y + s.h) * TILE;
       const lifted = this.ghost?.id === t.id;
       l.body.position.set(x, y);
+      l.body.scale.x = 1;
       l.body.zIndex = y - (t.kind === 'plot' ? 10 : 1);
       l.body.alpha = lifted ? 0.25 : 1;
       if (t.kind === 'plot') {
@@ -180,10 +212,12 @@ export class Scene {
           put(l.body, this.art.has(`${crop}.sway`) ? this.frame(this.art.anim(`${crop}.sway`), this.clock + t.x * 0.23) : this.art.pic(crop));
         }
       } else {
+        if (t.kind === 'cart' && this.g.cart) { this.driveCart(l, x, y); continue; }
         const full = t.kind === 'cart' && !this.g.cart && Object.values(this.g.stock).some((n) => n > 0) && this.art.has('cart.full');
-        put(l.body, this.art.pic(full ? 'cart.full' : t.kind, this.season));
+        const moving = { laundry: 'laundry.sway', flagpole: 'flag.wave', appletree: 'appletree.wind' }[t.kind];
+        const live = moving && (t.kind !== 'appletree' || this.season === 'summer') && this.art.has(moving);
+        put(l.body, live ? this.frame(this.art.anim(moving, this.season), this.clock + t.x) : this.art.pic(full ? 'cart.full' : t.kind, this.season));
         if (l.shadow) { put(l.shadow, this.art.pic(`${t.kind}.shadow`, this.season)); l.shadow.position.set(x, y); }
-        if (t.kind === 'cart') this.driveCart(l, x, y);
       }
     }
     for (const [id, l] of this.looks) if (!alive.has(id)) { l.body.destroy(); l.soil?.destroy(); l.shadow?.destroy(); this.looks.delete(id); }
@@ -191,13 +225,14 @@ export class Scene {
 
   /** The cart rolls down the road out of the picture and comes back. */
   private driveCart(l: Look, x: number, y: number) {
-    const c = this.g.cart;
-    const far = 170;
-    const k = c ? (c.left > 4 ? (6 - c.left) / 2 : c.left > 2 ? 1 : c.left / 2) : 0;
-    const e = k * k * (3 - 2 * k);
-    l.body.position.set(x, y + e * far);
+    const left = this.g.cart!.left, away = left > CART_SECONDS / 2;
+    const k = Math.min(1, (away ? CART_SECONDS - left : left) / (CART_SECONDS / 2 - 0.4));
+    const e = k * k;
+    put(l.body, this.frame(this.art.anim('cart.horse.walk', this.season), this.clock));
+    l.body.scale.x = away ? 1 : -1;
+    l.body.position.set(Math.round(x + e * 110), Math.round(y + e * 190));
     l.body.zIndex = l.body.y;
-    if (l.shadow) l.shadow.position.set(x, y + e * far);
+    if (l.shadow) { put(l.shadow, this.art.pic('cart.horse.shadow', this.season)); l.shadow.position.copyFrom(l.body.position); }
   }
 
   private syncHens(dt: number) {
@@ -209,7 +244,9 @@ export class Scene {
       let h = this.hens.get(a.id);
       if (!h) {
         const x = (home.x + s.w / 2) * TILE, y = (home.y + s.h) * TILE + 8;
-        h = { body: new Sprite(), x, y, tx: x, ty: y, wait: 0, left: false, act: 'idle', t: 0 };
+        h = { body: new Sprite(), shadow: new Sprite(), x, y, tx: x, ty: y, wait: 0, left: false, act: 'idle', t: 0 };
+        put(h.shadow, this.art.pic('hen.shadow'));
+        this.shadows.addChild(h.shadow);
         this.things.addChild(h.body);
         this.hens.set(a.id, h);
       }
@@ -235,23 +272,27 @@ export class Scene {
       put(h.body, this.frame(anim, h.t));
       h.body.scale.x = h.left ? -1 : 1;
       h.body.position.set(Math.round(h.x), Math.round(h.y));
+      h.shadow.position.copyFrom(h.body.position);
       h.body.zIndex = h.y;
     }
-    for (const [id, h] of this.hens) if (!this.g.animals.some((a) => a.id === id)) { h.body.destroy(); this.hens.delete(id); }
+    for (const [id, h] of this.hens) if (!this.g.animals.some((a) => a.id === id)) { h.body.destroy(); h.shadow.destroy(); this.hens.delete(id); }
   }
 
   private syncFarmer() {
     const f = this.farmer, look = this.g.farmer.look;
     const side = f.facing === 'left' || f.facing === 'right';
     const names = [`farmer.${look}.${f.action}.${f.facing}`, ...(side ? [`farmer.${look}.${f.action}.right`] : []), `farmer.${look}.${f.action}`, `farmer.${look}.idle.${f.facing}`, `farmer.${look}.idle.right`, `farmer.${look}.idle.down`];
-    const name = names.find((n) => this.art.has(n)) ?? `farmer.${look}.idle.down`;
-    const anim = this.art.anim(name);
+    const name = names.find((n) => this.art.has(n, this.season)) ?? `farmer.${look}.idle.down`;
+    const anim = this.art.anim(name, this.season);
     put(this.farmerBody, this.frame(anim, this.clock));
     this.farmerBody.scale.x = f.facing === 'left' && !name.endsWith('.left') ? -1 : 1;
     const x = (f.x + 0.5) * TILE, y = (f.y + 0.8) * TILE;
     this.farmerBody.position.set(Math.round(x), Math.round(y));
-    this.farmerBody.zIndex = y;
-    this.farmerShadow.position.set(x, y);
+    // A crop is one tall picture, so inside a field the farmer is drawn on top of it.
+    const field = thingAt(this.g, Math.floor(f.x + 0.5), Math.floor(f.y + 0.8));
+    this.farmerBody.zIndex = field?.kind === 'plot' ? Math.max(y, (field.y + 2) * TILE) : y;
+    put(this.farmerShadow, this.art.pic('farmer.shadow'));
+    this.farmerShadow.position.set(Math.round(x), Math.round(y));
   }
 
   private bubble(id: number, icon: string | null, x: number, y: number) {
@@ -321,9 +362,9 @@ export class Scene {
   drops(x: number, y: number, colour: number) {
     for (let i = 0; i < 10; i++) this.fly(new Graphics().rect(0, 0, 2, 3).fill(colour), x + (Math.random() - 0.5) * 40, y - 24 + Math.random() * 10, 0.3 + Math.random() * 0.3, -18);
   }
-  private fly(node: Container, x: number, y: number, life: number, rise: number) {
+  private fly(node: Container, x: number, y: number, life: number, rise: number, anim?: Anim) {
     this.fx.addChild(node); node.position.set(x, y);
-    this.flies.push({ node, x, y, t: 0, life, rise });
+    this.flies.push({ node, x, y, t: 0, life, rise, anim });
   }
   center(id: number): Point {
     const t = this.g.things.find((q) => q.id === id);
@@ -338,6 +379,7 @@ export class Scene {
     if (this.ground.alpha < 1) this.ground.alpha = Math.min(1, this.ground.alpha + dt / 2);
     this.placeCamera();
     this.glitter(dt);
+    this.weather(dt);
     this.syncThings();
     this.syncHens(dt);
     this.syncFarmer();
@@ -348,6 +390,7 @@ export class Scene {
       f.t += dt;
       const k = f.t / f.life;
       if (k >= 1) { f.node.destroy(); return false; }
+      if (f.anim) put(f.node as Sprite, f.anim.pics[Math.min(f.anim.pics.length - 1, Math.floor(k * f.anim.pics.length))]);
       f.node.y = f.y - f.rise * k; f.node.alpha = Math.min(1, (1 - k) * 2.5);
       return true;
     });

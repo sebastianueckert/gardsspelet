@@ -52,6 +52,10 @@ export const BUILDINGS: Record<string, Building> = {
   plot: { w: 2, h: 2, solid: false },
   barn: { w: 5, h: 3, solid: true },
   stall: { w: 3, h: 2, solid: true },
+  flagpole: { w: 1, h: 1, solid: true },
+  appletree: { w: 1, h: 1, solid: true },
+  laundry: { w: 3, h: 1, solid: true },
+  woodpile: { w: 2, h: 1, solid: true },
 };
 
 export interface ShopItem {
@@ -95,7 +99,12 @@ export const START = {
   things: [
     { kind: 'house', x: 11, y: 5 },
     { kind: 'henhouse', x: 6, y: 9 },
-    { kind: 'cart', x: 17, y: 18 },
+    { kind: 'cart', x: 17, y: 16 },
+    { kind: 'flagpole', x: 18, y: 8 },
+    { kind: 'appletree', x: 8, y: 7 },
+    { kind: 'appletree', x: 5, y: 7 },
+    { kind: 'laundry', x: 20, y: 7 },
+    { kind: 'woodpile', x: 9, y: 6 },
     { kind: 'plot', x: 20, y: 11 },
     { kind: 'plot', x: 22, y: 11 },
     { kind: 'plot', x: 20, y: 13 },

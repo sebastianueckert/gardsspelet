@@ -35,7 +35,7 @@ export class UI {
   private root = document.getElementById('ui')!;
   private when = h('span');
   private coins = h('span', { class: 'coins' });
-  private sun = h('i', { class: 'daypart' });
+  private sun = h('i', { class: 'daypart' }, h('img', { alt: '' }));
   private catalogueButton: HTMLElement;
   private seeds = h('div', { class: 'seeds' });
   private placeBar = h('div', { class: 'placebar box' });
@@ -74,6 +74,7 @@ export class UI {
       this.coins.textContent = num(this.g.coins);
       this.sun.style.setProperty('--part', String(c.part));
       this.sun.dataset.season = c.season;
+      this.sun.firstElementChild!.setAttribute('src', this.art.url(this.art.has(`icon.season.${c.season}`) ? `icon.season.${c.season}` : 'icon.coin'));
       const fresh = Object.keys(SHOP).filter((i) => ['ready', 'poor'].includes(shopStatus(this.g, i)) && !this.g.seen.includes(i));
       this.catalogueButton.classList.toggle('new', fresh.length > 0);
     }
@@ -192,7 +193,16 @@ export class UI {
     const say = h('p', {}, a.petRest > 0 ? sv.petRest : sv.petHint);
     const drawHearts = () => heartRow.replaceChildren(...Array.from({ length: MAX_TRUST }, (_, i) => this.icon(i < hearts(a) ? 'icon.heart' : 'icon.heart.empty', 'big')));
     drawHearts();
-    const pic = this.icon(this.art.has(`hen.${a.colour}.close`) ? `hen.${a.colour}.close` : `hen.${a.colour}.idle`, 'closeup');
+    const pic = this.icon(`hen.${a.colour}.close`, 'closeup');
+    // The close-up blinks and looks around, and closes its eyes when it is stroked.
+    let happy = 0, step = 0;
+    const live = () => {
+      if (!pic.isConnected && step) return;
+      const anim = this.art.anim(`hen.${a.colour}.close.${happy-- > 0 ? 'happy' : 'idle'}`);
+      pic.setAttribute('src', this.art.url(anim.ids[step++ % anim.ids.length]));
+      setTimeout(live, anim.ms);
+    };
+    live();
     const stage = h('div', { class: 'stage' }, pic);
     let way = 0;
     stage.addEventListener('pointermove', (e) => {
@@ -201,6 +211,7 @@ export class UI {
       pic.style.transform = `rotate(${Math.sin(way / 40) * 3}deg) scaleY(${1 - Math.abs(Math.sin(way / 60)) * 0.04})`;
       if (way < 350) return;
       way = 0;
+      happy = 8;
       if (this.act.pet(a.id)) {
         say.textContent = sv.petHappy;
         for (let i = 0; i < 5; i++) {

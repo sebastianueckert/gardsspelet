@@ -6,7 +6,7 @@ const from = process.argv[2];
 if (!from) throw new Error('Give the folder with the artwork');
 mkdirSync('public/art', { recursive: true });
 for (const f of readdirSync(from)) {
-  if (f === 'app-icon.png') copyFileSync(join(from, f), 'public/app-icon.png');
+  if (f.startsWith('app-icon')) copyFileSync(join(from, f), join('public', f));
   else if (/\.(png|json)$/.test(f)) copyFileSync(join(from, f), join('public/art', f));
 }
 const all = readdirSync('public/art').filter((f) => f.endsWith('.png')).map((f) => f.slice(0, -4)).sort();

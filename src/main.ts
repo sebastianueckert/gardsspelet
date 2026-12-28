@@ -56,6 +56,7 @@ async function start() {
     Art.load(),
     app.init({ resizeTo: window, resolution: window.devicePixelRatio || 1, autoDensity: true, antialias: false, background: 0x6f9e4c, preference: 'webgl' }),
     document.fonts.load('600 20px "Pixelify Sans"'),
+    document.fonts.load('600 20px "Figures"', '0'),
   ]);
   document.body.prepend(app.canvas);
 
@@ -87,7 +88,7 @@ async function start() {
 
   // --- placing and moving -------------------------------------------------------
   let placing: { item?: string; id?: number; name: string } | null = null;
-  const nameOf = (kind: string) => sv.shop[kind]?.[0] ?? (kind === 'henhouse' ? 'Hönshus' : kind);
+  const nameOf = (kind: string) => sv.shop[kind]?.[0] ?? sv.things[kind] ?? kind;
   function startPlacing(kind: string, item?: string, id?: number) {
     // New fields start next to the old ones, everything else near the middle of the screen.
     const field = kind === 'plot' ? g.things.filter((t) => t.kind === 'plot') : [];

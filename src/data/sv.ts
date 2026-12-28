@@ -14,6 +14,7 @@ export const sv = {
     stall: ['Marknadsstånd', '10 % bättre betalt'],
   } as Record<string, [string, string]>,
   coming: { mill: 'Kvarn', cow: 'Ko' } as Record<string, string>,
+  things: { henhouse: 'Hönshus', flagpole: 'Flaggstång', appletree: 'Äppelträd', laundry: 'Tvättlina', woodpile: 'Vedtrave' } as Record<string, string>,
   comingSoon: 'Kommer till år 2',
   buy: 'Köp', soldOut: 'Du har alla', notYet: (season: string, year: number) => `Kommer i ${season.toLowerCase()}, år ${year}`,
   needs: (n: number, have: number, good: string) => `${good}: ${have} av ${n}`,
