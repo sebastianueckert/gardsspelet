@@ -1,0 +1,237 @@
+import '@fontsource/pixelify-sans/latin-500.css';
+import '@fontsource/pixelify-sans/latin-600.css';
+import './ui/style.css';
+import { Application } from 'pixi.js';
+import { registerSW } from 'virtual:pwa-register';
+import { BUILDINGS, GOODS, SHOP } from './data/balance';
+import { sv } from './data/sv';
+import { buy, move, pet, plotJob, rename, sell, shopStatus, tick, type GameEvent } from './core/rules';
+import { placeProblem, sizeOf, suggestSpot } from './core/grid';
+import { newGame, type Animal, type GameState } from './core/state';
+import { Store } from './save/store';
+import { Art } from './view/art';
+import { Farmer } from './view/farmer';
+import { Scene, TILE } from './view/scene';
+import { touch } from './view/touch';
+import { UI, h } from './ui/ui';
+
+const store = new Store(localStorage, __APP_VERSION__);
+let applyUpdate: (() => void) | null = null;
+
+/** Two open windows would overwrite each other's farm, so only one may run. */
+async function onlyOne(): Promise<boolean> {
+  if (!navigator.locks) return true;
+  return new Promise((ok) => {
+    void navigator.locks.request('liv-pa-angen', { ifAvailable: true }, (lock) => {
+      ok(!!lock);
+      return lock ? new Promise<void>(() => {}) : undefined;
+    });
+  });
+}
+
+function download(text: string) {
+  const a = h('a', { href: URL.createObjectURL(new Blob([text], { type: 'application/json' })), download: `liv-pa-angen-${new Date().toISOString().slice(0, 10)}.json` });
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.getAttribute('href')!), 10_000);
+}
+
+async function start() {
+  // Changes nothing while playing: a new version waits until the game is closed or the button is pressed.
+  const updateSW = registerSW({ onNeedRefresh: () => { applyUpdate = () => { save(); void updateSW(true); }; if (ui) ui.toast(sv.update); } });
+  if (!(await onlyOne())) return UI.stop(sv.blocked.twice);
+
+  const loaded = store.load();
+  if (loaded.kind === 'blocked') {
+    const file = h('input', { type: 'file', accept: '.json,application/json' }) as HTMLInputElement;
+    file.addEventListener('change', async () => {
+      try { store.import(await file.files![0].text()); location.reload(); } catch { alertBad.hidden = false; }
+    });
+    const alertBad = h('p', { hidden: true }, sv.importBad);
+    return UI.stop(sv.blocked[loaded.reason], loaded.reason === 'broken' && h('div', {}, file, alertBad));
+  }
+  const g: GameState = loaded.kind === 'ok' ? loaded.state : newGame();
+
+  const app = new Application();
+  const [art] = await Promise.all([
+    Art.load(),
+    app.init({ resizeTo: window, resolution: window.devicePixelRatio || 1, autoDensity: true, antialias: false, background: 0x6f9e4c, preference: 'webgl' }),
+    document.fonts.load('600 20px "Pixelify Sans"'),
+  ]);
+  document.body.prepend(app.canvas);
+
+  let saveFailed = false, replaced = false;
+  function save() {
+    if (replaced) return;
+    try { store.save(g); saveFailed = false; } catch (e) {
+      console.error(e);
+      if (!saveFailed) ui?.toast(sv.saveFailed);
+      saveFailed = true;
+    }
+  }
+
+  const farmer = new Farmer(g, () => ui!.seed, onEvents, () => ui!.toast(sv.noWay));
+  const scene = new Scene(app, art, g, farmer);
+
+  function onEvents(events: GameEvent[]) {
+    for (const e of events) {
+      if (e.type === 'gain') { const c = scene.center(e.thing); scene.burst(GOODS[e.good].icon, e.amount, c.x, c.y); }
+      else if (e.type === 'watered') { const c = scene.center(e.thing); scene.drops(c.x, c.y, 0x7fc4e8); }
+      else if (e.type === 'sown') { const c = scene.center(e.thing); scene.drops(c.x, c.y, 0xf0d58a); }
+      else if (e.type === 'full') ui!.toast(sv.full(sv.goods[e.good]));
+      else if (e.type === 'hungry') ui!.toast(sv.hungry);
+      else if (e.type === 'season') ui!.toast(sv.newSeason(sv.seasons[e.season], e.year));
+      else if (e.type === 'coins') { const cart = g.things.find((t) => t.kind === 'cart')!; const c = scene.center(cart.id); scene.burst('icon.coin', 5, c.x, c.y); save(); }
+    }
+    if (events.length) ui!.redraw();
+  }
+
+  // --- placing and moving -------------------------------------------------------
+  let placing: { item?: string; id?: number; name: string } | null = null;
+  const nameOf = (kind: string) => sv.shop[kind]?.[0] ?? (kind === 'henhouse' ? 'Hönshus' : kind);
+  function startPlacing(kind: string, item?: string, id?: number) {
+    // New fields start next to the old ones, everything else near the middle of the screen.
+    const field = kind === 'plot' ? g.things.filter((t) => t.kind === 'plot') : [];
+    const near = field.length
+      ? { x: field.reduce((a, t) => a + t.x + 1, 0) / field.length, y: field.reduce((a, t) => a + t.y + 1, 0) / field.length }
+      : { x: scene.camX / TILE, y: scene.camY / TILE };
+    const from = id !== undefined ? g.things.find((t) => t.id === id)! : suggestSpot(g, kind, near);
+    scene.ghost = { kind, x: from.x, y: from.y, id };
+    placing = { item, id, name: nameOf(kind) };
+    ui!.showPlace(placing.name);
+    checkGhost();
+  }
+  function checkGhost() {
+    const q = scene.ghost!;
+    ui!.placeProblem(placeProblem(g, q.kind, q.x, q.y, q.id), placing!.name);
+  }
+  function stopPlacing() { scene.ghost = null; placing = null; ui!.hidePlace(); }
+
+  ui = new UI(g, art, {
+    buy(item) {
+      const gives = SHOP[item].gives;
+      if (gives.kind === 'building') return startPlacing(gives.id, item);
+      const got = buy(g, item);
+      if (!got) return;
+      save();
+      if (gives.kind === 'animal') ui!.animal(got as Animal, true);
+      else ui!.toast(sv.shop[item][0]);
+    },
+    sell(load) { const ok = sell(g, load); if (ok) save(); return ok; },
+    pet(id) { const ok = pet(g, id); if (ok) save(); return ok; },
+    rename(id, name) { rename(g, id, name); save(); },
+    changed: save,
+    confirmPlace() {
+      const q = scene.ghost;
+      if (!q || !placing) return;
+      const ok = placing.item ? buy(g, placing.item, q) : move(g, placing.id!, q.x, q.y);
+      if (!ok) return checkGhost();
+      stopPlacing(); farmer.rethink(); save();
+    },
+    cancelPlace: stopPlacing,
+    exportSave() { save(); download(store.export(g)); },
+    importSave(text) {
+      try { save(); store.import(text); replaced = true; location.reload(); } catch { ui!.toast(sv.importBad); }
+    },
+    get update() { return applyUpdate; },
+  });
+  if (loaded.kind === 'ok' && loaded.rescued) ui.toast(sv.rescued);
+
+  // --- fingers ----------------------------------------------------------------------
+  let swipeJob: string | null = null;
+  let grab = { x: 0, y: 0 };
+  const plotAt = (sx: number, sy: number) => { const t = scene.thingAt(scene.toWorld(sx, sy)); return t?.kind === 'plot' ? t : undefined; };
+  function sendToPlot(sx: number, sy: number) {
+    const t = plotAt(sx, sy);
+    if (!t) return;
+    const job = plotJob(t);
+    // One swipe does one kind of work, so harvesting does not water the neighbours. Sowing goes with harvesting.
+    if (job && (job === swipeJob || (swipeJob !== 'water' && job !== 'water'))) farmer.send(t.id);
+  }
+  const moveGhost = (sx: number, sy: number) => {
+    const p = scene.toWorld(sx, sy), q = scene.ghost!;
+    const x = Math.round(p.x / TILE - grab.x), y = Math.round(p.y / TILE - grab.y);
+    if (x !== q.x || y !== q.y) { q.x = x; q.y = y; checkGhost(); }
+  };
+  touch(app.canvas, {
+    down(x, y) {
+      const q = scene.ghost;
+      if (q) {
+        const p = scene.toWorld(x, y), s = sizeOf(q.kind);
+        grab = { x: p.x / TILE - q.x, y: p.y / TILE - q.y };
+        // Touching beside it moves it under the finger.
+        if (grab.x < -0.5 || grab.y < -1.5 || grab.x > s.w + 0.5 || grab.y > s.h + 0.5) { grab = { x: s.w / 2, y: s.h / 2 }; moveGhost(x, y); }
+        return 'drag';
+      }
+      const plot = plotAt(x, y);
+      swipeJob = plot ? plotJob(plot) : null;
+      return plot ? 'swipe' : 'pan';
+    },
+    drag: (x, y) => { if (scene.ghost) moveGhost(x, y); },
+    swipe: sendToPlot,
+    pan: (dx, dy) => scene.pan(dx, dy),
+    zoom: (f, x, y) => scene.zoomBy(f, x, y),
+    settle: () => scene.settleZoom(),
+    tap(x, y) {
+      const p = scene.toWorld(x, y);
+      const hen = scene.henAt(p), t = scene.thingAt(p);
+      if (hen) return ui!.animal(hen);
+      if (!t) return;
+      if (t.kind === 'plot') sendToPlot(x, y);
+      else if (t.kind === 'henhouse') {
+        if (!g.animals.length) ui!.toast(sv.noHens);
+        else if (g.animals.some((a) => a.left === 0 || a.left === null)) farmer.send(t.id);
+        else ui!.toast(sv.henHappy);
+      } else if (t.kind === 'cart' || t.kind === 'stall') ui!.market();
+      else if (t.kind === 'barn') ui!.storage();
+      else if (t.kind === 'house') ui!.menu();
+    },
+    hold(x, y) {
+      const t = scene.thingAt(scene.toWorld(x, y));
+      if (!t || BUILDINGS[t.kind]?.fixed || scene.ghost) return false;
+      navigator.vibrate?.(30);
+      startPlacing(t.kind, undefined, t.id);
+      const p = scene.toWorld(x, y);
+      grab = { x: p.x / TILE - t.x, y: p.y / TILE - t.y };
+      return true;
+    },
+  });
+
+  function hint(): string | null {
+    const plots = g.things.filter((t) => t.kind === 'plot');
+    if (!g.earned) {
+      if (g.cart) return null;
+      if ((g.stock.wheat ?? 0) >= 8) return sv.hints.sell;
+      if (plots.some((p) => p.crop?.left === 0)) return sv.hints.harvest;
+      if (plots.some((p) => !p.crop)) return sv.hints.sow;
+      return sv.hints.wait;
+    }
+    if (!g.bought.plot && !g.bought.hen && shopStatus(g, 'plot') === 'ready') return sv.hints.shop;
+    if (g.animals.length && !g.made.egg && g.animals.some((a) => a.left === null || a.left === 0)) return sv.hints.hen;
+    return null;
+  }
+
+  let announced = new Set(Object.keys(SHOP).filter((i) => ['ready', 'poor', 'soldout'].includes(shopStatus(g, i))));
+  let sinceSave = 0, sinceLook = 1;
+  app.ticker.add((t) => {
+    if (document.hidden) return;
+    const dt = Math.min(0.25, t.deltaMS / 1000);
+    onEvents(tick(g, dt));
+    farmer.update(dt);
+    scene.update(dt);
+    ui!.refresh();
+    if ((sinceLook += dt) > 0.4) {
+      sinceLook = 0;
+      ui!.setHint(hint());
+      for (const i in SHOP) if (!announced.has(i) && ['ready', 'poor'].includes(shopStatus(g, i))) { announced.add(i); ui!.toast(sv.newInShop(sv.shop[i][0])); }
+    }
+    if ((sinceSave += dt) > 5) { sinceSave = 0; save(); }
+  });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
+  window.addEventListener('pagehide', save);
+  // Asks Android not to clear the farm when space runs low.
+  void navigator.storage?.persist?.();
+  if (import.meta.env.DEV) Object.assign(window, { game: { g, scene, farmer, ui, art } });
+}
+
+let ui: UI | null = null;
+void start().catch((e) => { console.error(e); UI.stop(String(e)); });

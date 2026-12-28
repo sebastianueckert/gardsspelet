@@ -1,0 +1,107 @@
+import { BUILDINGS, WORLD, isWild, onPath } from '../data/balance';
+import type { GameState, Thing } from './state';
+
+export interface Point { x: number; y: number }
+
+export const sizeOf = (kind: string) => BUILDINGS[kind] ?? { w: 1, h: 1, solid: true, fixed: true };
+const covers = (t: Thing, x: number, y: number) => {
+  const s = sizeOf(t.kind);
+  return x >= t.x && y >= t.y && x < t.x + s.w && y < t.y + s.h;
+};
+export const thingAt = (g: GameState, x: number, y: number) => g.things.find((t) => covers(t, x, y));
+
+function walkMap(things: Thing[]): Uint8Array {
+  const open = new Uint8Array(WORLD.w * WORLD.h);
+  for (let y = 0; y < WORLD.h; y++) for (let x = 0; x < WORLD.w; x++) open[y * WORLD.w + x] = isWild(x, y) ? 0 : 1;
+  for (const t of things) {
+    const s = sizeOf(t.kind);
+    if (!s.solid) continue;
+    for (let y = t.y; y < t.y + s.h; y++) for (let x = t.x; x < t.x + s.w; x++)
+      if (x >= 0 && y >= 0 && x < WORLD.w && y < WORLD.h) open[y * WORLD.w + x] = 0;
+  }
+  return open;
+}
+
+/** Squares the farmer can stand on to work with a thing. In front of it comes first. */
+export function workSpots(t: Thing): Point[] {
+  const s = sizeOf(t.kind);
+  const spots: Point[] = [];
+  const mid = t.x + Math.floor(s.w / 2);
+  const row = Array.from({ length: s.w }, (_, i) => t.x + i).sort((a, b) => Math.abs(a - mid) - Math.abs(b - mid));
+  for (const x of row) spots.push({ x, y: t.y + s.h });
+  for (let y = t.y + s.h - 1; y >= t.y; y--) spots.push({ x: t.x - 1, y }, { x: t.x + s.w, y });
+  for (const x of row) spots.push({ x, y: t.y - 1 });
+  return spots;
+}
+
+/** Shortest walk with 8 directions and no corner cutting. Includes the end, not the start. Null when there is no way. */
+export function findPath(things: Thing[], from: Point, goals: Point[]): Point[] | null {
+  const W = WORLD.w, open = walkMap(things);
+  const at = (x: number, y: number) => x >= 0 && y >= 0 && x < W && y < WORLD.h && open[y * W + x] === 1;
+  const goal = new Set(goals.filter((p) => at(p.x, p.y)).map((p) => p.y * W + p.x));
+  if (!goal.size) return null;
+  const start = from.y * W + from.x;
+  const dist = new Float64Array(W * WORLD.h).fill(Infinity);
+  const prev = new Int32Array(W * WORLD.h).fill(-1);
+  const done = new Uint8Array(W * WORLD.h);
+  dist[start] = 0;
+  const queue = [start];
+  while (queue.length) {
+    let b = 0;
+    for (let i = 1; i < queue.length; i++) if (dist[queue[i]] < dist[queue[b]]) b = i;
+    const cur = queue.splice(b, 1)[0];
+    if (done[cur]) continue;
+    done[cur] = 1;
+    if (goal.has(cur)) {
+      const path: Point[] = [];
+      for (let c = cur; c !== start; c = prev[c]) path.push({ x: c % W, y: Math.floor(c / W) });
+      return path.reverse();
+    }
+    const cx = cur % W, cy = Math.floor(cur / W);
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      if (!dx && !dy) continue;
+      const x = cx + dx, y = cy + dy;
+      if (!at(x, y) || (dx && dy && (!at(cx + dx, cy) || !at(cx, cy + dy)))) continue;
+      const n = y * W + x, d = dist[cur] + (dx && dy ? Math.SQRT2 : 1);
+      if (d < dist[n] - 1e-9) { dist[n] = d; prev[n] = cur; queue.push(n); }
+    }
+  }
+  return null;
+}
+
+function reachable(things: Thing[], from: Point): Set<number> {
+  const W = WORLD.w, open = walkMap(things), start = from.y * W + from.x;
+  const seen = new Set([start]);
+  for (const c of seen) {
+    const x = c % W;
+    for (const n of [c - W, c + W, ...(x > 0 ? [c - 1] : []), ...(x < W - 1 ? [c + 1] : [])]) if (open[n] === 1) seen.add(n);
+  }
+  return seen;
+}
+
+export type PlaceProblem = 'wild' | 'taken' | 'farmer' | 'stuck' | null;
+
+/** Can `kind` stand with its top left corner on x,y? `ignore` is the thing being moved. */
+export function placeProblem(g: GameState, kind: string, x: number, y: number, ignore?: number): PlaceProblem {
+  const s = sizeOf(kind);
+  const others = g.things.filter((t) => t.id !== ignore);
+  for (let yy = y; yy < y + s.h; yy++) for (let xx = x; xx < x + s.w; xx++) {
+    if (isWild(xx, yy)) return 'wild';
+    if (others.some((t) => covers(t, xx, yy))) return 'taken';
+    if (s.solid && g.farmer.x === xx && g.farmer.y === yy) return 'farmer';
+  }
+  // Everything must stay reachable, so the farmer never gets stuck.
+  const after = [...others, { id: ignore ?? -1, kind, x, y }];
+  const reach = reachable(after, g.farmer);
+  return after.every((t) => workSpots(t).some((p) => reach.has(p.y * WORLD.w + p.x))) ? null : 'stuck';
+}
+
+/** A free spot near a point, to start the placing from. */
+export function suggestSpot(g: GameState, kind: string, near: Point, ignore?: number): Point {
+  const s = sizeOf(kind);
+  const all: (Point & { d: number })[] = [];
+  for (let y = 2; y < WORLD.h; y++) for (let x = 2; x < WORLD.w; x++)
+    all.push({ x, y, d: Math.hypot(x + s.w / 2 - near.x, y + s.h / 2 - near.y) + (onPath(x, y) || onPath(x + s.w - 1, y + s.h - 1) ? 100 : 0) });
+  all.sort((a, b) => a.d - b.d);
+  return all.find((p) => placeProblem(g, kind, p.x, p.y, ignore) === null) ?? { x: near.x, y: near.y };
+}

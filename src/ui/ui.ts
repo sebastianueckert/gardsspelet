@@ -1,0 +1,265 @@
+import { GOODS, HEN_COLOURS, SHOP, SEASONS, MAX_TRUST } from '../data/balance';
+import { sv } from '../data/sv';
+import { calendar, capacity, cropUnlocked, hearts, loadValue, shopPrice, shopStatus } from '../core/rules';
+import type { Animal, GameState } from '../core/state';
+import type { Art } from '../view/art';
+
+type Child = Node | string | null | false | undefined;
+export function h(tag: string, props: Record<string, any> = {}, ...kids: Child[]): HTMLElement {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (v === undefined || v === false) continue;
+    if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (k === 'class') el.className = v;
+    else el.setAttribute(k, v === true ? '' : String(v));
+  }
+  for (const c of kids) if (c) el.append(c);
+  return el;
+}
+const num = (n: number) => n.toLocaleString('sv-SE');
+
+export interface Actions {
+  buy(item: string): void;
+  sell(load: Record<string, number>): boolean;
+  pet(id: number): boolean;
+  rename(id: number, name: string): void;
+  changed(): void;
+  confirmPlace(): void;
+  cancelPlace(): void;
+  exportSave(): void;
+  importSave(text: string): void;
+  update: (() => void) | null;
+}
+
+export class UI {
+  private root = document.getElementById('ui')!;
+  private when = h('span');
+  private coins = h('span', { class: 'coins' });
+  private sun = h('i', { class: 'daypart' });
+  private catalogueButton: HTMLElement;
+  private seeds = h('div', { class: 'seeds' });
+  private placeBar = h('div', { class: 'placebar box' });
+  private hint = h('div', { class: 'hint box' });
+  private toasts = h('div', { class: 'toasts' });
+  private sheet: HTMLElement | null = null;
+  private openKind = '';
+  /** The seed for the next sowing. Null means the same as before. */
+  seed: string | null = null;
+  private last = '';
+  private seedKey = '';
+
+  constructor(private g: GameState, private art: Art, private act: Actions) {
+    const button = (text: string, open: () => void, cls = '') => h('button', { class: `box ${cls}`, onclick: open }, text);
+    this.catalogueButton = button(sv.catalogue, () => this.catalogue(), 'red');
+    this.root.replaceChildren(
+      h('div', { class: 'top' },
+        h('div', { class: 'box status' }, this.sun, this.when, h('i', { class: 'line' }), this.icon('icon.coin'), this.coins),
+        h('div', { class: 'buttons' }, button(sv.storage, () => this.storage()), button(sv.market, () => this.market()), this.catalogueButton, button('≡', () => this.menu(), 'small'))),
+      this.toasts, h('div', { class: 'bottom' }, this.hint, this.placeBar, this.seeds));
+    this.root.querySelector('.small')!.setAttribute('aria-label', sv.menu);
+    this.placeBar.hidden = this.hint.hidden = true;
+    this.refresh();
+  }
+
+  private icon(name: string, cls = 'icon') { return h('img', { class: cls, src: this.art.url(name), alt: '', draggable: 'false' }); }
+  get isOpen() { return !!this.sheet; }
+
+  /** Called every frame, only touches the page when something changed. */
+  refresh() {
+    const c = calendar(this.g);
+    const key = `${c.season}${c.year}|${this.g.coins}|${Math.floor(c.part * 20)}`;
+    if (key !== this.last) {
+      this.last = key;
+      this.when.textContent = `${sv.seasons[c.season]}, ${sv.year(c.year)}`;
+      this.coins.textContent = num(this.g.coins);
+      this.sun.style.setProperty('--part', String(c.part));
+      this.sun.dataset.season = c.season;
+      const fresh = Object.keys(SHOP).filter((i) => ['ready', 'poor'].includes(shopStatus(this.g, i)) && !this.g.seen.includes(i));
+      this.catalogueButton.classList.toggle('new', fresh.length > 0);
+    }
+    const seedKey = ['carrot', 'flower'].filter((s) => cropUnlocked(this.g, s)).join() + this.seed;
+    if (seedKey !== this.seedKey) { this.seedKey = seedKey; this.drawSeeds(); }
+  }
+
+  private drawSeeds() {
+    const kinds = ['wheat', 'carrot', 'flower'].filter((s) => cropUnlocked(this.g, s));
+    this.seeds.hidden = kinds.length < 2;
+    const one = (seed: string | null, label: string, pic: HTMLElement) => h('button', {
+      class: `box seed ${this.seed === seed ? 'on' : ''}`, 'aria-pressed': this.seed === seed ? 'true' : 'false',
+      onclick: () => { this.seed = seed; },
+    }, pic, h('span', {}, label));
+    this.seeds.replaceChildren(one(null, sv.seedSame, h('b', { class: 'again' }, '↻')), ...kinds.map((k) => one(k, sv.goods[k], this.icon(GOODS[k].icon))));
+  }
+
+  setHint(text: string | null) {
+    this.hint.hidden = !text || this.isOpen || !this.placeBar.hidden;
+    if (text && this.hint.textContent !== text) this.hint.textContent = text;
+  }
+  toast(text: string) {
+    if ([...this.toasts.children].some((t) => t.textContent === text)) return;
+    const t = h('div', { class: 'box toast', role: 'status' }, text);
+    this.toasts.append(t);
+    while (this.toasts.children.length > 3) this.toasts.firstChild!.remove();
+    setTimeout(() => t.remove(), 3800);
+  }
+
+  // --- panels --------------------------------------------------------------
+  private open(kind: string, title: string, ...body: Child[]) {
+    this.close();
+    this.openKind = kind;
+    this.sheet = h('div', { class: 'veil', onclick: (e: Event) => { if (e.target === this.sheet) this.close(); } },
+      h('section', { class: `box sheet ${kind}`, role: 'dialog', 'aria-label': title },
+        h('header', {}, h('h2', {}, title), h('button', { class: 'box close', 'aria-label': sv.close, onclick: () => this.close() }, '×')), ...body));
+    this.root.append(this.sheet);
+  }
+  close() { this.sheet?.remove(); this.sheet = null; this.openKind = ''; }
+
+  storage() {
+    const goods = Object.keys(GOODS).filter((k) => (this.g.stock[k] ?? 0) > 0 || (this.g.made[k] ?? 0) > 0);
+    const cap = capacity(this.g);
+    this.open('storage', sv.storage, goods.length ? h('div', { class: 'rows' }, ...goods.map((k) => {
+      const n = this.g.stock[k] ?? 0;
+      return h('div', { class: 'row' }, this.icon(GOODS[k].icon, 'big'), h('span', { class: 'grow' }, sv.goods[k]),
+        h('span', { class: 'bar' }, h('i', { style: `width:${Math.min(100, (n / cap) * 100)}%` })), h('b', {}, `${n}`));
+    })) : h('p', {}, sv.empty), h('p', { class: 'dim' }, sv.storageHint(cap)));
+  }
+
+  market() {
+    if (this.g.cart) { this.open('market', sv.market, h('p', {}, sv.cartAway)); return; }
+    const load: Record<string, number> = {};
+    const goods = Object.keys(GOODS).filter((k) => (this.g.stock[k] ?? 0) > 0);
+    const total = h('b', {}), send = h('button', {
+      class: 'box green wide', onclick: () => { if (this.act.sell(load)) this.close(); },
+    }, sv.send) as HTMLButtonElement;
+    const feed = h('p', { class: 'dim' }, sv.keepFeed);
+    const draws: (() => void)[] = [];
+    const sum = () => {
+      const v = loadValue(this.g, load);
+      total.textContent = num(v);
+      send.disabled = v <= 0;
+      feed.style.visibility = this.g.animals.length && (load.wheat ?? 0) > 0 && this.g.stock.wheat - load.wheat < this.g.animals.length ? 'visible' : 'hidden';
+      draws.forEach((d) => d());
+    };
+    const set = (k: string, n: number) => { load[k] = Math.max(0, Math.min(this.g.stock[k] ?? 0, n)); sum(); };
+    const rows = goods.map((k) => {
+      const n = h('b', { class: 'count' });
+      draws.push(() => { n.textContent = `${load[k] ?? 0} / ${this.g.stock[k] ?? 0}`; });
+      const b = (t: string, f: () => void, label: string) => h('button', { class: 'box step', 'aria-label': `${sv.goods[k]} ${label}`, onclick: f }, t);
+      return h('div', { class: 'row' }, this.icon(GOODS[k].icon, 'big'), h('span', { class: 'grow' }, sv.goods[k], h('small', {}, this.icon('icon.coin'), ` ${GOODS[k].price}`)),
+        b('−', () => set(k, (load[k] ?? 0) - 1), '−1'), n, b('+', () => set(k, (load[k] ?? 0) + 1), '+1'),
+        h('button', { class: 'box step', onclick: () => set(k, load[k] === this.g.stock[k] ? 0 : this.g.stock[k]) }, sv.loadAll));
+    });
+    if (!rows.length) { this.open('market', sv.market, h('p', {}, sv.empty)); return; }
+    this.open('market', sv.market, h('div', { class: 'rows' }, ...rows), feed, h('footer', {}, this.icon('icon.coin', 'big'), total, send));
+    sum();
+  }
+
+  catalogue() {
+    const cards = Object.entries(SHOP).map(([id, s]) => {
+      const st = shopStatus(this.g, id), price = shopPrice(this.g, id), [name, text] = sv.shop[id];
+      const hidden = st === 'later' || st === 'locked';
+      let foot: Child;
+      if (st === 'soldout') foot = h('p', { class: 'dim' }, sv.soldOut);
+      else if (st === 'later') foot = h('p', { class: 'dim' }, sv.notYet(sv.seasons[SEASONS[s.fromSeason % 4]], Math.floor(s.fromSeason / 4) + 1));
+      else if (st === 'locked') foot = h('p', { class: 'dim' }, ...Object.entries(s.needs).map(([k, v]) => sv.needs(v, Math.min(v, this.g.made[k] ?? 0), sv.goods[k])));
+      else foot = h('button', { class: `box ${st === 'ready' ? 'green' : ''}`, disabled: st !== 'ready', onclick: () => { this.close(); this.act.buy(id); } },
+        this.icon('icon.coin'), ` ${num(price)}`);
+      const isNew = !hidden && st !== 'soldout' && !this.g.seen.includes(id);
+      const pic = s.gives.kind === 'animal' ? `hen.${HEN_COLOURS[this.g.animals.length % HEN_COLOURS.length]}.idle` : s.icon;
+      return h('article', { class: `card ${hidden ? 'shadowed' : ''} ${isNew ? 'new' : ''}` }, h('div', { class: 'pic' }, this.icon(pic, 'art')),
+        h('h3', {}, name), h('p', {}, st === 'poor' ? sv.missing(price - this.g.coins) : text), foot);
+    });
+    for (const id in sv.coming) cards.push(h('article', { class: 'card shadowed' }, h('div', { class: 'pic q' }, '?'), h('h3', {}, sv.coming[id]), h('p', { class: 'dim' }, sv.comingSoon)));
+    this.open('catalogue', sv.catalogue, h('div', { class: 'cards' }, ...cards));
+    for (const id in SHOP) if (['ready', 'poor'].includes(shopStatus(this.g, id)) && !this.g.seen.includes(id)) this.g.seen.push(id);
+    this.last = '';
+    this.act.changed();
+  }
+
+  animal(a: Animal, naming = false) {
+    const input = h('input', { value: a.name, maxlength: '16', placeholder: sv.noName, 'aria-label': sv.nameLabel, autocomplete: 'off', enterkeyhint: 'done' }) as HTMLInputElement;
+    const store = () => this.act.rename(a.id, input.value);
+    input.addEventListener('input', store);
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') input.blur(); });
+    const suggest = h('button', {
+      class: 'box', onclick: () => {
+        const used = this.g.animals.map((x) => x.name), free = sv.henNames.filter((n) => !used.includes(n));
+        input.value = free[Math.floor(Math.random() * free.length)] ?? sv.henNames[0];
+        store();
+      },
+    }, sv.suggest);
+    const heartRow = h('div', { class: 'hearts' });
+    const say = h('p', {}, a.petRest > 0 ? sv.petRest : sv.petHint);
+    const drawHearts = () => heartRow.replaceChildren(...Array.from({ length: MAX_TRUST }, (_, i) => this.icon(i < hearts(a) ? 'icon.heart' : 'icon.heart.empty', 'big')));
+    drawHearts();
+    const pic = this.icon(this.art.has(`hen.${a.colour}.close`) ? `hen.${a.colour}.close` : `hen.${a.colour}.idle`, 'closeup');
+    const stage = h('div', { class: 'stage' }, pic);
+    let way = 0;
+    stage.addEventListener('pointermove', (e) => {
+      if (!(e.buttons & 1) && e.pointerType === 'mouse') return;
+      way += Math.hypot(e.movementX, e.movementY);
+      pic.style.transform = `rotate(${Math.sin(way / 40) * 3}deg) scaleY(${1 - Math.abs(Math.sin(way / 60)) * 0.04})`;
+      if (way < 350) return;
+      way = 0;
+      if (this.act.pet(a.id)) {
+        say.textContent = sv.petHappy;
+        for (let i = 0; i < 5; i++) {
+          const heart = this.icon('icon.heart', 'float');
+          heart.style.cssText = `left:${20 + i * 14}%;animation-delay:${i * 90}ms`;
+          stage.append(heart);
+          setTimeout(() => heart.remove(), 1700);
+        }
+      } else if (say.textContent !== sv.petHappy) say.textContent = sv.petRest;
+      drawHearts();
+    });
+    this.open('animal', naming ? sv.nameHen : a.name || sv.noName, h('div', { class: 'two' }, stage,
+      h('div', { class: 'col' }, h('div', { class: 'naming' }, input, suggest), heartRow, say, h('button', { class: 'box green', onclick: () => this.close() }, sv.done))));
+  }
+
+  menu() {
+    const file = h('input', { type: 'file', accept: '.json,application/json', hidden: true }) as HTMLInputElement;
+    file.addEventListener('change', async () => {
+      const f = file.files?.[0];
+      if (!f) return;
+      const text = await f.text();
+      this.open('menu', sv.importSave, h('p', {}, sv.importAsk), h('div', { class: 'choices' },
+        h('button', { class: 'box green', onclick: () => { this.close(); this.act.importSave(text); } }, sv.yes), h('button', { class: 'box', onclick: () => this.close() }, sv.no)));
+    });
+    const look = this.icon(`farmer.${this.g.farmer.look}.idle.down`, 'art');
+    this.open('menu', sv.menu, h('div', { class: 'choices' },
+      h('button', {
+        class: 'box', onclick: () => {
+          this.g.farmer.look = this.g.farmer.look === 'a' ? 'b' : 'a';
+          look.setAttribute('src', this.art.url(`farmer.${this.g.farmer.look}.idle.down`));
+          this.act.changed();
+        },
+      }, look, sv.farmer),
+      h('button', { class: 'box', onclick: () => this.act.exportSave() }, sv.exportSave),
+      h('button', { class: 'box', onclick: () => file.click() }, sv.importSave),
+      this.act.update && h('button', { class: 'box green', onclick: () => this.act.update!() }, sv.update), file),
+    h('p', { class: 'dim' }, sv.version(__APP_VERSION__)));
+  }
+
+  /** Replaces an open panel when what it shows has changed under it. */
+  redraw() {
+    if (this.openKind === 'market') this.market();
+    else if (this.openKind === 'storage') this.storage();
+  }
+
+  showPlace(name: string) {
+    this.close();
+    this.placeBar.replaceChildren(h('span', { class: 'ask' }, sv.place(name)),
+      h('button', { class: 'box green ok', 'aria-label': sv.yes, onclick: () => this.act.confirmPlace() }, '✓'), h('button', { class: 'box no', 'aria-label': sv.no, onclick: () => this.act.cancelPlace() }, '×'));
+    this.placeBar.hidden = false;
+    this.root.classList.add('placing');
+  }
+  placeProblem(problem: string | null, name: string) {
+    this.placeBar.querySelector('.ask')!.textContent = problem ? sv.placeProblem[problem] : sv.place(name);
+    (this.placeBar.querySelector('.ok') as HTMLButtonElement).disabled = !!problem;
+  }
+  hidePlace() { this.placeBar.hidden = true; this.root.classList.remove('placing'); }
+
+  static stop(text: string, ...extra: Child[]) {
+    document.getElementById('ui')!.replaceChildren(h('div', { class: 'veil' }, h('section', { class: 'box sheet stop' }, h('h2', {}, sv.title), h('p', {}, text), ...extra)));
+  }
+}

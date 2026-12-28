@@ -1,0 +1,20 @@
+# Liv på ängen
+
+A calm farming game in Swedish for two children, 8 and 11, on a Pixel Tablet. Offline web app: TypeScript, PixiJS, Vite.
+
+- `src/data/` prices, times, unlocks (`balance.ts`) and every text (`sv.ts`)
+- `src/core/` the rules, no graphics, no browser. `tick()` moves time, the other functions are what the farmer does.
+- `src/save/` versioned saves, spare copies, backups, export
+- `src/view/` drawing (PixiJS), the walking farmer, fingers. `src/ui/` menus (plain HTML)
+- `public/art/` finished sprites, made by `tools/art/`. Import new ones with `node scripts/import-art.mjs <folder>`. A missing picture is drawn as a coloured box.
+
+`npm run dev`, `npm test`, `npm run build`. In dev mode `window.game` gives access to the running farm.
+
+## Saves: the children must never lose progress
+- Never rename or remove an id in `balance.ts`. Never change the web address, the manifest id or the `lpa.` storage keys.
+- A changed save shape needs a higher `SAVE_VERSION`, a step in `src/save/migrations.ts` and a new example in `tests/saves/`. Never edit or delete old steps or examples.
+- Raise `version` in `package.json` for every release. A new version makes a backup before it touches the save.
+
+## Rules of the game
+- Relaxing: nothing withers in year 1, animals never die, trust never falls, time stands still while the game is closed.
+- Texts are Swedish, short and right for an 8-year-old. No personal names or family details in this public repository.

@@ -1,0 +1,11 @@
+{
+  "sheets": [
+    "ground"
+  ],
+  "pictures": [
+    "ground.autumn",
+    "ground.spring",
+    "ground.summer",
+    "ground.winter"
+  ]
+}

@@ -1,0 +1,30 @@
+import { newGame, type GameState } from '../core/state';
+
+/**
+ * The girls must never lose progress. How to change what is saved:
+ *  1. Raise SAVE_VERSION and add a step MIGRATIONS[old] that turns an old save into the next version.
+ *  2. Put a real save of the old version in tests/saves/. Those files are never deleted.
+ *  3. Never change a step that has been released.
+ */
+export const SAVE_VERSION = 1;
+
+type Raw = Record<string, any>;
+export const MIGRATIONS: Record<number, (state: Raw) => Raw> = {
+  // 1: (s) => ({ ...s, newField: [] }),
+};
+
+export function upgrade(state: Raw, from: number, to = SAVE_VERSION, steps = MIGRATIONS): Raw {
+  let s = structuredClone(state);
+  for (let v = from; v < to; v++) {
+    const step = steps[v];
+    if (!step) throw new Error(`No upgrade from save version ${v}`);
+    s = step(s);
+  }
+  return s;
+}
+
+/** Fills in fields that are missing, and keeps everything it does not know about. */
+export function complete(s: Raw): GameState {
+  if (typeof s.time !== 'number' || typeof s.coins !== 'number' || !Array.isArray(s.things)) throw new Error('Not a farm');
+  return { ...newGame(), ...s } as GameState;
+}

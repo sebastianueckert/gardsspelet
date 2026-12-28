@@ -1,0 +1,214 @@
+import {
+  ANIMALS, CART_SECONDS, CROPS, FIRST_CROP_SECONDS, FULL_TRUST_BONUS_EVERY, GOODS, HEN_COLOURS, MAX_TRUST, PET_REST,
+  SEASONS, SEASON_SECONDS, SHOP, STALL_BONUS, STORAGE_BARN, STORAGE_BASE, TRUST_FEED, TRUST_PER_HEART, TRUST_PET, WATER_BONUS,
+  type Season,
+} from '../data/balance';
+import { placeProblem, sizeOf } from './grid';
+import type { Animal, GameState, Thing } from './state';
+
+/** Things worth showing on the screen. The rules never draw anything themselves. */
+export type GameEvent =
+  | { type: 'gain'; good: string; amount: number; thing: number }
+  | { type: 'sown' | 'watered'; thing: number }
+  | { type: 'fed'; thing: number; amount: number }
+  | { type: 'full'; good: string }
+  | { type: 'hungry' }
+  | { type: 'coins'; amount: number }
+  | { type: 'season'; season: Season; year: number };
+
+const add = (r: Record<string, number>, k: string, n: number) => { r[k] = (r[k] ?? 0) + n; };
+
+export const seasonIndex = (g: GameState) => Math.floor(g.time / SEASON_SECONDS);
+export const calendar = (g: GameState) => {
+  const i = seasonIndex(g);
+  return { season: SEASONS[i % 4], year: Math.floor(i / 4) + 1, part: (g.time % SEASON_SECONDS) / SEASON_SECONDS };
+};
+
+export const has = (g: GameState, item: string) => (g.bought[item] ?? 0) > 0;
+export const capacity = (g: GameState) => (has(g, 'barn') ? STORAGE_BARN : STORAGE_BASE);
+export const room = (g: GameState, good: string) => Math.max(0, capacity(g) - (g.stock[good] ?? 0));
+export const hearts = (a: Animal) => Math.min(MAX_TRUST, 1 + Math.floor(a.trust / TRUST_PER_HEART));
+export const cropUnlocked = (g: GameState, crop: string) => !!CROPS[crop] && (!CROPS[crop].needs || has(g, CROPS[crop].needs!));
+
+/** Moves the clock. Only called while the game is open. */
+export function tick(g: GameState, dt: number): GameEvent[] {
+  const ev: GameEvent[] = [];
+  const before = seasonIndex(g);
+  g.time += dt;
+  if (seasonIndex(g) !== before) { const c = calendar(g); ev.push({ type: 'season', season: c.season, year: c.year }); }
+  for (const t of g.things) if (t.crop && t.crop.left > 0) t.crop.left = Math.max(0, t.crop.left - dt);
+  for (const a of g.animals) {
+    if (a.left !== null && a.left > 0) a.left = Math.max(0, a.left - dt);
+    if (a.petRest > 0) a.petRest = Math.max(0, a.petRest - dt);
+  }
+  if (g.cart) {
+    g.cart.left -= dt;
+    if (g.cart.left <= 0) {
+      const amount = g.cart.coins;
+      g.cart = null;
+      g.coins += amount;
+      g.earned += amount;
+      ev.push({ type: 'coins', amount });
+    }
+  }
+  return ev;
+}
+
+function sow(g: GameState, plot: Thing, crop: string): void {
+  const first = !g.flags.sown;
+  g.flags.sown = true;
+  // The whole first round of plots is quick, not just the first square.
+  const quick = first || (crop === 'wheat' && !(g.made.wheat > 0));
+  const total = quick ? FIRST_CROP_SECONDS : CROPS[crop].seconds;
+  plot.crop = { kind: crop, left: total, total, watered: false };
+}
+
+/**
+ * The farmer works on a plot: sows an empty one, waters a growing one, harvests and resows a ripe one.
+ * `seed` is the seed chosen by the girls, or null for "the same as before".
+ */
+export function workPlot(g: GameState, id: number, seed: string | null): GameEvent[] {
+  const plot = g.things.find((t) => t.id === id && t.kind === 'plot');
+  if (!plot) return [];
+  const wish = seed && cropUnlocked(g, seed) ? seed : null;
+  if (!plot.crop) {
+    sow(g, plot, wish ?? 'wheat');
+    return [{ type: 'sown', thing: id }];
+  }
+  const c = plot.crop;
+  if (c.left > 0) {
+    if (c.watered) return [];
+    c.watered = true;
+    c.left *= 1 - WATER_BONUS;
+    return [{ type: 'watered', thing: id }];
+  }
+  const crop = CROPS[c.kind];
+  const amount = Math.min(crop.yield, room(g, c.kind));
+  if (amount < crop.yield) return [{ type: 'full', good: c.kind }];
+  add(g.stock, c.kind, amount);
+  add(g.made, c.kind, amount);
+  const ev: GameEvent[] = [{ type: 'gain', good: c.kind, amount, thing: id }];
+  sow(g, plot, wish ?? c.kind);
+  ev.push({ type: 'sown', thing: id });
+  return ev;
+}
+
+/** What tapping a plot would do right now. Null means nothing to do. */
+export function plotJob(plot: Thing): 'sow' | 'water' | 'harvest' | null {
+  if (!plot.crop) return 'sow';
+  if (plot.crop.left <= 0) return 'harvest';
+  return plot.crop.watered ? null : 'water';
+}
+
+/** Collects from every animal of the house and feeds the hungry ones. */
+export function workHome(g: GameState, id: number): GameEvent[] {
+  const home = g.things.find((t) => t.id === id);
+  if (!home) return [];
+  const ev: GameEvent[] = [];
+  const got: Record<string, number> = {};
+  let fed = 0, hungry = false, full = '';
+  for (const a of g.animals) {
+    const k = ANIMALS[a.kind];
+    if (!k || k.home !== home.kind) continue;
+    if (a.left === 0) {
+      const extra = hearts(a) === MAX_TRUST && (a.collected + 1) % FULL_TRUST_BONUS_EVERY === 0 ? 1 : 0;
+      if (room(g, k.good) < k.yield) { full = k.good; continue; }
+      const n = Math.min(room(g, k.good), k.yield + extra);
+      add(g.stock, k.good, n);
+      add(g.made, k.good, n);
+      add(got, k.good, n);
+      a.collected++;
+      a.left = null;
+    }
+    if (a.left === null) {
+      if ((g.stock[k.feed] ?? 0) >= k.feedAmount) {
+        g.stock[k.feed] -= k.feedAmount;
+        a.left = k.seconds;
+        a.trust += TRUST_FEED;
+        fed++;
+      } else hungry = true;
+    }
+  }
+  for (const good in got) ev.push({ type: 'gain', good, amount: got[good], thing: id });
+  if (fed) ev.push({ type: 'fed', thing: id, amount: fed });
+  if (full) ev.push({ type: 'full', good: full });
+  if (hungry) ev.push({ type: 'hungry' });
+  return ev;
+}
+
+export function pet(g: GameState, id: number): boolean {
+  const a = g.animals.find((x) => x.id === id);
+  if (!a || a.petRest > 0) return false;
+  a.trust += TRUST_PET;
+  a.petRest = PET_REST;
+  return true;
+}
+
+export function rename(g: GameState, id: number, name: string): void {
+  const a = g.animals.find((x) => x.id === id);
+  if (a) a.name = name.trim().slice(0, 16);
+}
+
+export function loadValue(g: GameState, load: Record<string, number>): number {
+  let v = 0;
+  for (const k in load) v += (GOODS[k]?.price ?? 0) * load[k];
+  return Math.round(v * (has(g, 'stall') ? 1 + STALL_BONUS : 1));
+}
+
+/** Sends the cart to the village. The coins arrive when it is back. */
+export function sell(g: GameState, load: Record<string, number>): boolean {
+  if (g.cart) return false;
+  const clean: Record<string, number> = {};
+  for (const k in load) {
+    const n = Math.min(Math.floor(load[k]), g.stock[k] ?? 0);
+    if (GOODS[k] && n > 0) clean[k] = n;
+  }
+  const coins = loadValue(g, clean);
+  if (coins <= 0) return false;
+  for (const k in clean) g.stock[k] -= clean[k];
+  g.cart = { left: CART_SECONDS, coins };
+  return true;
+}
+
+export type ShopStatus = 'ready' | 'poor' | 'later' | 'locked' | 'soldout';
+export function shopStatus(g: GameState, item: string): ShopStatus {
+  const s = SHOP[item];
+  const n = g.bought[item] ?? 0;
+  if (n >= s.costs.length) return 'soldout';
+  if (seasonIndex(g) < s.fromSeason) return 'later';
+  if (Object.entries(s.needs).some(([k, v]) => (g.made[k] ?? 0) < v)) return 'locked';
+  return g.coins >= s.costs[n] ? 'ready' : 'poor';
+}
+export const shopPrice = (g: GameState, item: string) => SHOP[item].costs[g.bought[item] ?? 0] ?? 0;
+
+/** Buys an item. Buildings need the place where they should stand. */
+export function buy(g: GameState, item: string, at?: { x: number; y: number }): Thing | Animal | true | null {
+  if (shopStatus(g, item) !== 'ready') return null;
+  const gives = SHOP[item].gives, price = shopPrice(g, item);
+  let result: Thing | Animal | true = true;
+  if (gives.kind === 'building') {
+    if (!at || placeProblem(g, gives.id, at.x, at.y)) return null;
+    const t: Thing = { id: g.nextId++, kind: gives.id, x: at.x, y: at.y };
+    if (gives.id === 'plot') t.crop = null;
+    g.things.push(t);
+    result = t;
+  } else if (gives.kind === 'animal') {
+    const n = g.animals.filter((a) => a.kind === gives.id).length;
+    const a: Animal = {
+      id: g.nextId++, kind: gives.id, colour: HEN_COLOURS[n % HEN_COLOURS.length], name: '',
+      trust: 0, petRest: 0, left: null, collected: 0,
+    };
+    g.animals.push(a);
+    result = a;
+  }
+  g.coins -= price;
+  add(g.bought, item, 1);
+  return result;
+}
+
+export function move(g: GameState, id: number, x: number, y: number): boolean {
+  const t = g.things.find((q) => q.id === id);
+  if (!t || sizeOf(t.kind).fixed || placeProblem(g, t.kind, x, y, id)) return false;
+  t.x = x; t.y = y;
+  return true;
+}

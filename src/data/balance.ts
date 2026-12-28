@@ -1,0 +1,104 @@
+/**
+ * All numbers of the game: prices, times and unlocks.
+ *
+ * RULE: ids in this file end up in the girls' saves. Never rename or remove an id.
+ * An item that should disappear from the game gets `retired: true` instead.
+ */
+
+export const SEASONS = ['spring', 'summer', 'autumn', 'winter'] as const;
+export type Season = (typeof SEASONS)[number];
+export const SEASON_SECONDS = 300;
+
+export interface Good { price: number; icon: string }
+export const GOODS: Record<string, Good> = {
+  wheat: { price: 2, icon: 'icon.wheat' },
+  carrot: { price: 5, icon: 'icon.carrot' },
+  flower: { price: 8, icon: 'icon.flower' },
+  egg: { price: 6, icon: 'icon.egg' },
+};
+
+export interface Crop { seconds: number; yield: number; needs?: string }
+export const CROPS: Record<string, Crop> = {
+  wheat: { seconds: 20, yield: 2 },
+  carrot: { seconds: 45, yield: 2, needs: 'carrots' },
+  flower: { seconds: 60, yield: 2, needs: 'flowers' },
+};
+/** The very first sowing ripens faster, so the game starts moving at once. */
+export const FIRST_CROP_SECONDS = 10;
+/** Watering takes away this share of the time that is left. */
+export const WATER_BONUS = 0.25;
+
+export interface AnimalKind { seconds: number; good: string; yield: number; feed: string; feedAmount: number; home: string }
+export const ANIMALS: Record<string, AnimalKind> = {
+  hen: { seconds: 40, good: 'egg', yield: 1, feed: 'wheat', feedAmount: 1, home: 'henhouse' },
+};
+export const HEN_COLOURS = ['white', 'brown', 'black'] as const;
+export const MAX_TRUST = 5;
+/** Trust points needed for each heart. One stroke session or one feeding gives points. */
+export const TRUST_PER_HEART = 10;
+export const TRUST_FEED = 1;
+export const TRUST_PET = 5;
+/** Seconds before petting the same animal raises trust again. */
+export const PET_REST = 60;
+/** An animal with full trust gives one extra product every this many times. */
+export const FULL_TRUST_BONUS_EVERY = 5;
+
+export interface Building { w: number; h: number; solid: boolean; fixed?: boolean }
+/** Everything that stands on the grid. Sizes are in squares. */
+export const BUILDINGS: Record<string, Building> = {
+  house: { w: 6, h: 2, solid: true, fixed: true },
+  cart: { w: 2, h: 1, solid: true, fixed: true },
+  henhouse: { w: 3, h: 2, solid: true },
+  plot: { w: 2, h: 2, solid: false },
+  barn: { w: 5, h: 3, solid: true },
+  stall: { w: 3, h: 2, solid: true },
+};
+
+export interface ShopItem {
+  /** Price of the first copy, the second copy and so on. */
+  costs: number[];
+  /** Seasons since the start of the game: 0 is spring of year 1. */
+  fromSeason: number;
+  /** Lifetime production needed before it can be bought. */
+  needs: Record<string, number>;
+  gives: { kind: 'building'; id: string } | { kind: 'animal'; id: string } | { kind: 'upgrade' };
+  icon: string;
+}
+export const SHOP: Record<string, ShopItem> = {
+  plot: { costs: [25, 40, 60, 90, 250, 300, 350, 400], fromSeason: 0, needs: {}, gives: { kind: 'building', id: 'plot' }, icon: 'icon.plot' },
+  hen: { costs: [40, 60, 90, 130], fromSeason: 0, needs: { wheat: 10 }, gives: { kind: 'animal', id: 'hen' }, icon: 'hen.white.idle' },
+  carrots: { costs: [80], fromSeason: 1, needs: { wheat: 30 }, gives: { kind: 'upgrade' }, icon: 'icon.carrot' },
+  flowers: { costs: [120], fromSeason: 1, needs: { egg: 5 }, gives: { kind: 'upgrade' }, icon: 'icon.flower' },
+  barn: { costs: [250], fromSeason: 2, needs: { carrot: 10 }, gives: { kind: 'building', id: 'barn' }, icon: 'barn' },
+  stall: { costs: [350], fromSeason: 3, needs: { egg: 25 }, gives: { kind: 'building', id: 'stall' }, icon: 'stall' },
+};
+export const STALL_BONUS = 0.1;
+
+export const STORAGE_BASE = 40;
+export const STORAGE_BARN = 150;
+
+export const CART_SECONDS = 6;
+
+export const WORLD = { w: 40, h: 26 };
+/** Squares nothing can stand on: the lake and the trees round the edge. */
+export function isWild(x: number, y: number): boolean {
+  if (x < 2 || y < 2 || x >= WORLD.w - 2 || y >= WORLD.h - 1) return true;
+  return x >= 31 && y >= 20;
+}
+
+/** The painted sand path. Allowed to build on, but not where a new thing is suggested first. */
+export const onPath = (x: number, y: number) => x >= 13 && x <= 18 && y >= 7;
+
+export const START = {
+  coins: 0,
+  farmer: { x: 15, y: 10 },
+  things: [
+    { kind: 'house', x: 11, y: 5 },
+    { kind: 'henhouse', x: 6, y: 9 },
+    { kind: 'cart', x: 17, y: 18 },
+    { kind: 'plot', x: 20, y: 11 },
+    { kind: 'plot', x: 22, y: 11 },
+    { kind: 'plot', x: 20, y: 13 },
+    { kind: 'plot', x: 22, y: 13 },
+  ],
+};
