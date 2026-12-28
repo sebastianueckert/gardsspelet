@@ -3,7 +3,8 @@
 :root { --ink: #3b2430; --paper: #fbf0d9; --edge: #dcc6a0; --red: #a93c35; --green: #2f7050; --dim: #7a6258; }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: #6f9e4c; overscroll-behavior: none; touch-action: none; user-select: none; -webkit-user-select: none; }
-body, button, input { font: 600 20px/1.2 'Figures', 'Pixelify Sans', system-ui, sans-serif; font-variant-ligatures: none; color: var(--ink); }
+body, button, input { font: 600 20px/1.2 'Figures', 'Pixelify Sans', system-ui, sans-serif; color: var(--ink); }
+* { font-feature-settings: "liga" 0; }
 canvas { position: fixed; inset: 0; touch-action: none; display: block; }
 [hidden] { display: none !important; }
 #ui { position: fixed; inset: 0; pointer-events: none; padding: max(16px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left)); }
