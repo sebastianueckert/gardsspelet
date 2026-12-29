@@ -5,8 +5,8 @@ import { Application } from 'pixi.js';
 import { registerSW } from 'virtual:pwa-register';
 import { APPLES, BUILDINGS, GOODS, SHOP } from './data/balance';
 import { sv } from './data/sv';
-import { applesReady, buy, calendar, fieldsRest, move, pet, plotJob, rename, sell, shopStatus, tick, type GameEvent } from './core/rules';
-import { placeProblem, sizeOf, suggestSpot } from './core/grid';
+import { applesReady, buy, calendar, fieldsRest, houseStep, improve, move, pet, plotJob, rename, sell, shopStatus, tick, type GameEvent } from './core/rules';
+import { growSpot, placeProblem, sizeOf, suggestSpot } from './core/grid';
 import { newGame, type Animal, type GameState } from './core/state';
 import { Store } from './save/store';
 import { Art } from './view/art';
@@ -82,31 +82,46 @@ async function start() {
       else if (e.type === 'hungry') ui!.toast(sv.hungry);
       else if (e.type === 'season') { ui!.toast(sv.newSeason(sv.seasons[e.season], e.year)); ui!.toast(ui!.seasonNews(e.season)[0]); }
       else if (e.type === 'days') { if (e.days) ui!.toast(sv.days[e.days][1]); }
+      else if (e.type === 'built') {
+        const t = g.things.find((q) => q.id === e.thing)!;
+        scene.dust(t.id);
+        ui!.toast(sv.houses[t.kind].built(houseStep(t)!.room));
+        save();
+      }
       else if (e.type === 'coins') { const cart = g.things.find((t) => t.kind === 'cart')!; const c = scene.center(cart.id); scene.burst('icon.coin', 5, c.x, c.y); save(); }
     }
     if (events.length) ui!.redraw();
   }
 
   // --- placing and moving -------------------------------------------------------
-  let placing: { item?: string; id?: number; name: string } | null = null;
+  /** `grow` means that an improved house needs a new place. */
+  let placing: { item?: string; id?: number; name: string; grow?: boolean } | null = null;
   const nameOf = (kind: string) => sv.shop[kind]?.[0] ?? sv.things[kind] ?? kind;
-  function startPlacing(kind: string, item?: string, id?: number) {
+  function startPlacing(kind: string, item?: string, id?: number, grow = false) {
     // New fields start next to the old ones, everything else near the middle of the screen.
     const field = kind === 'plot' ? g.things.filter((t) => t.kind === 'plot') : [];
     const near = field.length
       ? { x: field.reduce((a, t) => a + t.x + 1, 0) / field.length, y: field.reduce((a, t) => a + t.y + 1, 0) / field.length }
       : { x: scene.camX / TILE, y: scene.camY / TILE };
-    const from = id !== undefined ? g.things.find((t) => t.id === id)! : suggestSpot(g, kind, near);
-    scene.ghost = { kind, x: from.x, y: from.y, id };
-    placing = { item, id, name: nameOf(kind) };
+    const old = g.things.find((t) => t.id === id), level = (old?.level ?? 1) + (grow ? 1 : 0);
+    const from = !old ? suggestSpot(g, kind, near) : grow ? suggestSpot(g, kind, { x: old.x + sizeOf(kind, old.level).w / 2, y: old.y + sizeOf(kind, old.level).h }, id, level) : old;
+    scene.ghost = { kind, level, x: from.x, y: from.y, id };
+    placing = { item, id, name: nameOf(kind), grow };
     ui!.showPlace(placing.name);
     checkGhost();
   }
   function checkGhost() {
     const q = scene.ghost!;
-    ui!.placeProblem(placeProblem(g, q.kind, q.x, q.y, q.id), placing!.name);
+    ui!.placeProblem(placeProblem(g, q.kind, q.x, q.y, q.id, q.level), placing!.name);
   }
   function stopPlacing() { scene.ghost = null; placing = null; ui!.hidePlace(); }
+
+  function startBuilding(id: number, at: { x: number; y: number }) {
+    if (!improve(g, id, at)) return;
+    const t = g.things.find((q) => q.id === id)!;
+    ui!.toast(sv.houses[t.kind].started);
+    farmer.rethink(); save();
+  }
 
   ui = new UI(g, art, {
     buy(item) {
@@ -118,6 +133,14 @@ async function start() {
       if (gives.kind === 'animal') ui!.animal(got as Animal, true);
       else ui!.toast(sv.shop[item][0]);
     },
+    improve(id) {
+      const t = g.things.find((q) => q.id === id);
+      if (!t) return;
+      const spot = growSpot(g, t, (t.level ?? 1) + 1);
+      if (spot) return startBuilding(id, spot);
+      ui!.toast(sv.tight);
+      startPlacing(t.kind, undefined, id, true);
+    },
     sell(load) { const ok = sell(g, load); if (ok) save(); return ok; },
     pet(id) { const ok = pet(g, id); if (ok) save(); return ok; },
     rename(id, name) { rename(g, id, name); save(); },
@@ -125,6 +148,12 @@ async function start() {
     confirmPlace() {
       const q = scene.ghost;
       if (!q || !placing) return;
+      if (placing.grow) {
+        if (placeProblem(g, q.kind, q.x, q.y, q.id, q.level)) return checkGhost();
+        const id = placing.id!;
+        stopPlacing();
+        return startBuilding(id, q);
+      }
       const ok = placing.item ? buy(g, placing.item, q) : move(g, placing.id!, q.x, q.y);
       if (!ok) return checkGhost();
       stopPlacing(); farmer.rethink(); save();
@@ -161,7 +190,7 @@ async function start() {
       const q = scene.ghost;
       hen = q ? undefined : scene.henAt(scene.toWorld(x, y));
       if (q) {
-        const p = scene.toWorld(x, y), s = sizeOf(q.kind);
+        const p = scene.toWorld(x, y), s = sizeOf(q.kind, q.level);
         grab = { x: p.x / TILE - q.x, y: p.y / TILE - q.y };
         // Touching beside it moves it under the finger.
         if (grab.x < -0.5 || grab.y < -1.5 || grab.x > s.w + 0.5 || grab.y > s.h + 0.5) { grab = { x: s.w / 2, y: s.h / 2 }; moveGhost(x, y); }
@@ -177,6 +206,7 @@ async function start() {
     zoom: (f, x, y) => scene.zoomBy(f, x, y),
     settle: () => scene.settleZoom(),
     tap(x, y) {
+      ui!.houseBar(null);
       if (hen) return ui!.animal(hen);
       const t = scene.thingAt(scene.toWorld(x, y));
       if (!t) return;
@@ -188,6 +218,7 @@ async function start() {
         else ui!.toast(calendar(g).season === APPLES.season ? sv.applesSoon : sv.applesLater);
       }
       else if (t.kind === 'henhouse') {
+        ui!.houseBar(t);
         if (!g.animals.length) ui!.toast(sv.noHens);
         else if (g.animals.some((a) => a.left === 0 || a.left === null)) farmer.send(t.id);
         else ui!.toast(sv.henHappy);
@@ -222,7 +253,7 @@ async function start() {
     return null;
   }
 
-  let announced = new Set(Object.keys(SHOP).filter((i) => ['ready', 'poor', 'soldout'].includes(shopStatus(g, i))));
+  let announced = new Set(Object.keys(SHOP).filter((i) => ['ready', 'poor', 'soldout', 'full'].includes(shopStatus(g, i))));
   let sinceSave = 0, sinceLook = 1;
   app.ticker.add((t) => {
     if (document.hidden) return;

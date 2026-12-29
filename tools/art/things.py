@@ -432,9 +432,102 @@ def open_door():
     return c.im(None)
 
 
-def henhouse(season, asleep=False):
-    W, hw, hr = 60, 30, 29
-    c = kit.wallroof(W, hw, hr, lambda w, h: planks(w, h, seed=15, p=5), lambda w, h: pantile(w, h, seed=16), seed=3, ridge=TILE)
+RAW = ramp("#8a5c34", "#b5834c", "#d6a868", "#ebc888", "#f8e2ae")  # wood without paint
+
+
+def raw_planks(w, h, seed=0, p=6):
+    return planks(w, h, RAW, p, seed)
+
+
+def rafters(w, h):
+    """A roof that waits for its tiles."""
+    y, x = np.mgrid[0:h, 0:w]
+    out = tone(RAW, 1.0 - (x % 3 == 0) * 0.8 + bay(h, w) * 0.5)
+    lath, rafter = y % 7 < 2, x % 13 < 3
+    out[lath] = tone(RAW, 3.2 - (y % 7) * 1.0)[lath]
+    out[rafter & ~lath] = tone(RAW, 3.0 - (x % 13) * 0.7)[rafter & ~lath]
+    return out
+
+
+def scaffold(f, x0, x1, base, high):
+    """Poles, boards and a ladder in front of a house that is being built."""
+    poles = np.linspace(x0, x1 - 2, max(3, round((x1 - x0) / 34) + 1)).astype(int)
+    for y in range(base - 20, base - high, -20):
+        f.r(x0 - 4, y, x1 - x0 + 8, 3, "#cfa56e").r(x0 - 4, y, x1 - x0 + 8, 1, "#f0d8a8").r(x0 - 4, y + 3, x1 - x0 + 8, 1, WOOD[0])
+    for x in poles:
+        f.r(x, base - high, 2, high + 1, WOOD[3]).r(x + 1, base - high, 1, high + 1, WOOD[1])
+    x, top = poles[1] + 7, base - min(high, 44)
+    f.l(x, base, x + 5, top, "#f0d8a8", 2).l(x + 9, base, x + 14, top, "#cfa56e", 2)
+    for j in range(4, base - top, 5):
+        f.r(x + 2 + int(5 * j / (base - top)), base - j, 8, 1, "#f0d8a8")
+    im = building_site()
+    paste(f, im, x1 - im.width - 4, base + 3 - im.height)
+
+
+def turret(c, x, foot, season, raw=False):
+    """A little tower on the ridge with room for a weather cock. (x, foot) is the middle of its foot on the roof."""
+    w, h, winter = 22, 20, season == "winter"
+    top = foot - h
+    c.t(x - w // 2, top, raw_planks(w, h, 3, 5) if raw else planks(w, h, seed=22, p=5))
+    c.a[top:top + 3, x - w // 2:x + w // 2, :3] *= 0.6
+    for k in (0, w - 3):
+        c.r(x - w // 2 + k, top, 3, h, WHT[3]).r(x - w // 2 + k + 2, top, 1, h, WHT[1])
+    c.r(x - 4, top + 5, 8, 9, WHT[3]).r(x - 3, top + 6, 6, 8, "#22131a").r(x - 5, top + 14, 10, 2, WHT[4]).r(x - 5, top + 16, 10, 1, WHT[1])
+    if not raw:  # a dove looks out
+        c.r(x - 1, top + 10, 4, 4, "#e8ecf2").r(x, top + 8, 3, 3, "#f8faff").r(x + 1, top + 9, 1, 1, INK).r(x + 3, top + 9, 1, 1, "#f0a040")
+    roof = (rafters if raw else lambda a, b: pantile(a, b, seed=31))(w + 8, 17)
+    for j in range(17):  # four-sided roof with a point
+        q = max(1, round((w / 2 + 4) * (j + 1) / 17))
+        c.t(x - q, top - 15 + j, roof[j:j + 1, w // 2 + 4 - q:w // 2 + 4 + q] * np.where(np.arange(2 * q) < q, 1.1, 0.8)[None, :, None])
+        if winter and not raw and j < 13:
+            for i in range(-q, q):
+                if j < 10 or (i * 7 + j) % 5 > 1:
+                    c.r(x + i, top - 16 + j, 1, 1, SNOW[4 if i < 0 else 3 if i < q * 0.7 else 2])
+    c.r(x - w // 2 - 4, top + 2, w + 8, 1, WHT[3]).r(x - w // 2 - 4, top + 3, w + 8, 1, "#3a2a28")
+
+
+def weather_cock(f, wx, wy):
+    """(wx, wy) is the foot of its pole."""
+    q = "#2e2834"
+    f.r(wx, wy - 9, 1, 10, q).r(wx - 4, wy - 3, 9, 1, q).r(wx + 4, wy - 4, 1, 3, q)
+    f.r(wx - 2, wy - 9, 5, 3, q).r(wx - 1, wy - 6, 3, 1, q).r(wx - 4, wy - 12, 2, 4, q).r(wx - 2, wy - 10, 1, 1, q).r(wx + 2, wy - 12, 2, 4, q)
+    f.r(wx + 4, wy - 11, 1, 1, "#e0a83c").r(wx + 2, wy - 13, 2, 1, RED).r(wx - 1, wy - 8, 2, 1, "#6a6078")
+
+
+def hen_run(f, x0, x1, base, season, seed):
+    """A yard with netting beside the henhouse. The grass shows through the mesh."""
+    winter, back = season == "winter", base - 21
+    wood, light = WOOD[2], WOOD[4]
+    # perches and a grain dish
+    f.l(x0 + 6, base - 4, x0 + 11, base - 17, wood, 2).l(x0 + 20, base - 4, x0 + 25, base - 17, wood, 2)
+    for j in (0, 1, 2):
+        f.r(x0 + 5 + j * 2, base - 7 - j * 4, 19, 2, light).r(x0 + 5 + j * 2, base - 6 - j * 4, 19, 1, WOOD[1])
+    r = RNG(seed)
+    for _ in range(14):
+        f.r(x0 + r.integers(3, x1 - x0 - 4), base - r.integers(2, 17), 2, 1, GOLD[2 + r.integers(3)])
+    for y0, high in ((back, 13), (base, 18)):
+        for y in range(y0 - high + 2, y0):
+            for x in range(x0, x1):
+                if (x + y) % 6 == 0 or (x - y) % 6 == 0:
+                    f.r(x, y, 1, 1, "#c4ccd0" if y0 == base else "#93a08e")
+        f.r(x0, y0 - high, x1 - x0, 2, light).r(x0, y0 - high + 2, x1 - x0, 1, WOOD[1])
+        if winter:
+            f.r(x0, y0 - high - 1, x1 - x0, 2, SNOW[4])
+    for j in range(back - base, 1):  # the side facing away
+        f.r(x1 - 1, base + j - 14 + (j < -10), 1, 2, light)
+    for x, y in ((x1 - 2, back), (x0 + (x1 - x0) // 2, base), (x1 - 2, base)):
+        f.r(x - 1, y - 20, 4, 21, wood).r(x - 1, y - 20, 1, 21, light).r(x + 2, y - 20, 1, 21, WOOD[0]).r(x - 1, y - 21, 4, 1, SNOW[4] if winter else light)
+    wall_foot(f, x0 + 2, x1 - 2, base, season, seed)
+
+
+# wall width, wall height, roof height, windows as (x, width), width of the hen run
+HENHOUSE = {1: (60, 30, 29, ((38, 15),), 0), 2: (74, 31, 33, ((37, 13), (55, 13)), 36), 3: (98, 33, 37, ((39, 15), (59, 13), (78, 13)), 36)}
+
+
+def henhouse(season, asleep=False, step=1, raw=False):
+    """Steps 2 and 3 are the improved houses, `raw` is one that is being built."""
+    W, hw, hr, windows, run = HENHOUSE[step]
+    c = kit.wallroof(W, hw, hr, lambda w, h: raw_planks(w, h, 15, 5) if raw else planks(w, h, seed=15, p=5), lambda w, h: rafters(w, h) if raw else pantile(w, h, seed=16), seed=3, ridge=RAW if raw else TILE)
     ov, yw, winter = c.ov, c.yw, season == "winter"
     if winter:
         snow_on_roof(c, 14, hr, 21)
@@ -442,7 +535,10 @@ def henhouse(season, asleep=False):
         leaves_on_roof(c, 4, c.w - 4, 16, yw - 2, 34, 12)
     kit.door(c, ov + 8, yw + 8, 11, 19, "#e2b94e", top=0)
     c.r(ov + 12, yw + 13, 1, 1, "#7a4a22").r(ov + 14, yw + 13, 1, 1, "#7a4a22").r(ov + 12, yw + 14, 3, 1, "#7a4a22").r(ov + 13, yw + 15, 1, 1, "#7a4a22")  # heart
-    pane(c, ov + 38, yw + 7, 15, 12, "winter" if asleep else season, rows=1)
+    for x, w in windows:
+        pane(c, ov + x, yw + 7, w, 12, "winter" if asleep else season, rows=1)
+        if step > 1 and not raw:
+            window_box(c, ov + x - 1, yw + 20, w + 2, season, x)
     if asleep and not winter:
         c.r(ov + 37, yw + 19, 17, 1, WHT[4]).r(ov + 37, yw + 20, 17, 1, WHT[1])
     # the hens' own little hatch
@@ -455,8 +551,22 @@ def henhouse(season, asleep=False):
         c.r(hx - 1, hy - 4, 10, 3, "#e2b94e").r(hx - 1, hy - 4, 10, 1, "#f6d880").r(hx + 3, hy - 5, 2, 1, INK)  # raised hatch
     # painted hen over the hatch
     c.r(hx + 1, yw + 3, 5, 3, CREAM).r(hx, yw + 2, 2, 2, CREAM).r(hx + 5, yw + 1, 2, 3, CREAM).r(hx + 5, yw, 2, 1, "#e0503c").r(hx + 7, yw + 2, 1, 1, "#f0b040")
-    f = paste(Cv(c.w + 2 + 2 * PAD, c.h + 2 + 2 * PAD), soft_line(c.im()) if season == "winter" else c.im(), PAD, PAD)
+    if step == 3:
+        up = 40
+        c = grown(c, top=up)
+        yw += up
+        hy += up
+        turret(c, ov + W // 2, up + 24, season, raw)
+    f = paste(Cv(c.w + 2 + 2 * PAD + run, c.h + 2 + 2 * PAD), soft_line(c.im()) if season == "winter" else c.im(), PAD, PAD)
     X, base = PAD + 1, PAD + 1 + c.h
+    middle = X + ov + (W + run) // 2
+    if raw:
+        scaffold(f, X + ov, X + ov + W + run, base, hw + 24)
+        return f.im(None), middle + 1, base + 1
+    if step == 3:
+        weather_cock(f, X + ov + W // 2, X + 29 - winter)
+    if run:
+        hen_run(f, X + ov + W, X + ov + W + run, base, season, 12)
     wall_foot(f, X + ov, X + ov + W, base, season, 31, [(X + ov + 5, X + ov + 38)])
     # the ramp with its cleats
     rx, ry = X + hx, PAD + 1 + hy + 11
@@ -468,7 +578,7 @@ def henhouse(season, asleep=False):
     f.r(rx + 5, ry + 12, 9, 1, INK)
     if winter:
         icicles(f, X + 3, X + c.w - 4, PAD + 1 + yw + 3, 9, 4)
-        paste(f, sheaf(True), X + c.w - 13, base - 24)
+        paste(f, sheaf(True), X + c.w - 13 + run, base - 24)
     else:
         flower_bed(f, X + ov + 41, X + ov + W - 1, base, season, 8)
         r = RNG(3)
@@ -476,7 +586,7 @@ def henhouse(season, asleep=False):
             f.r(rx + r.integers(-7, 17), ry + r.integers(11, 15), 2, 1, GOLD[2 + r.integers(3)])
         if season == "autumn":
             paste(f, pumpkin(9), X + c.w - 9, base - 6)
-    return f.im(None), X + ov + W // 2 + 1, base + 1
+    return f.im(None), middle + 1, base + 1
 
 
 def snow_on_gable(c, D, slope, seed):
@@ -494,7 +604,76 @@ def snow_on_gable(c, D, slope, seed):
     c.t(0, 0, tone(SNOW, 4 - (y >= front - 2) * 2 - (x > c.w / 2) * 0.7), edge)
 
 
-def barn(season):
+def lean_to(season, inside, D=52, raw=False):
+    """An open shed against the right wall of the barn: (image, x of the barn wall, y of the ground)."""
+    W, over, slope, winter = 26, 3, 0.36, season == "winter"
+    tall = 42
+    c = Cv(W + over, tall + D + 2)
+    base = c.h
+    y, x = np.mgrid[0:c.h, 0:c.w]
+    front = base - tall + x * slope  # the edge of the roof towards the viewer
+    # the back wall in shade, then what is kept there
+    c.t(0, 0, (raw_planks if raw else planks)(c.w, c.h, seed=9) * 0.42, (y >= front) & (x < W))
+    c.r(0, base - 3, W, 3, "#6a4a38")
+    if not raw:
+        if inside == "hay":
+            r = RNG(7)
+            for row, xs in ((0, (0, 12)), (1, (4,))):
+                for k in xs:
+                    top = base - 11 - row * 10
+                    c.t(k, top, tone(GOLD, 2.4 + r.normal(0, 0.8, (10, 12)) - np.mgrid[0:10, 0:12][0] * 0.12))
+                    c.r(k, top + 9, 12, 1, GOLD[0]).r(k + 11, top, 1, 10, GOLD[0]).r(k + 3, top, 1, 10, "#a8482e").r(k + 8, top, 1, 10, "#a8482e")
+        else:
+            for row in range(4):
+                for k in range(5):
+                    disc(c, 2 + k * 4 + row % 2 * 2, base - 3 - row * 4, 1.7, 1.7, ramp("#7a4a2c", "#a8703f", "#d0985c", "#e8bc80", "#f8dcaa"))
+            im = lantern(season)
+            c.r(16, base - 30, 1, 4, INK)
+            paste(c, im, 12, base - 28)
+    # posts and roof
+    c.r(W - 4, 0, 4, 0, WHT[3])
+    for k in (W - 4,):
+        t = int(base - tall + k * slope)
+        c.r(k, t, 4, base - t, WHT[3]).r(k, t, 1, base - t, WHT[4]).r(k + 3, t, 1, base - t, WHT[1])
+        for j in range(7):
+            c.r(k - 1 - j, t + 9 - j, 1, 3, WHT[2])
+    roof = rafters(c.h + c.w, c.w) if raw else pantile(c.h + c.w, c.w, TILE2, seed=12)
+    m = (y >= front - D) & (y < front + 1)
+    down = np.clip((y - front + D).astype(int), 0, c.h + c.w - 1)
+    c.t(0, 0, roof[x, down] * 0.84, m)
+    if winter:
+        gap = np.clip(4 + vn(c.w, 1, 9, 3)[0] * 4, 2, 7)
+        t = 3.0 + vn(c.w, c.h, 14, 6) * 0.9 + bay(c.h, c.w) * 0.8
+        c.t(0, 0, tone(SNOW, t), (y >= front - D - 2) & (y < front - gap))
+    elif season == "autumn":
+        r = RNG(16)
+        for _ in range(16):
+            k = int(r.integers(4, c.w - 3))
+            c.r(k, base - tall + k * slope - 3 - r.random() * (D - 8), 2, 1, LEAF[r.integers(5)])
+    c.t(0, 0, tone(WHT, np.full((c.h, c.w), 3.0)), (y >= front - 2) & (y < front + 1))
+    c.t(0, 0, tone(WHT, np.full((c.h, c.w), 1.0)), (y >= front + 1) & (y < front + 2))
+    return c
+
+
+def cupola(c, x, foot, season):
+    """The airing hood on the ridge of the big barn."""
+    c.r(x - 7, foot - 13, 14, 13, WHT[3]).r(x - 7, foot - 13, 2, 13, WHT[4]).r(x + 5, foot - 13, 2, 13, WHT[1])
+    c.r(x - 4, foot - 10, 8, 8, "#3a2028")
+    for y in range(-9, -2, 2):
+        c.r(x - 4, foot + y, 8, 1, WHT[2])
+    for j in range(8):
+        q = 2 + j
+        c.r(x - q, foot - 21 + j, q, 1, SNOW[4] if season == "winter" else TILE2[3]).r(x, foot - 21 + j, q, 1, SNOW[2] if season == "winter" else TILE2[1])
+    c.r(x - 10, foot - 13, 20, 1, WHT[3])
+
+
+# sheds to the left and right of the barn
+BARN = {1: ("", ""), 2: ("", "hay"), 3: ("wood", "hay")}
+SHED = 26
+
+
+def barn(season, step=1, raw=False):
+    """Steps 2 and 3 are the improved barns, `raw` is one that is being built."""
     W, hw, hg, D, up = 114, 44, 38, 52, 14
     winter = season == "winter"
     c = kit.gable(W, hw, hg, D, lambda w, h: planks(w, h, seed=5), lambda w, h: pantile(w, h, TILE2, seed=6))
@@ -545,19 +724,38 @@ def barn(season):
             c.r(x, yb - 44 + (x % 9 == 0), 1, 2, SNOW[4])
         for x in range(cx - 10, cx - 1):
             c.r(x, loft + 28, 1, 2, SNOW[4])
+    lside, rside = BARN[step]
+    pl, pr = SHED if lside else 0, SHED if rside else 0
+    if step == 3:
+        cupola(c, cx, up + 26, season)
+    if step > 1:  # the sheds stand behind the edge of the big roof
+        body, c = c, grown(c, left=pl, right=pr)
+        c.a[:] = 0
+        for inside, flip in ((rside, False), (lside, True)):
+            if inside:
+                shed = lean_to(season, inside, D, raw)
+                if flip:
+                    shed.a = shed.a[:, ::-1]
+                m = shed.a[..., 3] > 0
+                c.t(pl + ov + W if not flip else pl + ov - shed.w, c.h - shed.h, shed.a[..., :3], m)
+        c.t(pl, 0, body.a[..., :3], body.a[..., 3] > 0)
+        cx += pl
     f = paste(Cv(c.w + 2 + 2 * PAD, c.h + 2 + 2 * PAD), soft_line(c.im()) if season == "winter" else c.im(), PAD, PAD)
     X, base = PAD + 1, PAD + 1 + c.h
-    left, right = X + ov, X + ov + W
+    left, right = X + pl + ov, X + pl + ov + W
+    middle = (left - pl + right + pr) // 2
     # weather cock at the far end of the ridge
-    q, wx, wy = "#2e2834", X + cx, X + up - (4 if winter else 1)
-    f.r(wx, wy - 9, 1, 10, q).r(wx - 4, wy - 3, 9, 1, q).r(wx + 4, wy - 4, 1, 3, q)
-    f.r(wx - 2, wy - 9, 5, 3, q).r(wx - 1, wy - 6, 3, 1, q).r(wx - 4, wy - 12, 2, 4, q).r(wx - 2, wy - 10, 1, 1, q).r(wx + 2, wy - 12, 2, 4, q)
-    f.r(wx + 4, wy - 11, 1, 1, "#e0a83c").r(wx + 2, wy - 13, 2, 1, RED).r(wx - 1, wy - 8, 2, 1, "#6a6078")
+    weather_cock(f, X + cx, X + up - (4 if winter else 1))
     if winter:
         for k in range(8, 58, 6):
             for s in (-1, 1):
                 icicles(f, X + cx + s * k, X + cx + s * k + 1, int(PAD + 3 + loft + k * slope), k + s + 9)
-    wall_foot(f, left, right, base, season, 9, [(X + cx - 25, X + cx + 25)])
+    if raw:
+        for q, a, b in ((pr, right, right + pr), (pl, left - pl, left)):
+            if q:
+                scaffold(f, a - 24, b + 2, base, 60)
+        return f.im(None), middle + 1, base + 1
+    wall_foot(f, left - pl, right + pr, base, season, 9, [(X + cx - 25, X + cx + 25)])
     r = RNG(2)
     if not winter:
         flower_bed(f, left + 3, left + 30, base, season, 14)
@@ -570,14 +768,14 @@ def barn(season):
     for k in (0, 2, 5):
         f.r(x + k, base - 35, 1, 6, METAL[2])
     if winter:
-        paste(f, sheaf(True), left - 9, base - 23)
+        paste(f, sheaf(True), left - pl - 9, base - 23)
         wall_foot(f, x - 2, x + 6, base, season, 9)
     elif season == "autumn":
         for dx, w in ((2, 13), (14, 9), (-6, 9)):
             im = pumpkin(w)
-            paste(f, im, right - 14 + dx, base + 4 - im.height)
-        paste(f, sheaf(), left - 9, base - 22)
-    return f.im(None), X + ov + W // 2 + 1, base + 1
+            paste(f, im, right + pr - 14 + dx, base + 4 - im.height)
+        paste(f, sheaf(), left - pl - 9, base - 22)
+    return f.im(None), middle + 1, base + 1
 
 
 # ---- market stall ----
@@ -1471,10 +1669,22 @@ def build():
         at.add("henhouse" + e, *henhouse(season))
         at.add("henhouse.sleep" + e, *henhouse(season, True))
         at.add("stall" + e, *stall(season), shadow=False)
+        for step in (2, 3):
+            at.add(f"henhouse.{step}{e}", *henhouse(season, step=step))
+            at.add(f"barn.{step}{e}", *barn(season, step))
     for season in ("summer", "winter"):
         at.add("stall.empty" + end(season), *stall(season, False))
     for name, W, high, depth in (("house", 132, 56, 46), ("barn", 114, 96, 60), ("henhouse", 60, 44, 34), ("stall", 70, 40, 26)):
         at.add(name + ".shadow", *shadow_of_building(W, high, depth))
+    for step in (2, 3):
+        at.add(f"henhouse.{step}.build", *henhouse("summer", step=step, raw=True))
+        at.add(f"barn.{step}.build", *barn("summer", step, True))
+        W, hw, hr, _, run = HENHOUSE[step]
+        im, _, ay = shadow_of_building(W, 14 + hw, 24 * step - 14)
+        at.add(f"henhouse.{step}.shadow", im, (W + run) // 2, ay)
+        sheds = [SHED * bool(q) for q in BARN[step]]
+        im, _, ay = shadow_of_building(114 + sum(sheds), 70, 60)
+        at.add(f"barn.{step}.shadow", im, (114 + sum(sheds)) // 2, ay)
     at.add("house.door", open_door(), 10, 32)
     at.spots["house.smoke"] = [[-31, -103], [33, -103]]  # chimney tops, from the anchor
 

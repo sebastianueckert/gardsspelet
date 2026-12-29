@@ -6,6 +6,9 @@ interface Sheet { frames: Record<string, Frame>; anims?: Record<string, { frames
 export interface Pic { tex: Texture; ax: number; ay: number }
 export interface Anim { pics: Pic[]; ids: string[]; ms: number; loop: boolean }
 
+/** The name of a building's picture. Improved houses have their own, and one more while they are being built. */
+export const pictureOf = (kind: string, level = 1, building = false) => `${kind}${level > 1 ? `.${level}` : ''}${building ? '.build' : ''}`;
+
 /** The plain name is the summer picture. */
 const SEASON_ORDER = ['', '.summer'];
 

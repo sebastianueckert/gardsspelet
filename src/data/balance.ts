@@ -93,8 +93,34 @@ export const BUILDINGS: Record<string, Building> = {
   woodpile: { w: 2, h: 1, solid: true },
 };
 
+/** One step of a house that can be improved. `room` is places for animals, or how much of each kind of goods it holds. */
+export interface HouseStep {
+  w: number; h: number; room: number;
+  cost: number;
+  /** Lifetime production needed before it can be built. */
+  needs: Record<string, number>;
+  /** How long building takes. The house works as before meanwhile. */
+  seconds: number;
+}
+/**
+ * Houses that can be improved. The first step is the house as it is bought, with the size from BUILDINGS.
+ * A step may never have less room or be smaller than the one before. Pictures are called `henhouse`, `henhouse.2`, `henhouse.3`.
+ */
+export const HOUSES: Record<string, HouseStep[]> = {
+  henhouse: [
+    { w: 3, h: 2, room: 4, cost: 0, needs: {}, seconds: 0 },
+    { w: 5, h: 2, room: 7, cost: 150, needs: { egg: 10 }, seconds: 20 },
+    { w: 6, h: 3, room: 10, cost: 500, needs: { egg: 60 }, seconds: 40 },
+  ],
+  barn: [
+    { w: 5, h: 3, room: 150, cost: 0, needs: {}, seconds: 0 },
+    { w: 6, h: 3, room: 300, cost: 450, needs: { carrot: 40 }, seconds: 20 },
+    { w: 7, h: 3, room: 600, cost: 1200, needs: { carrot: 120 }, seconds: 40 },
+  ],
+};
+
 export interface ShopItem {
-  /** Price of the first copy, the second copy and so on. */
+  /** Price of the first copy, the second copy and so on. More animals cost the last price: only their house limits them. */
   costs: number[];
   /** Seasons since the start of the game: 0 is spring of year 1. */
   fromSeason: number;
@@ -113,8 +139,8 @@ export const SHOP: Record<string, ShopItem> = {
 };
 export const STALL_BONUS = 0.1;
 
+/** Room for each kind of goods without a barn. */
 export const STORAGE_BASE = 40;
-export const STORAGE_BARN = 150;
 
 export const CART_SECONDS = 6;
 

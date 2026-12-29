@@ -11,4 +11,7 @@ building parts of the approved Småland midsummer look.
 `horse.py` models the horse and the cart in three dimensions, to show them from 16 directions.
 Its measures are repeated at the top of `src/view/outfit.ts`.
 
+Improved houses are called `henhouse.2`, `henhouse.3` and so on, with `.build` for the picture while they are
+being built. The footprints and what each step gives are in `HOUSES` in `src/data/balance.ts`.
+
 `scene.py` puts sprites from all sheets on the meadow, to check a change by eye.

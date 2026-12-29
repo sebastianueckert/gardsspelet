@@ -3,7 +3,7 @@ import { ANIMALS, APPLES, WORLD } from '../data/balance';
 import { applesReady, calendar, specialDays } from '../core/rules';
 import { placeProblem, sizeOf, thingAt, type Point } from '../core/grid';
 import type { Animal, GameState, Thing } from '../core/state';
-import type { Anim, Art, Pic } from './art';
+import { pictureOf, type Anim, type Art, type Pic } from './art';
 import type { Farmer } from './farmer';
 import { Outfit, parkSpot, type Pose } from './outfit';
 
@@ -45,13 +45,14 @@ export class Scene {
   private horse = { body: new Sprite(), shadow: new Sprite(), hay: new Sprite(), driver: new Sprite(), reins: new Graphics() };
   private dustIn = 0;
   private smokeIn = 0;
+  private chipsIn = 0;
   private glints: { body: Sprite; t: number }[] = [];
   private clock = 0;
   private season = '';
   /** Device pixels per art pixel. Always whole when the fingers are up, so the pixels stay square. */
   zoom = 4;
   camX = 0; camY = 0;
-  ghost: { kind: string; x: number; y: number; id?: number } | null = null;
+  ghost: { kind: string; level?: number; x: number; y: number; id?: number } | null = null;
   private ghostSprite = new Sprite();
   private ghostGrid = new Graphics();
 
@@ -206,7 +207,7 @@ export class Scene {
         else if (this.art.has(`${t.kind}.shadow`, this.season)) { l.shadow = new Sprite(); this.shadows.addChild(l.shadow); }
         this.looks.set(t.id, l);
       }
-      const s = sizeOf(t.kind), x = (t.x + s.w / 2) * TILE, y = (t.y + s.h) * TILE;
+      const s = sizeOf(t.kind, t.level), x = (t.x + s.w / 2) * TILE, y = (t.y + s.h) * TILE;
       const lifted = this.ghost?.id === t.id;
       l.body.position.set(x, y);
       l.body.scale.x = 1;
@@ -227,11 +228,31 @@ export class Scene {
         const bare = t.kind === 'appletree' && this.season === APPLES.season && !applesReady(this.g, t);
         const moving = { laundry: 'laundry.sway', flagpole: 'flag.wave', appletree: 'appletree.wind' }[t.kind];
         const live = moving && (t.kind !== 'appletree' || this.season === 'summer') && this.art.has(moving);
-        put(l.body, live ? this.frame(this.art.anim(moving, this.season), this.clock + t.x) : this.art.pic(bare ? 'appletree.picked' : t.kind, this.season));
-        if (l.shadow) { put(l.shadow, this.art.pic(`${t.kind}.shadow`, this.season)); l.shadow.position.set(x, y); }
+        put(l.body, live ? this.frame(this.art.anim(moving, this.season), this.clock + t.x) : this.art.pic(bare ? 'appletree.picked' : pictureOf(t.kind, t.level, !!t.building), this.season));
+        if (l.shadow) { put(l.shadow, this.art.pic(`${pictureOf(t.kind, t.level)}.shadow`, this.season)); l.shadow.position.set(x, y); }
       }
     }
     for (const [id, l] of this.looks) if (!alive.has(id)) { l.body.destroy(); l.soil?.destroy(); l.shadow?.destroy(); this.looks.delete(id); }
+  }
+
+  /** Wood chips fly where somebody is building. */
+  private carpentry(dt: number) {
+    if ((this.chipsIn -= dt) > 0) return;
+    this.chipsIn = 0.5;
+    for (const t of this.g.things) if (t.building) {
+      const s = sizeOf(t.kind, t.level);
+      this.drops((t.x + 0.5 + Math.random() * (s.w - 1)) * TILE, (t.y + s.h - Math.random()) * TILE, 0xf0d8a8);
+    }
+  }
+  /** Dust all over a house that has just become ready. */
+  dust(id: number) {
+    const t = this.g.things.find((q) => q.id === id);
+    if (!t) return;
+    const s = sizeOf(t.kind, t.level);
+    for (let i = 0; i < 40; i++) {
+      const r = 3 + Math.floor(Math.random() * 5);
+      this.fly(new Graphics().rect(1, 0, r, r + 2).rect(0, 1, r + 2, r).fill(i % 3 ? 0xfff6dc : 0xdcc59a), (t.x + Math.random() * s.w) * TILE, (t.y + s.h) * TILE - Math.random() * 70, 0.5 + Math.random() * 0.7, 16);
+    }
   }
 
   private syncDecor() {
@@ -333,7 +354,7 @@ export class Scene {
       const kind = ANIMALS[a.kind];
       const home = this.g.things.find((t) => t.kind === kind?.home);
       if (!home) continue;
-      const s = sizeOf(home.kind);
+      const s = sizeOf(home.kind, home.level);
       let h = this.hens.get(a.id);
       if (!h) {
         const x = (home.x + s.w / 2) * TILE, y = (home.y + s.h) * TILE + 8;
@@ -411,7 +432,7 @@ export class Scene {
       if (t.kind !== 'henhouse') continue;
       const mine = this.g.animals.filter((a) => ANIMALS[a.kind]?.home === t.kind);
       const egg = mine.some((a) => a.left === 0), hungry = mine.some((a) => a.left === null);
-      const s = sizeOf(t.kind), l = this.looks.get(t.id);
+      const s = sizeOf(t.kind, t.level), l = this.looks.get(t.id);
       this.bubble(t.id, egg ? 'icon.egg' : hungry ? 'icon.wheat' : null, (t.x + s.w / 2) * TILE, (l ? l.body.y - l.body.pivot.y : t.y * TILE) + 6);
     }
   }
@@ -421,7 +442,7 @@ export class Scene {
     for (const id of this.farmer.queue) {
       const t = this.g.things.find((q) => q.id === id);
       if (!t) continue;
-      const s = sizeOf(t.kind), x = t.x * TILE, y = t.y * TILE, w = s.w * TILE, h = s.h * TILE;
+      const s = sizeOf(t.kind, t.level), x = t.x * TILE, y = t.y * TILE, w = s.w * TILE, h = s.h * TILE;
       for (const [cx, cy, dx, dy] of [[x, y, 1, 1], [x + w, y, -1, 1], [x, y + h, 1, -1], [x + w, y + h, -1, -1]])
         this.marks.rect(dx > 0 ? cx : cx - 8, dy > 0 ? cy : cy - 2, 8, 2).rect(dx > 0 ? cx : cx - 2, dy > 0 ? cy : cy - 8, 2, 8);
     }
@@ -432,12 +453,12 @@ export class Scene {
     const q = this.ghost;
     this.overlay.visible = !!q;
     if (!q) return;
-    const s = sizeOf(q.kind), ok = placeProblem(this.g, q.kind, q.x, q.y, q.id) === null;
+    const s = sizeOf(q.kind, q.level), ok = placeProblem(this.g, q.kind, q.x, q.y, q.id, q.level) === null;
     const g = this.ghostGrid.clear();
     for (let y = q.y - 2; y < q.y + s.h + 2; y++) for (let x = q.x - 2; x < q.x + s.w + 2; x++) g.rect(x * TILE + 0.5, y * TILE + 0.5, TILE - 1, TILE - 1);
     g.stroke({ width: 1, color: 0xffffff, alpha: 0.35 });
     g.rect(q.x * TILE, q.y * TILE, s.w * TILE, s.h * TILE).fill({ color: ok ? 0x7be05a : 0xe0402e, alpha: 0.5 });
-    put(this.ghostSprite, this.art.pic(q.kind === 'plot' ? 'soil.dry' : q.kind, this.season));
+    put(this.ghostSprite, this.art.pic(q.kind === 'plot' ? 'soil.dry' : pictureOf(q.kind, q.level), this.season));
     if (q.kind === 'plot') { this.ghostSprite.pivot.set(0); this.ghostSprite.position.set(q.x * TILE, q.y * TILE); }
     else this.ghostSprite.position.set((q.x + s.w / 2) * TILE, (q.y + s.h) * TILE);
     this.ghostSprite.alpha = 0.85;
@@ -463,7 +484,7 @@ export class Scene {
   center(id: number): Point {
     const t = this.g.things.find((q) => q.id === id);
     if (!t) return { x: 0, y: 0 };
-    const s = sizeOf(t.kind);
+    const s = sizeOf(t.kind, t.level);
     return { x: (t.x + s.w / 2) * TILE, y: (t.y + s.h / 2) * TILE };
   }
 
@@ -476,6 +497,7 @@ export class Scene {
     this.weather(dt);
     this.syncHorse(dt);
     this.syncThings();
+    this.carpentry(dt);
     this.syncDecor();
     this.syncHens(dt);
     this.syncFarmer();
