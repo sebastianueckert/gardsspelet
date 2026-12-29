@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { newGame, type GameState } from '../src/core/state';
-import { buy, calendar, hearts, move, pet, sell, shopStatus, tick, workPlot } from '../src/core/rules';
+import { buy, calendar, fillTrough, hearts, move, pet, sell, shopStatus, tick, workPlot } from '../src/core/rules';
 import { findPath, placeProblem, suggestSpot, thingAt, workSpots } from '../src/core/grid';
 import { ANIMALS, CROPS, HEN_COLOURS, KEEP_FREE, SHOP, STORAGE_BASE } from '../src/data/balance';
 import { care } from './helpers';
@@ -52,7 +52,7 @@ describe('hens', () => {
   it('eat wheat and lay eggs', () => {
     const g = rich({ wheat: 10 });
     buy(g, 'hen');
-    expect(care(g)).toEqual([{ type: 'hungry' }]);
+    expect(fillTrough(g)).toEqual([{ type: 'hungry' }]);
     g.stock.wheat = 2;
     care(g); tick(g, ANIMALS.hen.seconds); care(g);
     expect(g.stock).toEqual({ wheat: 0, egg: 2 });

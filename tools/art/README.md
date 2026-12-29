@@ -20,4 +20,6 @@ and `HATCH_COLOURS`. Chicks have one of four kinds of down (`DOWN`); a young hen
 `neighbours.py` draws the people who buy at the stall, with the rig from `people.py`, and their bicycles. The game puts
 `ware.<good>.<1-3>` and `honesty.<0-3>` on `stall.empty`, `stall.2.empty` and `stall.3.empty`, at the places in `WARES`.
 
+`trough`, `trough.1`-`trough.3` and `trough.full` show how many rounds of food are left (`FEED_ROUNDS` in `balance.ts`).
+
 `scene.py` puts sprites from all sheets on the meadow, to check a change by eye.

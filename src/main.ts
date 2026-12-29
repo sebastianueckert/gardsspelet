@@ -4,7 +4,7 @@ import './ui/style.css';
 import { Application } from 'pixi.js';
 import { APPLES, BUILDINGS, CROPS, FEED_ROUNDS, GOODS, SHOP } from './data/balance';
 import { sv } from './data/sv';
-import { applesReady, buy, calendar, chooseGood, fieldsRest, grantWish, houseStep, improve, improvements, jobAt, letSit, move, pet, rename, roundsLeft, seedFrom, sell, shopStatus, stallJob, tick, toFetch, troughCalls, troughFill, wishReady, type GameEvent } from './core/rules';
+import { applesReady, buy, calendar, chooseGood, fieldsRest, grantWish, houseStep, improve, improvements, jobAt, letSit, move, pet, rename, roundsLeft, seedFrom, sell, sellAnimal, shopStatus, stallJob, tick, toFetch, troughCalls, troughFill, wishReady, type GameEvent } from './core/rules';
 import { toggleSaving } from './core/catalogue';
 import { growSpot, placeProblem, sizeOf, suggestSpot } from './core/grid';
 import { newGame, type Animal, type GameState, type Thing } from './core/state';
@@ -179,6 +179,14 @@ async function start() {
     grant(id) { const got = grantWish(g, id); if (got.length) onEvents(got); },
     pet(id) { const ok = pet(g, id); if (ok) { sounds.stroked(g.animals.find((a) => a.id === id)!.grow !== null); save(); } return ok; },
     letSit(id, yes) { if (letSit(g, id, yes)) { if (yes) ui!.toast(sv.sits); save(); } },
+    sellAnimal(id) {
+      const a = g.animals.find((q) => q.id === id), got = a && sellAnimal(g, id);
+      if (!got) return;
+      ui!.toast(sv.sale.gone(a.name || (a.kind === 'cock' ? sv.sale.theCock : sv.sale.theHen)));
+      scene.farewell(a);
+      onEvents(got);
+      save();
+    },
     rename(id, name) { rename(g, id, name); save(); },
     changed: save,
     confirmPlace() {

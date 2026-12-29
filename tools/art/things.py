@@ -1591,28 +1591,25 @@ def add_fences(at):
 
 
 # ---- decorations ----
-def trough(rounds):
-    """`rounds` is how much food is left: 0 is empty, 4 is full."""
+def trough(rounds, snow=False):
+    """`rounds` is how much food is left: 0 is empty, 4 is full. Snow lies on the wood only, never on the food."""
     c = Cv(42, 18)
-    if rounds < 4:
-        c.r(1, 3, 40, 5, WOOD[1]).r(1, 3, 40, 1, WOOD[3]).r(3, 6, 36, 1, WOOD[0])
-    if rounds == 4:
-        r = RNG(3)
-        for x in range(2, 40):
-            h = int(3 + 2.2 * np.sin(x * 0.3) + r.integers(0, 3))
-            for j in range(h):
-                c.r(x, 7 - j, 1, 1, GOLD[int(np.clip(1.5 + j * 0.6 + r.normal(0, 0.6), 1, 4))] if x % 7 else "#8cb858")
-        for x in (8, 17, 29):
-            c.r(x, 3, 2, 3, "#ee8434").r(x, 3, 1, 1, "#ffb062")
-    elif rounds:  # it sinks, and lies in the middle at last
-        r, half = RNG(3), {3: 19, 2: 17, 1: 11}[rounds]
+    c.r(1, 3, 40, 5, WOOD[1]).r(1, 3, 40, 1, WOOD[3]).r(3, 6, 36, 1, WOOD[0])
+    if rounds:  # it sinks below the edge behind it, and at last there is only a little heap in the middle
+        r, half = RNG(3), {4: 20, 3: 19, 2: 19, 1: 8}[rounds]
         for x in range(21 - half, 21 + half):
-            h = min({3: 4, 2: 3, 1: 2}[rounds], 1 + min(x - 21 + half, 20 + half - x)) - int(r.integers(0, 4) == 0)
-            for j in range(max(h, 1)):
-                c.r(x, 6 - j, 1, 1, GOLD[int(np.clip(1.5 + j * 0.8 + r.normal(0, 0.6), 1, 4))])
+            h = {4: 4.6 + 2 * np.sin((x - 1) / 39 * np.pi), 3: 3.6, 2: 2, 1: 3}[rounds]
+            h = min(int(h), 1 + min(x - 21 + half, 20 + half - x)) + int(rounds > 1 and r.integers(0, 3) == 0)
+            for j in range(h):
+                c.r(x, 6 - j, 1, 1, GOLD[int(np.clip(1.5 + j * 0.6 + r.normal(0, 0.6), 1, 4))])
     c.t(1, 7, planks(40, 7, WOOD, 13, 4, 1)).r(0, 6, 42, 2, WOOD[4]).r(0, 6, 42, 1, "#d0ab78").r(1, 13, 40, 1, WOOD[0])
     for x in (4, 34):
         c.r(x, 5, 4, 13, WOOD[2]).r(x, 5, 1, 13, WOOD[4]).r(x + 3, 5, 1, 13, WOOD[0])
+    if snow:
+        for x, w in ((0, 13), (15, 9), (26, 16)):
+            c.r(x, 7, w, 1, "#f4f8fc").r(x + 1, 8, w - 3, 1, "#c4d4e8")
+        for x in (4, 34):
+            c.r(x, 4, 4, 2, "#f4f8fc").r(x + 3, 5, 1, 1, "#c4d4e8")
     return c.im()
 
 
@@ -1873,6 +1870,8 @@ def add_decorations(at):
     for i, (name, im) in enumerate(outdoors.items()):
         at.add(name, im, im.width // 2, im.height - 1, shadow=True)
         white = soft_line(snow_cap(im, 3 if im.width > 30 else 2, i))
+        if name.startswith("trough"):
+            white = trough({"trough": 0, "trough.full": 4}[name] if name[-1].isalpha() else int(name[-1]), True)
         if name == "scarecrow":
             white = scarecrow(True)
         elif name == "well":  # only on the roof and the rim, not on the rope inside

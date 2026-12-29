@@ -1,6 +1,6 @@
 import {
-  ANIMALS, APPLES, BROOD, CART_SECONDS, CROPS, DRY, FEED_ROUNDS, FIELD_JOIN, FIRST_CROP_SECONDS, FIRST_EGGS, FULL_TRUST_BONUS_EVERY, FULL_WINTER_FROM_YEAR, GOODS, GROWTH,
-  HARVEST_EXTRA, HEN_COLOURS, HOUSES, INDOOR_WORK, KEEP_FEED_ROUNDS, MARKETS, MAX_TRUST, MIX, NEST_ROUNDS, PET_REST, ROUND_JOIN,
+  ANIMALS, ANIMAL_PRICES, APPLES, BROOD, CART_SECONDS, CROPS, DRY, FEED_ROUNDS, FIELD_JOIN, FIRST_CROP_SECONDS, FIRST_EGGS, FULL_TRUST_BONUS_EVERY, FULL_WINTER_FROM_YEAR, GOODS, GROWTH,
+  HARVEST_EXTRA, HEN_COLOURS, homeOf, HOUSES, INDOOR_WORK, KEEP_FEED_ROUNDS, MARKETS, MAX_TRUST, MIX, NEST_ROUNDS, PET_REST, ROUND_JOIN,
   SALES, SEASONS, SEASON_SECONDS, SEED_DRILL, SEED_KEPT, SHOP, STALL_CALLS, STORAGE_BASE, TRUST_FEED, TRUST_PER_HEART, TRUST_PET, WATER_BONUS, WINTER_PET, WISHES,
   type HouseStep, type Sales, type Season,
 } from '../data/balance';
@@ -372,6 +372,9 @@ export function fillTrough(g: GameState): GameEvent[] {
   return [{ type: 'fed', thing: trough.id, amount }, ...eat(g)];
 }
 
+/** How much lies ready from an animal in the next round, with the extra one for five hearts. */
+const laid = (a: Animal) => ANIMALS[a.kind].yield + (hearts(a) === MAX_TRUST && (a.collected + 1) % FULL_TRUST_BONUS_EVERY === 0 ? 1 : 0);
+
 /** Fetches everything that the animals of the house have ready, and fills the trough if it is empty. */
 export function workHome(g: GameState, id: number): GameEvent[] {
   const home = g.things.find((t) => t.id === id);
@@ -384,9 +387,8 @@ export function workHome(g: GameState, id: number): GameEvent[] {
     const k = ANIMALS[a.kind];
     if (k?.home !== home.kind) continue;
     while (a.waiting > 0) {
-      const extra = hearts(a) === MAX_TRUST && (a.collected + 1) % FULL_TRUST_BONUS_EVERY === 0 ? 1 : 0;
       if (room(g, k.good) < k.yield) { full = k.good; break; }
-      const n = Math.min(room(g, k.good), k.yield + extra);
+      const n = Math.min(room(g, k.good), laid(a));
       add(g.stock, k.good, n);
       add(g.made, k.good, n);
       add(got, k.good, n);
@@ -416,6 +418,37 @@ export function pet(g: GameState, id: number): boolean {
 export function rename(g: GameState, id: number, name: string): void {
   const a = g.animals.find((x) => x.id === id);
   if (a) a.name = name.trim().slice(0, 16);
+}
+
+/** A chick that still follows its mother. */
+export const isSmall = (a: Animal) => a.grow !== null && a.grow > BROOD.growing * (1 - BROOD.chick);
+/** Can this animal move to the neighbour? 'young' is not full grown, 'family' has eggs or small chicks to look after. */
+export function sale(g: GameState, a: Animal): 'ok' | 'young' | 'family' {
+  if (a.grow !== null) return 'young';
+  return a.brood || g.animals.some((c) => c.mother === a.id && isSmall(c)) ? 'family' : 'ok';
+}
+export function animalPrice(a: Animal): number {
+  const prices = ANIMAL_PRICES[a.kind];
+  return prices[Math.min(prices.length, hearts(a)) - 1];
+}
+/** Sells an animal to the neighbour. Every grown one can go, also the last. Null when it has to stay for now. */
+export function sellAnimal(g: GameState, id: number): GameEvent[] | null {
+  const a = g.animals.find((x) => x.id === id);
+  if (!a || sale(g, a) !== 'ok') return null;
+  const ev: GameEvent[] = [], coins = animalPrice(a), thing = g.things.find((t) => t.kind === homeOf(a.kind))?.id ?? 0;
+  if (a.waiting > 0) {
+    // Her eggs stay on the farm, also when the storage is full.
+    const { good } = ANIMALS[a.kind];
+    let amount = 0;
+    for (; a.waiting > 0; a.waiting--) { amount += laid(a); a.collected++; }
+    add(g.stock, good, amount);
+    add(g.made, good, amount);
+    ev.push({ type: 'gain', good, amount, thing });
+  }
+  g.animals = g.animals.filter((x) => x !== a);
+  g.coins += coins;
+  g.earned += coins;
+  return [...ev, { type: 'coins', amount: coins, thing }];
 }
 
 export function loadValue(g: GameState, load: Record<string, number>): number {
@@ -538,7 +571,8 @@ export function grantWish(g: GameState, id: number): GameEvent[] {
 export type ShopStatus = 'ready' | 'poor' | 'later' | 'locked' | 'soldout' | 'full';
 export function shopStatus(g: GameState, item: string): ShopStatus {
   const { gives, many, fromSeason, needs } = SHOP[item];
-  if (!many && has(g, item)) return 'soldout';
+  // An animal that has been sold can be bought again.
+  if (!many && (gives.kind === 'animal' ? g.animals.some((a) => a.kind === gives.id) : has(g, item))) return 'soldout';
   if (gives.kind === 'animal' && ANIMALS[gives.id] && !freePlaces(g, ANIMALS[gives.id].home)) return 'full';
   if (seasonIndex(g) < fromSeason) return 'later';
   if (Object.entries(needs).some(([k, v]) => (g.made[k] ?? 0) < v)) return 'locked';

@@ -26,8 +26,9 @@ describe('the trough', () => {
     expect(troughCalls(g)).toBe(false);
   });
   it('sinks a step with every round, and calls when it is empty', () => {
-    const g = farm(2), seen: number[] = [];
+    const g = farm(2, 20), seen: number[] = [];
     fillTrough(g);
+    g.stock.wheat = 0;
     for (let i = 0; i < FEED_ROUNDS; i++) { seen.push(roundsLeft(g, trough(g).feed!)); run(g, seconds); workHome(g, home(g).id); }
     expect(seen).toEqual([3, 2, 1, 0]);
     expect(troughCalls(g)).toBe(true);
@@ -60,6 +61,15 @@ describe('the trough', () => {
 });
 
 describe('the hens', () => {
+  it('get an empty trough filled by the girl who fetches the eggs, so one tap is enough', () => {
+    const g = farm(2);
+    expect(jobAt(g, home(g))).toBe('collect');
+    expect(workAt(g, home(g), null)[0]).toMatchObject({ type: 'fed', amount: 16 });
+    expect(jobAt(g, home(g))).toBeNull();
+    let taps = 0;
+    for (let i = 0; i < 40; i++) { run(g, 10); if (homeCalls(g, 'henhouse')) { workAt(g, home(g), null); taps++; } }
+    expect([taps, g.stock.egg, troughCalls(g)]).toEqual([2, 16, false]);
+  });
   it('go on by themselves until the straw is full of eggs, and nothing is lost', () => {
     const g = farm(1);
     fillTrough(g);

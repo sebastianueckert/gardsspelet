@@ -129,6 +129,11 @@ export const BROOD = {
   /** The part of that time in which it is a small chick that follows its mother. After that it is a young hen. */
   chick: 0.5,
 };
+/**
+ * What the neighbour pays for a grown animal, one price for each heart. Always less than a new one costs in SHOP, so
+ * buying and selling is no way to earn coins. Animals without hearts have one price.
+ */
+export const ANIMAL_PRICES: Record<string, number[]> = { hen: [30, 34, 38, 42, 46], cock: [60] };
 export const MAX_TRUST = 5;
 /** Trust points needed for each heart. One stroke session or one feeding gives points. */
 export const TRUST_PER_HEART = 10;
@@ -222,7 +227,7 @@ export const WISHES = { chance: 0.08, goods: ['carrot', 'flower', 'egg', 'apple'
 /** The stall asks for a girl when this share of the goods is left and there are this many coins, or to put out this many goods. */
 export const STALL_CALLS = { left: 0.2, coins: 400, goods: 40 };
 /** The stall leaves enough feed at home for this many rounds. */
-export const KEEP_FEED_ROUNDS = 4;
+export const KEEP_FEED_ROUNDS = 2;
 
 /** The parts of the catalogue, in the order of the tabs. One without anything in it does not show. */
 export const SECTIONS = ['fields', 'animals', 'houses', 'machines', 'decor'] as const;

@@ -121,7 +121,8 @@ describe('sitting', () => {
     expect(hen.brood!.eggs).toBe(2);
     expect(shopStatus(g, 'hen')).toBe('full');
     care(g);
-    expect(troughOf(g)!.feed).toBe(6);
+    // Food for four rounds, for the one who does not sit.
+    expect(troughOf(g)!.feed).toBe(8);
     expect([hen.left, other.left]).toEqual([null, 100]);
     expect(toFetch(g, 'henhouse')).toBe(false);
     expect(jobAt(g, home(g))).toBeNull();
