@@ -25,4 +25,4 @@ The sounds and the music of "Liv på ängen"
 
 3. Made for this game, CC0 1.0:
 
-     peep.1  peep.2  peep.3
+     peep.1  peep.2  peep.3  crackle.1  crackle.2  crackle.3

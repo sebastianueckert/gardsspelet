@@ -84,6 +84,20 @@ def peep(seed):
     return np.concatenate(parts)
 
 
+def crackle(seed):
+    """The fire in the oven, made here: a soft roar with small snaps of burning wood."""
+    dice, n = np.random.default_rng(90 + seed), int(RATE * 2.6)
+    f = np.fft.rfftfreq(n, 1 / RATE)
+    roar = np.fft.irfft(np.fft.rfft(dice.standard_normal(n)) * np.exp(-((np.log2(np.maximum(f, 1) / 220)) / 1.1) ** 2), n)
+    a = roar / np.abs(roar).max() * 0.16 * (1 + 0.4 * np.sin(np.linspace(0, 9, n) + seed))
+    for at in np.sort(dice.uniform(0.05, 2.4, 26)):
+        m = int(RATE * dice.uniform(0.003, 0.014))
+        snap = np.convolve(dice.standard_normal(m), np.ones(5) / 5, 'same') * np.exp(-np.linspace(0, 6, m))
+        i = int(at * RATE)
+        a[i:i + m] += snap * dice.uniform(0.15, 1) ** 2
+    return a
+
+
 def even(a, sharp):
     """The same loudness for all, measured where there is sound, with soft ends."""
     n = int(RATE * 0.02)
@@ -101,6 +115,7 @@ for old in out.glob('*.mp3'):
     old.unlink()
 sounds = {name: even(read(*c), name.startswith(SHARP)) for name, c in CLIPS.items()}
 sounds.update({f'peep.{i}': even(peep(i), True) for i in (1, 2, 3)})
+sounds.update({f'crackle.{i}': even(crackle(i), False) for i in (1, 2, 3)})
 for name, a in sounds.items():
     subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'f32le', '-ar', str(RATE), '-ac', '1', '-i', '-', '-map_metadata', '-1', '-b:a', '72k', str(out / f'{name}.mp3')],
                    input=a.astype(np.float32).tobytes(), check=True)

@@ -23,6 +23,9 @@ and `HATCH_COLOURS`. Chicks have one of four kinds of down (`DOWN`); a young hen
 `mill.body` stands still. The game puts `mill.sails.<0-11>` on it at `mill.hub`, and `mill.wheat.<1-3>` and `mill.flour.<1-3>`
 at `mill.sacks`. The plain `mill` has all of it and is used in the menus.
 
+`bakery.body` has a cold oven. The game puts `bakery.fire.<0-3>` in it at `bakery.oven`, and sacks of flour and `ware.<good>.<1-3>`
+at `bakery.wares`. The smoke comes from `bakery.smoke`. The plain `bakery` has all of it and is used in the menus.
+
 `trough`, `trough.1`-`trough.3` and `trough.full` show how many rounds of food are left (`FEED_ROUNDS` in `balance.ts`).
 
 `scene.py` puts sprites from all sheets on the meadow, to check a change by eye.

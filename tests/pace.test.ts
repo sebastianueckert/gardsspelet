@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { newGame, type Thing } from '../src/core/state';
-import { applesReady, feedRounds, fieldsRest, millCalls, workMill, fillTrough, feedNeeded, homeCalls, troughCalls, buy, chooseGood, grantWish, houseStatus, improve, letSit, nextStep, pickApples, price, room, seedReserve, sell, shopStatus, stallCalls, tick, wishReady, workHome, workPlot, workStall } from '../src/core/rules';
+import { applesReady, feedRounds, fieldsRest, millCalls, workMill, chooseRecipe, ovenCalls, ovenFill, recipes, workOven, fillTrough, feedNeeded, homeCalls, troughCalls, buy, chooseGood, grantWish, houseStatus, improve, letSit, loadValue, nextStep, pickApples, price, room, seedReserve, sell, shopStatus, stallCalls, tick, wishReady, workHome, workPlot, workStall } from '../src/core/rules';
 import { growSpot, suggestSpot } from '../src/core/grid';
 import { SHOP } from '../src/data/balance';
 
@@ -16,7 +16,7 @@ const YEAR = 1200;
  */
 function play(years: number, fields: number, water: boolean, chicks: boolean, run: number) {
   const PATIENCE = 6 + (run % 5);
-  let seed = run * 7919, stallTaps = 0, millTaps = 0;
+  let seed = run * 7919, stallTaps = 0, millTaps = 0, ovenTaps = 0;
   const dice = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const g = newGame(), bought: [number, string][] = [], earned: number[] = [], jobs: number[] = [];
   let henTaps = 0, fieldsSince = Infinity;
@@ -54,9 +54,15 @@ function play(years: number, fields: number, water: boolean, chicks: boolean, ru
       }
       const mill = g.things.find((t) => t.mill);
       if (mill && millCalls(g, mill) && workMill(g, mill.id).some((e) => e.type !== 'full')) { millTaps++; return 2; }
+      // Whatever there is the most of is baked.
+      const oven = g.things.find((t) => t.oven);
+      if (oven && ovenCalls(g, oven)) {
+        chooseRecipe(g, oven, recipes(g).reduce((a, b) => (ovenFill(g, oven, b) >= Math.max(8, ovenFill(g, oven, a)) ? b : a)));
+        if (workOven(g, oven.id).some((e) => e.type !== 'full')) { ovenTaps++; return 2; }
+      }
       const stall = g.things.find((t) => t.shop);
       if (stall) {
-        for (const k of ['flower', 'egg', 'carrot', 'flour', 'apple', 'wheat']) if (g.made[k] && !stall.shop!.shelves.includes(k)) chooseGood(stall, k);
+        for (const k of ['carrotcake', 'applecake', 'bread', 'flower', 'egg', 'carrot', 'flour', 'apple', 'wheat']) if (g.made[k] && !stall.shop!.shelves.includes(k)) chooseGood(stall, k);
         if (wishReady(g, stall)) { grantWish(g, stall.id); stallTaps++; return 3; }
         if (stallCalls(g, stall)) { workStall(g, stall.id); stallTaps++; return 2; }
       }
@@ -67,6 +73,8 @@ function play(years: number, fields: number, water: boolean, chicks: boolean, ru
       // With a mill, wheat is only sold when there is hardly any room left.
       const grain = mill && room(g, 'wheat') >= 12 ? 0 : Math.max(0, (g.stock.wheat ?? 0) - Math.max(8, feed) - seedReserve(g));
       const load: Record<string, number> = { ...g.stock, wheat: grain };
+      // What the next cakes are made of stays at home, as long as there is room.
+      if (oven) for (const [k, n] of [['flour', 50], ['egg', 25], ['carrot', 25], ['apple', 25]] as const) if (room(g, k) >= 12) load[k] = Math.max(0, (load[k] ?? 0) - n);
       const value = Object.keys(load).reduce((n, k) => n + load[k] * price(g, k), 0);
       const full = Object.keys(load).some((k) => load[k] > 0 && room(g, k) < 12);
       return value > 0 && (full || g.time < 200 || value >= (wish ? wish.cost - g.coins : 300)) && sell(g, load) ? 3 : 0;
@@ -78,9 +86,11 @@ function play(years: number, fields: number, water: boolean, chicks: boolean, ru
     tick(g, seconds, dice);
     earned[year] = (earned[year] ?? 0) + g.earned - before;
   }
+  // What is in the storage at the end is earned too, it is only not sold yet.
+  earned[years - 1] += loadValue(g, g.stock);
   const at = (item: string) => bought.find((b) => b[1] === item)?.[0] ?? Infinity;
   const wait = Math.max(...bought.slice(1).map((b, i) => b[0] - bought[i][0]));
-  return { g, at, bought, earned, wait, stallTaps, millTaps, henTaps, perMinute: jobs.map((n) => n / (YEAR / 60)) };
+  return { g, at, bought, earned, wait, stallTaps, millTaps, ovenTaps, henTaps, perMinute: jobs.map((n) => n / (YEAR / 60)) };
 }
 
 for (const [name, fields, water, chicks] of [['a usual farm', 8, false, false], ['a farm that is watered too', 8, true, false], ['a farm with many fields', 24, false, false], ['a farm with chicks', 8, false, true]] as const)
@@ -90,7 +100,7 @@ for (const [name, fields, water, chicks] of [['a usual farm', 8, false, false], 
     const mean = (f: (p: Run) => number) => runs.reduce((n, p) => n + f(p) / runs.length, 0);
     const jobs = [0, 1].map((y) => mean((p) => p.perMinute[y])), earned = [0, 1].map((y) => mean((p) => p.earned[y]));
     const p = runs[0];
-    if (process.env.PACE) console.log(name, earned.map(Math.round), jobs.map((n) => n.toFixed(2)), `wait ${mean((q) => q.wait).toFixed(0)} hens ${mean((q) => q.henTaps)} mill ${mean((q) => q.millTaps)} flour ${mean((q) => q.g.made.flour ?? 0)}`, p.bought.map((b) => `${b[1]}@${(b[0] / 60).toFixed(1)}`).join(' '));
+    if (process.env.PACE) console.log(name, earned.map(Math.round), jobs.map((n) => n.toFixed(2)), `wait ${mean((q) => q.wait).toFixed(0)} hens ${mean((q) => q.henTaps)} mill ${mean((q) => q.millTaps)} oven ${mean((q) => q.ovenTaps)} baked ${mean((q) => (q.g.made.bread ?? 0) + (q.g.made.carrotcake ?? 0) + (q.g.made.applecake ?? 0))} at ${mean((q) => q.at('bakery') / 60).toFixed(1)} shop ${mean((q) => q.at('stall.3') / 60).toFixed(1)} flour ${mean((q) => q.g.made.flour ?? 0)}`, p.bought.map((b) => `${b[1]}@${(b[0] / 60).toFixed(1)}`).join(' '));
     // Before version 0.5.0 it was 7-8 jobs a minute, or 11-13 with watering, and that was too much.
     // 0.11.0 without the trough had 5.1 and 3.5, 8.5 and 7.4 with watering, 6.4 and 5.2 with many fields.
     expect(jobs[0]).toBeLessThan(water ? 8.5 : fields > 8 ? 5.9 : 4.9);
@@ -99,7 +109,8 @@ for (const [name, fields, water, chicks] of [['a usual farm', 8, false, false], 
     // With the mill (0.17.0) the fields rest in the second winter, which costs the most where there are many. It is made up for in the third year.
     expect(earned[0]).toBeGreaterThan(1800);
     expect(earned[0]).toBeLessThan(3600);
-    expect(earned[1]).toBeGreaterThan(water ? 6900 : fields > 8 ? 8500 : 4500);
+    // The bakehouse (0.18.0) is bought late in the second year and pays for itself in the third, see below.
+    expect(earned[1]).toBeGreaterThan(water ? 6500 : fields > 8 ? 8500 : 4500);
     // The mill grinds for minutes before it calls, and pays for itself within a good year.
     expect(mean((q) => q.millTaps / (q.g.time - q.at('mill')) * 60)).toBeLessThan(0.5);
     expect(mean((q) => q.g.made.flour ?? 0)).toBeGreaterThan(100);
@@ -119,3 +130,16 @@ for (const [name, fields, water, chicks] of [['a usual farm', 8, false, false], 
       if (chicks) expect(q.g.animals.filter((a) => a.mother !== null).length).toBeGreaterThan(2);
     }
   });
+
+it('the third year with the mill and the bakehouse is calm, and earns the most', () => {
+  for (const fields of [8, 24]) {
+    const runs = Array.from({ length: 10 }, (_, i) => play(3, fields, false, false, i + 1));
+    const mean = (f: (p: (typeof runs)[number]) => number) => runs.reduce((n, p) => n + f(p) / runs.length, 0);
+    expect(mean((p) => p.perMinute[2])).toBeLessThan(4.5);
+    expect(mean((p) => p.earned[2])).toBeGreaterThan(mean((p) => p.earned[1]) * 1.4);
+    // The oven bakes for minutes before it calls.
+    expect(mean((p) => p.ovenTaps / (p.g.time - p.at('bakery')) * 60)).toBeLessThan(0.5);
+    expect(mean((p) => p.g.made.bread)).toBeGreaterThan(40);
+    expect(mean((p) => (p.g.made.carrotcake ?? 0) + (p.g.made.applecake ?? 0))).toBeGreaterThan(10);
+  }
+});

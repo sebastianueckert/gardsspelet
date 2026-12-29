@@ -1,4 +1,4 @@
-import { BROOD, FIRST_NEIGHBOUR, HOUSES, MILL, START } from '../data/balance';
+import { BROOD, FIRST_NEIGHBOUR, HOUSES, MILL, OVEN, START } from '../data/balance';
 
 /** Saved as is. Changing its shape means a new SAVE_VERSION and a migration in src/save/migrations.ts. */
 export interface Thing {
@@ -20,6 +20,8 @@ export interface Thing {
   shop?: Shop;
   /** Only the mill: the wheat that is not ground yet, the flour that is ready, and seconds until the next flour. */
   mill?: { wheat: number; flour: number; left: number };
+  /** Only the bakehouse: the recipe the girls have chosen, what is in the oven, how many wait to be baked, how many are ready, and seconds until the next one. */
+  oven?: { choice: string; kind: string; dough: number; ready: number; left: number };
 }
 export interface Shop {
   /** The kinds of goods the girls have chosen to sell here. */
@@ -91,6 +93,7 @@ export function newThing(id: number, kind: string, x: number, y: number): Thing 
   if (kind === 'trough') t.feed = 0;
   if (kind === 'stall') t.shop = { shelves: [], goods: {}, box: 0, next: FIRST_NEIGHBOUR, wish: null };
   if (kind === 'mill') t.mill = { wheat: 0, flour: 0, left: MILL.seconds };
+  if (kind === 'bakery') t.oven = { choice: 'bread', kind: 'bread', dough: 0, ready: 0, left: OVEN.seconds };
   return t;
 }
 
