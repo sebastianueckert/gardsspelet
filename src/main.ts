@@ -76,6 +76,14 @@ async function start() {
     }
   }
 
+  /** The game starts again with the other farm. If the change fails, this one just goes on. */
+  function changeFarm(change: () => void) {
+    if (replaced) return;
+    try { change(); } catch (e) { console.error(e); return ui!.toast(sv.farms.failed); }
+    replaced = true;
+    location.reload();
+  }
+
   /** The seed for bare fields: the one that was sown last. */
   let sowing = 'wheat';
   /** Another crop for the seed drill. It counts for the next strokes too, and after a while the drill sows the same again. */
@@ -253,6 +261,10 @@ async function start() {
     importSave(text) {
       try { save(); store.import(text); replaced = true; location.reload(); } catch { ui!.toast(sv.importBad); }
     },
+    farms: () => store.farms(),
+    get farmsFull() { return store.isFull; },
+    newFarm() { changeFarm(() => store.startNew(g, newGame())); },
+    openFarm(id) { changeFarm(() => store.open(id, g)); },
     get muted() { return player.muted; },
     mute(off) { player.muted = off; },
     get music() { return music.on; },

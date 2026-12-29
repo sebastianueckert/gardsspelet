@@ -2,7 +2,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { newGame } from '../src/core/state';
 import { SAVE_VERSION, upgrade } from '../src/save/migrations';
-import { Store, decode, encode } from '../src/save/store';
+import { MAX_KEPT, Store, decode, encode } from '../src/save/store';
 import { BUILDINGS, CROPS, GOODS, SHOP } from '../src/data/balance';
 import { troughCalls, troughOf } from '../src/core/rules';
 import { findPath, placeProblem, workSpots } from '../src/core/grid';
@@ -55,6 +55,109 @@ describe('store', () => {
     expect([...box.map].some(([k, v]) => k.startsWith('lpa.backup.') && JSON.parse(v).state.coins === 1)).toBe(true);
     expect(() => s.import('{"hello":1}')).toThrow();
     expect(s.load()).toMatchObject({ state: { coins: 50 } });
+  });
+});
+
+describe('several farms', () => {
+  const used = (coins: number) => Object.assign(farm(coins), { earned: 1 });
+  const at = (n: number) => new Date(1e12 + n * 1000);
+  /** Everything stored, to see that nothing has changed. */
+  const all = (box: MemoryBox) => Object.fromEntries(box.map);
+
+  it('keeps the farm when a new one begins, and opens it again with nothing lost', () => {
+    const box = new MemoryBox(), s = new Store(box, 'a'), old = used(77);
+    box.setItem('lpa.music', 'off');
+    s.save(used(76)); s.save(old);
+    s.startNew(old, newGame(), at(1));
+    expect(s.load()).toEqual({ kind: 'ok', state: newGame(), rescued: false });
+    expect(s.farms().map((f) => f.state)).toEqual([old]);
+    const second = used(5);
+    s.save(second);
+    s.open(s.farms()[0].id, second, at(2));
+    expect(s.load()).toEqual({ kind: 'ok', state: old, rescued: false });
+    expect(s.farms().map((f) => f.state)).toEqual([second]);
+    expect(box.getItem('lpa.music')).toBe('off');
+  });
+  it('keeps what is on the farm right now, not only what was saved last', () => {
+    const box = new MemoryBox(), s = new Store(box, 'a');
+    s.save(used(1));
+    s.startNew(used(2), newGame());
+    expect(s.farms()[0].state!.coins).toBe(2);
+  });
+  it('never puts the old farm in the place of a damaged new one from the spare', () => {
+    const box = new MemoryBox(), s = new Store(box, 'a');
+    s.save(used(1)); s.save(used(2));
+    s.startNew(used(2), newGame());
+    expect(box.getItem('lpa.save.prev')).toBeNull();
+  });
+  it('is not cleared away by the backups', () => {
+    const box = new MemoryBox(), s = new Store(box, 'a');
+    s.startNew(used(9), newGame(), at(0));
+    for (let i = 0; i < 40; i++) s.backup(undefined, at(i));
+    expect(s.farms()[0].state!.coins).toBe(9);
+  });
+  it('never writes one farm over another, also at the same moment', () => {
+    const s = new Store(new MemoryBox(), 'a');
+    for (const n of [1, 2, 3]) s.startNew(used(n), newGame(), at(0));
+    expect(s.farms().map((f) => f.state!.coins).sort()).toEqual([1, 2, 3]);
+  });
+  it('says no when the shelf is full, but can still change farms', () => {
+    const box = new MemoryBox(), s = new Store(box, 'a');
+    for (let i = 0; i < MAX_KEPT; i++) s.startNew(used(i), newGame(), at(i));
+    s.save(used(99));
+    const before = all(box);
+    expect(() => s.startNew(used(99), newGame(), at(50))).toThrow();
+    expect(all(box)).toEqual(before);
+    s.open(s.farms().at(-1)!.id, used(99), at(51));
+    expect(s.load()).toMatchObject({ state: { coins: 0 } });
+    expect(s.farms()).toHaveLength(MAX_KEPT);
+  });
+  it('does not fill the shelf with farms where nothing has happened', () => {
+    const box = new MemoryBox(), s = new Store(box, 'a');
+    s.startNew(used(4), newGame(), at(0));
+    s.open(s.farms()[0].id, newGame(), at(1));
+    expect(s.farms()).toEqual([]);
+    expect(s.load()).toMatchObject({ state: { coins: 4 } });
+  });
+  it('changes nothing when there is no room, whichever write fails', () => {
+    for (const fails of [1, 2]) for (const how of ['new', 'open']) {
+      const box = new MemoryBox(), s = new Store(box, 'a');
+      s.startNew(used(1), newGame(), at(0));
+      s.save(used(2)); s.save(used(3));
+      const before = all(box), { id } = s.farms()[0], set = box.setItem.bind(box);
+      let n = 0;
+      box.setItem = (k, v) => { if (++n === fails) throw new Error('QuotaExceededError'); set(k, v); };
+      expect(() => (how === 'new' ? s.startNew(used(3), newGame(), at(1)) : s.open(id, used(3), at(1)))).toThrow();
+      expect(all(box)).toEqual(before);
+    }
+  });
+  it('leaves a farm it can not read where it is', () => {
+    const box = new MemoryBox(), s = new Store(box, 'a');
+    s.save(used(1));
+    box.setItem('lpa.farm.x', 'broken');
+    box.setItem('lpa.farm.y', JSON.stringify({ game: 'liv-pa-angen', version: SAVE_VERSION + 1, app: 'z', state: {} }));
+    const before = all(box);
+    expect(s.farms().map((f) => f.state)).toEqual([null, null]);
+    for (const id of ['lpa.farm.x', 'lpa.farm.y', 'lpa.save', 'lpa.farm.none']) expect(() => s.open(id, used(1))).toThrow();
+    expect(all(box)).toEqual(before);
+  });
+  for (const f of readdirSync('tests/saves')) it(`keeps ${f} and opens it in a later version, with a backup first`, () => {
+    const text = readFileSync(`tests/saves/${f}`, 'utf8'), box = new MemoryBox();
+    // The farm lay on the shelf when the game got its new version.
+    box.setItem('lpa.farm.2026-01-01T00:00:00.000Z', text);
+    const s = new Store(box, 'later');
+    s.save(used(1));
+    expect(s.farms()[0].state).toEqual(decode(text).state);
+    s.open(s.farms()[0].id, used(1));
+    expect(s.load()).toEqual({ kind: 'ok', state: decode(text).state, rescued: false });
+    expect([...box.map].some(([k, v]) => k.startsWith('lpa.backup.') && v === text)).toBe(true);
+    // And an old save that is played can be left for a new farm.
+    const from = new MemoryBox(), t = new Store(from, 'later');
+    from.setItem('lpa.save', text);
+    const got = t.load();
+    if (got.kind !== 'ok') throw new Error(got.kind);
+    t.startNew({ ...got.state, earned: got.state.earned || 1 }, newGame());
+    expect(t.farms()[0].state).toEqual({ ...got.state, earned: got.state.earned || 1 });
   });
 });
 
