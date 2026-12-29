@@ -83,6 +83,8 @@ export const sv = {
   exportSave: 'Spara en säkerhetskopia', importSave: 'Öppna en säkerhetskopia',
   importAsk: 'Gården på surfplattan byts ut mot den i filen. Den gamla sparas som reserv. Vill du fortsätta?',
   yes: 'Ja', no: 'Nej', imported: 'Gården är hämtad.', importBad: 'Filen gick inte att läsa. Inget har ändrats.',
+  newVersion: 'Ny version!', updateReady: 'Det finns en ny version av spelet.',
+  updateAsk: 'Gården sparas först. Sedan startar spelet om, och allt finns kvar.', updateNow: 'Uppdatera nu', later: 'Senare',
   update: 'Uppdatera spelet', version: (v: string) => `Version ${v}`,
   rescued: 'Den senaste sparningen var skadad, så reservkopian används.',
   saveFailed: 'Det gick inte att spara. Säkerhetskopiera gården i menyn!',
