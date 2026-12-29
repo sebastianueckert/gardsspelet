@@ -1,7 +1,7 @@
 import { ANIMALS, BROOD, CROPS, DRY, GOODS, HATCH_COLOURS, HOUSES, MARKETS, SHOP, SEASONS, MAX_TRUST } from '../data/balance';
 import { sv } from '../data/sv';
 import { canWish, entries, isNew, isSecret, news, savingFor, sections, type Entry } from '../core/catalogue';
-import { animalPrice, calendar, capacity, clutch, feedNeeded, hearts, houseStatus, houseStep, living, loadValue, nextColour, places, price, sale, salesOf, seedReserve, specialDays, stallPrice, winterRests, wishReady } from '../core/rules';
+import { animalPrice, calendar, capacity, clutch, feedNeeded, feedRounds, fieldsRest, hearts, houseStatus, houseStep, living, loadValue, nextColour, places, price, sale, salesOf, seedReserve, specialDays, stallPrice, winterRests, wishReady } from '../core/rules';
 import type { Animal, GameState, Thing } from '../core/state';
 import { ageOf, animalPicture, pictureOf, type Art } from '../view/art';
 import { Book, type Card } from './book';
@@ -171,7 +171,10 @@ export class UI {
   /** What is special about a season on this farm. */
   seasonNews(season: string): string[] {
     const news = [...sv.seasonNews[season]];
-    if (season === 'winter' && winterRests(this.g)) news[0] = sv.winterRest;
+    if (winterRests(this.g)) {
+      if (season === 'winter') news.splice(0, 1, sv.winterRest, sv.winterMill);
+      else if (season === 'autumn') news.push(sv.beforeWinter);
+    }
     if (season === DRY.season && calendar(this.g).year >= DRY.everyYears) news.push(sv.summerDry);
     return news;
   }
@@ -238,16 +241,17 @@ export class UI {
     }, sv.send) as HTMLButtonElement;
     const feed = h('p', { class: 'dim' }, sv.keepFeed);
     const draws: (() => void)[] = [];
-    const eaten = feedNeeded(this.g, 'wheat', 1);
+    // Nothing grows in a full winter, so the hens' wheat has to last until spring.
+    const rest = fieldsRest(this.g), eaten = feedNeeded(this.g, 'wheat', rest ? feedRounds(this.g) : 1);
     /** "Allt" leaves some wheat to sow. The girls can still send that too, with the plus button. */
-    const kept = (k: string) => (CROPS[k]?.ownSeed ? Math.min(this.g.stock[k] ?? 0, seedReserve(this.g)) : 0);
+    const kept = (k: string) => (CROPS[k]?.ownSeed ? Math.min(this.g.stock[k] ?? 0, seedReserve(this.g) + (rest ? eaten : 0)) : 0);
     const sum = () => {
       const v = loadValue(this.g, load);
       total.textContent = num(v);
       send.disabled = v <= 0;
-      const left = (this.g.stock.wheat ?? 0) - (load.wheat ?? 0), seed = kept('wheat');
+      const left = (this.g.stock.wheat ?? 0) - (load.wheat ?? 0), seed = Math.min(this.g.stock.wheat ?? 0, seedReserve(this.g));
       feed.style.visibility = (load.wheat ?? 0) > 0 && left < eaten + seed ? 'visible' : 'hidden';
-      feed.textContent = left >= seed && eaten ? sv.keepFeed : eaten ? sv.keepBoth : sv.keepSeed;
+      feed.textContent = rest && eaten ? sv.keepWinter : left >= seed && eaten ? sv.keepFeed : eaten ? sv.keepBoth : sv.keepSeed;
       draws.forEach((d) => d());
     };
     const set = (k: string, n: number) => { load[k] = Math.max(0, Math.min(this.g.stock[k] ?? 0, n)); sum(); };
@@ -255,7 +259,7 @@ export class UI {
       const n = h('b', { class: 'count' });
       draws.push(() => { n.textContent = `${load[k] ?? 0} / ${this.g.stock[k] ?? 0}`; });
       const b = (t: string, f: () => void, label: string) => h('button', { class: 'box step', 'aria-label': `${sv.goods[k]} ${label}`, onclick: f }, t);
-      return h('div', { class: 'row' }, this.icon(GOODS[k].icon, 'big'), h('span', { class: 'grow' }, sv.goods[k], h('small', {}, this.icon('icon.coin'), ` ${price(this.g, k)}`, price(this.g, k) > GOODS[k].price && h('em', {}, sv.days[specialDays(this.g)!][0])), kept(k) > 0 && h('small', {}, sv.keptSeed(kept(k)))),
+      return h('div', { class: 'row' }, this.icon(GOODS[k].icon, 'big'), h('span', { class: 'grow' }, sv.goods[k], h('small', {}, this.icon('icon.coin'), ` ${price(this.g, k)}`, price(this.g, k) > GOODS[k].price && h('em', {}, sv.days[specialDays(this.g)!][0])), kept(k) > 0 && h('small', {}, rest && eaten ? sv.keptWinter(kept(k)) : sv.keptSeed(kept(k)))),
         b('−', () => set(k, (load[k] ?? 0) - 1), '−1'), n, b('+', () => set(k, (load[k] ?? 0) + 1), '+1'),
         h('button', { class: 'box step', disabled: kept(k) >= this.g.stock[k], onclick: () => { const all = this.g.stock[k] - kept(k); set(k, (load[k] ?? 0) >= all ? 0 : all); } }, sv.loadAll));
     });

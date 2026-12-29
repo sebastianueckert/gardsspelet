@@ -4,7 +4,7 @@ export const sv = {
   seasons: { spring: 'Vår', summer: 'Sommar', autumn: 'Höst', winter: 'Vinter' } as Record<string, string>,
   year: (n: number) => `år ${n}`,
   storage: 'Förråd', market: 'Marknad', catalogue: 'Katalog', menu: 'Meny', close: 'Stäng',
-  goods: { wheat: 'Vete', carrot: 'Morötter', flower: 'Blommor', egg: 'Ägg', apple: 'Äpplen' } as Record<string, string>,
+  goods: { wheat: 'Vete', carrot: 'Morötter', flower: 'Blommor', egg: 'Ägg', apple: 'Äpplen', flour: 'Mjöl' } as Record<string, string>,
   shop: {
     plot: ['Åkerlapp', 'Plats för mer att odla'],
     hen: ['Höna', 'Äter vete och värper ägg'],
@@ -14,8 +14,9 @@ export const sv = {
     flowers: ['Blommor', 'En ny gröda att så'],
     barn: ['Lada', 'Mycket mer plats i förrådet'],
     stall: ['Gårdsstånd', 'Grannar köper och betalar bra'],
+    mill: ['Väderkvarn', 'Maler vete till mjöl'],
   } as Record<string, [string, string]>,
-  coming: { mill: 'Kvarn', cow: 'Ko' } as Record<string, string>,
+  coming: { cow: 'Ko' } as Record<string, string>,
   /** The catalogue: the name and a line for each section, and what stands on the empty places. */
   sections: {
     news: ['Nyheter', '', ''],
@@ -39,7 +40,8 @@ export const sv = {
   empty: 'Här är det tomt än så länge.',
   loadAll: 'Allt', send: 'Skicka vagnen', cartAway: 'Vagnen är på väg till byn och kommer snart tillbaka.',
   keepFeed: 'Spara lite vete till hönorna!', keepSeed: 'Spara lite vete att så!', keepBoth: 'Spara lite vete till hönorna och att så!',
-  keptSeed: (n: number) => `${n} sparas att så`,
+  keepWinter: 'Inget växer i vinter. Spara vete till hönorna!',
+  keptSeed: (n: number) => `${n} sparas att så`, keptWinter: (n: number) => `${n} sparas till hönorna och att så`,
   landFull: 'Resten av ängen sparar vi till djur och hus.',
   homeFull: { henhouse: 'Hönshuset är fullt' } as Record<string, string>,
   /** Houses that can be improved, one name for each step. */
@@ -55,7 +57,7 @@ export const sv = {
     stall: {
       name: 'Gårdsståndet', steps: ['Gårdsstånd', 'Gårdsbod', 'Gårdsbutik'],
       room: (n) => `Rymmer ${n} av varje vara`, started: 'Nu bygger vi! Grannarna handlar som vanligt.', built: () => 'Nu är det klart! Fler varor får plats, och fler grannar kommer.',
-      more: ['2 sorters varor', '3 sorters varor, fler grannar', '5 sorters varor, bäst betalt'],
+      more: ['2 sorters varor', '3 sorters varor, fler grannar', '6 sorters varor, bäst betalt'],
     },
   } as Record<string, { name: string; steps: string[]; room: (n: number) => string; started: string; built: (n: number) => string; /** What else each step gives. */ more?: string[] }>,
   stall: {
@@ -63,7 +65,7 @@ export const sv = {
     choose: (n: number) => `Välj ${n} sorters varor som grannarna får köpa. Tryck på ståndet för att fylla på och hämta mynten.`,
     putOut: 'Ställ fram', takeIn: 'Ta in', noRoom: 'Fullt',
     wish: (n: number, good: string, use: string) => `En granne vill gärna ha ${n} ${good.toLowerCase()} ${use}.`,
-    uses: { carrot: 'till en soppa', flower: 'till ett kalas', egg: 'till en tårta', apple: 'till en paj' } as Record<string, string>,
+    uses: { carrot: 'till en soppa', flower: 'till ett kalas', egg: 'till en tårta', apple: 'till en paj', flour: 'till pannkakor' } as Record<string, string>,
     have: (n: number, of: number) => `Du har ${n} av ${of}. Det är ingen brådska.`, give: 'Ge',
   },
   improve: 'Bygg ut', improving: 'Bygger …', haveIt: 'Klart', laterStep: 'Sedan',
@@ -76,12 +78,14 @@ export const sv = {
   /** The ring of buttons at a field or a house. Very short, because the buttons are small. */
   ring: {
     water: 'Vattna', harvest: 'Skörda', eggs: 'Hämta ägg', feed: 'Mata', pick: 'Plocka', stock: 'Fyll på', coins: 'Hämta mynt', choose: 'Välj varor',
+    flour: 'Hämta mjöl', grind: 'Mal vete',
     sow: (good: string) => `Så ${good.toLowerCase()}`, swap: (good: string) => `Byt till ${good.toLowerCase()}`, grant: (n: number, good: string) => `Ge ${n} ${good.toLowerCase()}`,
     free: 'gratis', what: 'Vad vill du göra?',
     why: {
       busy: 'på gång', poor: 'för få mynt', unripe: 'inte moget än', watered: 'redan vattnat', rests: 'vilar i vinter', full: 'förrådet är fullt', noHens: 'inga hönor',
       noEggs: 'inga ägg än', enough: 'maten räcker', noWheat: 'för lite vete', keepWheat: 'vetet sparas', later: 'mogna i höst', soon: 'fler kommer snart',
       counterFull: 'disken är full', noGoods: 'inga varor hemma', noShelves: 'välj varor först', wishFew: 'för få än',
+      noFlour: 'inget mjöl än', grinding: 'mjölet mals nu', millFull: 'kvarnen är full', millWheat: 'för lite vete', millKeeps: 'vetet sparas',
     } as Record<string, string>,
   },
   seeds: { wheat: 'Vetefrön', carrot: 'Morotsfrön', flower: 'Blomfrön' } as Record<string, string>,
@@ -90,6 +94,11 @@ export const sv = {
   seedPoor: (seed: string, n: number) => `${seed} kostar ${n} mynt per åker. Sälj något först, eller så vete.`,
   bought: { seeddrill: 'Nu sår maskinen åt dig när du har skördat!', carrots: 'Nu kan du så morötter! Tryck på en tom eller mogen åker.', flowers: 'Nu kan du så blommor! Tryck på en tom eller mogen åker.' } as Record<string, string>,
   full: (good: string) => `Förrådet är fullt: ${good.toLowerCase()}. Dags att sälja!`,
+  mill: {
+    ready: 'Kvarnen är på plats! Tryck på den och mal ditt vete.', first: 'Nu mal kvarnen av sig själv! Kom tillbaka när bubblan syns.',
+    noWheat: 'Kvarnen behöver vete. Skörda mer först.', keeps: 'Vetet där hemma behövs till hönorna och att så.', full: 'Kvarnen är full och maler för fullt.', grinding: 'Kvarnen maler. Snart finns det mjöl.', noFlour: 'Häll i vete, så blir det mjöl.',
+  },
+  feedGift: 'Grannen ger hönorna lite vete.',
   hungry: 'Hönorna är hungriga. De äter vete.',
   troughFull: 'Det finns gott om mat i tråget.', troughSaves: 'Resten av vetet sparar vi att så.',
   noHens: 'Hönshuset är tomt. Hönor finns i katalogen.',
@@ -104,7 +113,8 @@ export const sv = {
     autumn: ['Skördetid! Du får mer vete och fler morötter.', 'Äpplena mognar. Tryck på träden.'],
     winter: ['Det är kallt, så allt växer långsammare.', 'Djuren tycker extra mycket om att bli klappade.'],
   } as Record<string, string[]>,
-  winterRest: 'Åkrarna vilar under snön till våren.',
+  winterRest: 'Åkrarna vilar under snön till våren.', winterMill: 'Kvarnen maler vete hela vintern.',
+  beforeWinter: 'I vinter vilar åkrarna. Spara vete till kvarnen och hönorna!',
   summerDry: 'Ibland blir det torrt. Vattna åkrarna då.',
   fieldRests: 'Åkern vilar under snön. I vår växer den igen.',
   applesSoon: 'Det kommer snart fler äpplen.', applesLater: 'Äpplena blir mogna i höst.',
@@ -113,7 +123,7 @@ export const sv = {
   days: {
     midsummer: ['Midsommar', 'Glad midsommar! Alla vill köpa blommor.'],
     harvest: ['Skördemarknad', 'Skördemarknad! Vete, morötter och äpplen ger mer betalt.'],
-    christmas: ['Julmarknad', 'Julmarknad! Vete, ägg och äpplen ger mer betalt.'],
+    christmas: ['Julmarknad', 'Julmarknad! Vete, mjöl, ägg och äpplen ger mer betalt.'],
     dry: ['Torka', 'Det är torrt. Vattna åkrarna, så växer de bra.'],
   } as Record<string, [string, string]>,
   nameHen: 'Vad ska hönan heta?', nameLabel: 'Namn', suggest: 'Föreslå', done: 'Klar', noName: 'Höna utan namn',

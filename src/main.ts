@@ -2,10 +2,10 @@ import '@fontsource/pixelify-sans/latin-500.css';
 import '@fontsource/pixelify-sans/latin-600.css';
 import './ui/style.css';
 import { Application } from 'pixi.js';
-import { ANIMALS, APPLES, BUILDINGS, CROPS, GOODS, SHOP } from './data/balance';
+import { ANIMALS, APPLES, BUILDINGS, CROPS, GOODS, MILL, SHOP } from './data/balance';
 import { sv } from './data/sv';
 import { actionsAt, hasRing, suggested, type Action } from './core/actions';
-import { buy, chooseGood, grantWish, houseStep, improve, improvements, letSit, move, pet, rename, seedFrom, sell, sellAnimal, shopStatus, stallJob, tick, toFetch, troughCalls, type GameEvent } from './core/rules';
+import { buy, chooseGood, grantWish, houseStep, improve, improvements, letSit, move, pet, rename, seedFrom, sell, sellAnimal, shopStatus, stallJob, tick, toFetch, troughCalls, winterRests, type GameEvent } from './core/rules';
 import { toggleSaving } from './core/catalogue';
 import { growSpot, placeProblem, sizeOf, suggestSpot } from './core/grid';
 import { newGame, type Animal, type GameState, type Thing } from './core/state';
@@ -111,9 +111,11 @@ async function start() {
       else if (e.type === 'golden') { scene.goldenEgg(e.animal); if (e.first) ui!.toast(sv.goldenEgg(nameOfHen(e.animal))); }
       else if (e.type === 'heart') scene.hearts(e.animal);
       else if (e.type === 'full') ui!.toast(sv.full(sv.goods[e.good]));
+      else if (e.type === 'fed') { if (e.gift) ui!.toast(sv.feedGift); }
+      else if (e.type === 'milling') { const c = scene.center(e.thing); scene.burst(GOODS[MILL.from].icon, 4, c.x, c.y); if (e.first) ui!.toast(sv.mill.first); }
       else if (e.type === 'ate') scene.eat(e.animals);
       else if (e.type === 'hungry') ui!.toast(sv.hungry);
-      else if (e.type === 'season') { ui!.toast(sv.newSeason(sv.seasons[e.season], e.year)); ui!.toast(ui!.seasonNews(e.season)[0]); }
+      else if (e.type === 'season') { ui!.toast(sv.newSeason(sv.seasons[e.season], e.year)); ui!.toast(ui!.seasonNews(e.season)[0]); if (e.season === 'autumn' && winterRests(g)) ui!.toast(sv.beforeWinter); }
       else if (e.type === 'days') { if (e.days) ui!.toast(sv.days[e.days][1]); }
       else if (e.type === 'broody') ui!.toast(sv.broody(nameOfHen(e.animal)));
       else if (e.type === 'hatched') { scene.hearts(e.animal); ui!.toast(sv.hatched(e.chicks.length)); save(); }
@@ -143,7 +145,8 @@ async function start() {
     const field = kind === 'plot' ? g.things.filter((t) => t.kind === 'plot') : [];
     const near = field.length
       ? { x: field.reduce((a, t) => a + t.x + 1, 0) / field.length, y: field.reduce((a, t) => a + t.y + 1, 0) / field.length }
-      : { x: scene.camX / TILE, y: scene.camY / TILE };
+      // The mill is tall, so it starts lower down on the open meadow, where it hides nothing.
+      : kind === 'mill' ? { x: scene.camX / TILE - 6, y: scene.camY / TILE + 6 } : { x: scene.camX / TILE, y: scene.camY / TILE };
     const old = g.things.find((t) => t.id === id), level = (old?.level ?? 1) + (grow ? 1 : 0);
     const from = !old ? suggestSpot(g, kind, near) : grow ? suggestSpot(g, kind, { x: old.x + sizeOf(kind, old.level).w / 2, y: old.y + sizeOf(kind, old.level).h }, id, level) : old;
     scene.ghost = { kind, level, x: from.x, y: from.y, id };
@@ -216,6 +219,7 @@ async function start() {
       if (!ok) return checkGhost();
       stopPlacing(); crew.rethink(); scene.neighbours.rethink(); save();
       if ((ok as Thing).shop) ui!.stall(ok as Thing);
+      if ((ok as Thing).mill) ui!.toast(sv.mill.ready);
     },
     cancelPlace: stopPlacing,
     exportSave() { save(); download(store.export(g)); },
@@ -281,13 +285,15 @@ async function start() {
   function whyNot({ no, good }: Action): string {
     if (no === 'poor') return sv.seedPoor(sv.seeds[good!], CROPS[good!].seedCost);
     if (no === 'full') return sv.full(sv.goods[fullGood()]);
-    const long: Record<string, string> = { noHens: sv.noHens, noWheat: sv.hungry, enough: sv.troughFull, keepWheat: sv.troughSaves, rests: sv.fieldRests, later: sv.applesLater, soon: sv.applesSoon };
+    const long: Record<string, string> = { noHens: sv.noHens, noWheat: sv.hungry, enough: sv.troughFull, keepWheat: sv.troughSaves, rests: sv.fieldRests, later: sv.applesLater, soon: sv.applesSoon,
+      noFlour: sv.mill.noFlour, grinding: sv.mill.grinding, millFull: sv.mill.full, millWheat: sv.mill.noWheat, millKeeps: sv.mill.keeps };
     const short = sv.ring.why[no!];
     return long[no!] ?? `${short[0].toUpperCase()}${short.slice(1)}.`;
   }
   /** What there is no room for at the thing with the ring. */
   function fullGood(): string {
     const t = g.things.find((q) => q.id === ui!.ring.thing);
+    if (t?.mill) return MILL.to;
     return t?.crop?.kind ?? (t?.kind === 'appletree' ? APPLES.good : ANIMALS.hen.good);
   }
   const moveGhost = (sx: number, sy: number) => {

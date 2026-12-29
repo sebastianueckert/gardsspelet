@@ -16,7 +16,7 @@ it('tells the screen about every change of the stock', () => {
   g.bought = { carrots: 1, flowers: 1 };
   for (let i = 0; i < 4; i++) g.animals.push(newAnimal(g.nextId++, 'hen', 'white'));
   const stall = newThing(g.nextId++, 'stall', 26, 9);
-  g.things.push(stall);
+  g.things.push(stall, newThing(g.nextId++, 'mill', 26, 13));
   for (let i = 0; i < 4000; i++) {
     if (i === 2000) g.bought.seeddrill = 1;
     hear(tick(g, 1, dice));
@@ -26,7 +26,7 @@ it('tells the screen about every change of the stock', () => {
     if (i % 50 === 0) hear(grantWish(g, stall.id));
     if (i === 3900) hear(sellAnimal(g, g.animals[0].id));
   }
-  for (const way of ['plot+', 'plot-', 'henhouse+', 'trough-', 'cart-', 'stall-', 'stall+', 'appletree+']) expect(from, way).toContain(way);
+  for (const way of ['plot+', 'plot-', 'henhouse+', 'trough-', 'cart-', 'stall-', 'stall+', 'appletree+', 'mill-', 'mill+']) expect(from, way).toContain(way);
 });
 
 it('knows when there is hardly any room and when there is too little', () => {

@@ -19,7 +19,7 @@ describe('the trough', () => {
     const g = farm(3);
     expect(troughCalls(g)).toBe(true);
     expect(jobAt(g, trough(g))).toBe('feed');
-    expect(workAt(g, trough(g), null)[0]).toEqual({ type: 'fed', thing: trough(g).id, amount: 24 });
+    expect(workAt(g, trough(g), null)[0]).toEqual({ type: 'fed', thing: trough(g).id, amount: 24, gift: 0 });
     // They have begun to eat at once.
     expect([g.stock.wheat, trough(g).feed]).toEqual([36, 18]);
     expect(g.animals.every((a) => a.left === seconds && a.trust === TRUST_FEED)).toBe(true);
