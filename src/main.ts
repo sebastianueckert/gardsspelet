@@ -4,7 +4,7 @@ import './ui/style.css';
 import { Application } from 'pixi.js';
 import { APPLES, BUILDINGS, GOODS, SHOP } from './data/balance';
 import { sv } from './data/sv';
-import { applesReady, buy, calendar, fieldsRest, houseStep, improve, move, pet, plotJob, rename, sell, shopStatus, tick, type GameEvent } from './core/rules';
+import { applesReady, buy, calendar, fieldsRest, houseStep, improve, improvements, move, pet, plotJob, rename, sell, shopStatus, tick, type GameEvent } from './core/rules';
 import { growSpot, placeProblem, sizeOf, suggestSpot } from './core/grid';
 import { newGame, type Animal, type GameState } from './core/state';
 import { Store } from './save/store';
@@ -216,7 +216,6 @@ async function start() {
     zoom: (f, x, y) => scene.zoomBy(f, x, y),
     settle: () => scene.settleZoom(),
     tap(x, y) {
-      ui!.houseBar(null);
       if (hen) return ui!.animal(hen);
       const t = scene.thingAt(scene.toWorld(x, y));
       if (!t) return;
@@ -228,7 +227,6 @@ async function start() {
         else ui!.toast(calendar(g).season === APPLES.season ? sv.applesSoon : sv.applesLater);
       }
       else if (t.kind === 'henhouse') {
-        ui!.houseBar(t);
         if (!g.animals.length) ui!.toast(sv.noHens);
         else if (g.animals.some((a) => a.left === 0 || a.left === null)) crew.send(t.id);
         else ui!.toast(sv.henHappy);
@@ -264,6 +262,7 @@ async function start() {
   }
 
   let announced = new Set(Object.keys(SHOP).filter((i) => ['ready', 'poor', 'soldout', 'full'].includes(shopStatus(g, i))));
+  for (const q of improvements(g)) if (q.open) announced.add(q.id);
   let sinceSave = 0, sinceLook = 1;
   app.ticker.add((t) => {
     if (document.hidden) return;
@@ -277,6 +276,7 @@ async function start() {
       sinceLook = 0;
       ui!.setHint(hint());
       for (const i in SHOP) if (!announced.has(i) && ['ready', 'poor'].includes(shopStatus(g, i))) { announced.add(i); ui!.toast(sv.newInShop(sv.shop[i][0])); }
+      for (const q of improvements(g)) if (q.open && !announced.has(q.id)) { announced.add(q.id); ui!.toast(sv.newInShop(sv.houses[q.thing.kind].steps[q.thing.level ?? 1])); }
     }
     if ((sinceSave += dt) > 5) { sinceSave = 0; save(); }
   });
