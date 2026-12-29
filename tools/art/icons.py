@@ -549,6 +549,57 @@ def water():
     return c
 
 
+def ladybird():
+    c = Ic()
+    c.oval(5, 1, 16, 9, BLK).l(6, 3, 3, 0, BLK[2], 1, 1).l(15, 3, 18, 0, BLK[2], 1, 1).r(7, 4, 2, 2, SAND[4]).r(13, 4, 2, 2, SAND[4])
+    c.oval(2, 5, 19, 21, RED).r(10, 6, 2, 15, BLK[1])
+    for x, y in ((5, 9), (14, 9), (4, 14), (15, 14), (7, 17), (12, 17)):
+        c.r(x, y, 3, 3, BLK[1])
+    return c.r(6, 7, 3, 1, RED[4])
+
+
+def hammer():
+    c = Ic()
+    c.l(6, 20, 14, 7, WOOD[1], 3, 3).l(6, 19, 13, 7, WOOD[3], 2, 2)
+    return c.poly([(5, 3), (9, 1), (19, 8), (17, 12), (13, 11), (8, 6), (4, 8)], STEEL)
+
+
+def small_ladybird(f):
+    c = Cv(9, 7)
+    c.r(2, 2, 5, 4, RED[2]).r(3, 1, 3, 5, RED[2]).r(3, 2, 1, 1, BLK[1]).r(5, 4, 1, 1, BLK[1]).r(5, 2, 1, 1, RED[4]).r(7, 3, 1, 2, BLK[1])
+    if f:  # the wings
+        c.r(1, 0, 3, 2, ICE[4]).r(5, 0, 2, 1, ICE[3])
+    return c.im()
+
+
+def pests(f):
+    """Aphids in small groups all over a field. The anchor is that of the crops."""
+    c, r = Cv(48, 48), np.random.default_rng(5)
+    for i in range(17):
+        x, y = int(r.integers(3, 43)), int(r.integers(4, 44))
+        for j, (dx, dy) in enumerate(((0, 0), (3, 1), (1, 3))):
+            s = (f + i + j) % 2
+            c.r(x + dx + s, y + dy, 2, 2, "#2f2436").r(x + dx + s, y + dy, 1, 1, "#d9f07c")
+    return c.im(None)
+
+
+def hole():
+    """What the storm has done to a roof: dark inside, with broken battens and tiles round the edge."""
+    c = Ic(28, 18)
+    c.poly([(3, 3), (9, 1), (15, 3), (22, 1), (26, 6), (24, 12), (26, 15), (17, 17), (11, 15), (4, 16), (1, 10)], ramp("#120d16", "#1a131f", "#241a28", "#33242e", "#4a3338"))
+    c.l(3, 7, 25, 6, WOOD[2], 2, 2).l(2, 13, 14, 12, WOOD[2], 2, 2).l(9, 1, 8, 16, WOOD[1], 2, 2).l(19, 2, 20, 9, WOOD[1], 2, 2)
+    for x, y in ((0, 4), (5, 0), (17, 0), (23, 11), (2, 14), (19, 14)):
+        c.r(x, y, 5, 3, CARROT[2]).r(x, y, 5, 1, CARROT[3]).r(x + 4, y + 1, 1, 2, CARROT[0])
+    return c.im()
+
+
+def fallen_tiles():
+    c = Ic(30, 10)
+    for x, y in ((0, 5), (7, 2), (15, 6), (23, 4)):
+        c.r(x, y, 6, 3, CARROT[2]).r(x, y, 6, 1, CARROT[4]).r(x, y + 3, 6, 1, CARROT[0])
+    return c.l(3, 8, 18, 4, WOOD[3], 1, 2).im()
+
+
 def medicine():
     """A brown bottle with a red heart on its label, and a spoon."""
     c = Ic()
@@ -798,7 +849,7 @@ ICONS = {
     "wool": wool, "shears": shears, "sheep": sheep,
     "hen": hen_icon, "cow": cow, "henhouse": henhouse, "barn": barn, "stall": stall, "cart": cart, "house": house, "mill": mill,
     "seeds.wheat": seeds_wheat, "seeds.carrot": seeds_carrot, "seeds.flower": seeds_flower,
-    "basket": basket, "water": water, "medicine": medicine, "sickle": sickle, "feed": feed, "hand": hand,
+    "basket": basket, "water": water, "medicine": medicine, "ladybird": ladybird, "hammer": hammer, "sickle": sickle, "feed": feed, "hand": hand,
     "storage": storage, "market": market, "catalogue": catalogue, "lock": lock,
     "check": check, "cross": cross, "arrow": arrow, "move": move, "plus": plus,
     "settings": settings, "sound": sound, "sound.off": sound_off, "star": star,
@@ -994,6 +1045,14 @@ def build():
         for f in range(frames):
             at.add(f"fx.{name}.{f}", globals()["fx_" + name](f))
         at.anim("fx." + name, [f"fx.{name}.{f}" for f in range(frames)], ms, loop)
+    for name, n, draw, ms in (("pests", "crawl", pests, 380), ("ladybird", "fly", small_ladybird, 70)):
+        for f in range(2):
+            im = draw(f)
+            at.add(f"{name}.{f}", im, 24 if name == "pests" else im.width // 2, 47 if name == "pests" else im.height // 2, trim=False)
+        # The game spreads the pictures of a flying one over its whole flight.
+        at.anim(f"{name}.{n}", [f"{name}.{f % 2}" for f in range(2 if name == "pests" else 16)], ms)
+    for name, im in (("damage", hole()), ("damage.tiles", fallen_tiles())):
+        at.add(name, im, im.width // 2, im.height // 2 if name == "damage" else im.height - 1)
     im = cabinet().im()
     at.add("medicine", im, im.width // 2, im.height - 1)
     for f in range(4):

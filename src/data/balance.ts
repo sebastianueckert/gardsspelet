@@ -43,7 +43,9 @@ export const DRY = { season: 'summer' as Season, from: 0.75, to: 1, everyYears: 
  * everything can be put right, and nothing new comes while something old still waits. A summer with a dry spell has no other.
  */
 export const TROUBLE = {
-  fromYear: 2, seasons: ['spring', 'summer', 'autumn'] as Season[],
+  fromYear: 2,
+  /** What can go wrong in each season. */
+  kinds: { spring: ['ill', 'pests'], summer: ['ill', 'pests'], autumn: ['ill', 'storm'], winter: [] } as Record<Season, string[]>,
   /** How likely a season is to have one, and in which part of the season it comes. */
   chance: 0.6, from: 0.15, to: 0.5,
 };
@@ -56,6 +58,13 @@ export const ILL = {
   /** Trust points for being nursed: a whole heart. */
   trust: 10,
 };
+/** Aphids on at most so many fields. After `patience` seconds the plants look nibbled and give `loses` less. Ladybirds put it right until the harvest. */
+export const PESTS = { fields: 3, patience: 40, loses: 2 };
+/**
+ * A storm blows for so many seconds. The rain waters all the fields, and then there is a hole in the roof of one of these houses.
+ * Everything works as before, and mending is free.
+ */
+export const STORM = { blows: 20, hits: ['henhouse', 'sheepfold', 'cowshed', 'stall', 'mill', 'bakery'] };
 /** Shop items that help: fields that water themselves in a dry spell, and medicine that needs only this share of the rest. */
 export const SPRINKLER = 'sprinkler';
 export const MEDICINE = { item: 'medicine', rest: 0.5 };

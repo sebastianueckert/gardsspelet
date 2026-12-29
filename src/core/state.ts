@@ -11,6 +11,8 @@ export interface Thing {
     kind: string; left: number; total: number; watered: boolean;
     /** Seconds it has been thirsty in a dry spell. From DRY.patience on it is withered. */
     dry?: number;
+    /** Seconds since aphids came. From PESTS.patience on it is nibbled. Missing = no aphids. */
+    pests?: number;
   } | null;
   /** Only plots: watered in the dry spell that is going on, so what is sown next is not thirsty either. */
   wet?: true;
@@ -20,6 +22,8 @@ export interface Thing {
   level?: number;
   /** Only houses that can be improved: seconds until the new step is ready, null = nothing is being built. */
   building?: number | null;
+  /** Only houses: the storm has made a hole in the roof. */
+  damaged?: true;
   /** Only the trough: how much wheat lies in it. */
   feed?: number;
   /** Only the stall. */

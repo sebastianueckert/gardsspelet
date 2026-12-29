@@ -112,7 +112,7 @@ export const sv = {
   } as Record<string, string>,
   /** The ring of buttons at a field or a house. Very short, because the buttons are small. */
   ring: {
-    water: 'Vattna', harvest: 'Skörda', eggs: 'Hämta ägg', feed: 'Mata', pick: 'Plocka', stock: 'Fyll på', coins: 'Hämta mynt', choose: 'Välj varor',
+    mend: 'Laga taket', ladybirds: 'Släpp ut nyckel\u00adpigor', water: 'Vattna', harvest: 'Skörda', eggs: 'Hämta ägg', feed: 'Mata', pick: 'Plocka', stock: 'Fyll på', coins: 'Hämta mynt', choose: 'Välj varor',
     flour: 'Hämta mjöl', grind: 'Mal vete', shear: 'Klipp fåren', winterFeed: 'Mata fåren', milk: 'Mjölka korna', feedCows: 'Mata korna',
     fetch: 'Hämta', take: (good: string) => `Hämta ${good.toLowerCase()}`, bake: (good: string) => `Baka ${good.toLowerCase()}`,
     sow: (good: string) => `Så ${good.toLowerCase()}`, swap: (good: string) => `Byt till ${good.toLowerCase()}`, grant: (n: number, good: string) => `Ge ${n} ${good.toLowerCase()}`,
@@ -191,6 +191,11 @@ export const sv = {
   winterRest: 'Åkrarna vilar under snön till våren.', winterMill: 'Kvarnen maler vete hela vintern.', winterOven: 'Ugnen i bagarstugan är varm hela vintern.',
   beforeWinter: 'I vinter vilar åkrarna. Spara vete till kvarnen och hönorna!',
   summerDry: 'Ibland blir det torrt och plantorna slokar. Vattna dem, så reser de sig igen.',
+  pests: 'Bladlöss knaprar på plantorna! Släpp ut nyckelpigor, de älskar bladlöss.', ladybirds: 'Mums! Nyckelpigorna äter upp bladlössen.',
+  storm: 'Mörka moln och blåst! Nu kommer en höststorm. Regnet vattnar åkrarna.',
+  damaged: (house: string) => `Stormen är över, men taket på ${house} gick sönder. Det går lätt att laga!`, mended: 'Taket är helt igen. Bra jobbat!',
+  /** The houses with "på" before them. */
+  roofs: { henhouse: 'hönshuset', sheepfold: 'fårhuset', cowshed: 'kostallet', stall: 'gårdsståndet', mill: 'kvarnen', bakery: 'bagarstugan' } as Record<string, string>,
   sprinkling: 'Det är torrt, men vattenspridaren vattnar åkrarna åt er.',
   /** An animal that is poorly. `name` begins a sentence. */
   ill: {
