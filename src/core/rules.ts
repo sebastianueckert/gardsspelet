@@ -477,6 +477,7 @@ export function buy(g: GameState, item: string, at?: { x: number; y: number }): 
   }
   g.coins -= cost;
   add(g.bought, item, 1);
+  if (g.savingFor === item) g.savingFor = null;
   return result;
 }
 
@@ -514,6 +515,7 @@ export function improve(g: GameState, id: number, at: { x: number; y: number }):
   const step = nextStep(t)!, level = (t.level ?? 1) + 1;
   if (placeProblem(g, t.kind, at.x, at.y, id, level)) return false;
   g.coins -= step.cost;
+  if (g.savingFor === `${t.kind}.${level}`) g.savingFor = null;
   t.x = at.x; t.y = at.y;
   t.level = level;
   t.building = step.seconds;

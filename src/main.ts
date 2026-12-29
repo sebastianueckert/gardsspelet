@@ -5,6 +5,7 @@ import { Application } from 'pixi.js';
 import { APPLES, BUILDINGS, GOODS, SHOP } from './data/balance';
 import { sv } from './data/sv';
 import { applesReady, buy, calendar, chooseGood, fieldsRest, grantWish, houseStep, improve, improvements, letSit, move, needsCare, pet, plotJob, rename, sell, shopStatus, stallJob, tick, wishReady, type GameEvent } from './core/rules';
+import { toggleSaving } from './core/catalogue';
 import { growSpot, placeProblem, sizeOf, suggestSpot } from './core/grid';
 import { newGame, type Animal, type GameState, type Thing } from './core/state';
 import { Store } from './save/store';
@@ -151,6 +152,7 @@ async function start() {
       ui!.toast(sv.tight);
       startPlacing(t.kind, undefined, id, true);
     },
+    saveFor(id) { if (toggleSaving(g, id)) { ui!.look(); save(); } },
     sell(load) { const ok = sell(g, load); if (ok) save(); return ok; },
     choose(id, good) {
       const t = g.things.find((q) => q.id === id);
@@ -298,6 +300,7 @@ async function start() {
     if ((sinceLook += dt) > 0.4) {
       sinceLook = 0;
       ui!.setHint(hint());
+      ui!.look();
       for (const i in SHOP) if (!announced.has(i) && ['ready', 'poor'].includes(shopStatus(g, i))) { announced.add(i); ui!.toast(sv.newInShop(sv.shop[i][0])); }
       for (const q of improvements(g)) if (q.open && !announced.has(q.id)) { announced.add(q.id); ui!.toast(sv.newInShop(sv.houses[q.thing.kind].steps[q.thing.level ?? 1])); }
     }

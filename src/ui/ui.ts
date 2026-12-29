@@ -1,26 +1,19 @@
 import { ANIMALS, BROOD, DRY, GOODS, HOUSES, MARKETS, SHOP, SEASONS, MAX_TRUST } from '../data/balance';
 import { sv } from '../data/sv';
-import { calendar, capacity, clutch, cropUnlocked, hearts, houseStatus, houseStep, improvements, living, loadValue, nextColour, places, price, salesOf, shopStatus, specialDays, stallPrice, winterRests, wishReady, works } from '../core/rules';
+import { canWish, entries, isNew, isSecret, news, savingFor, sections, type Entry } from '../core/catalogue';
+import { calendar, capacity, clutch, cropUnlocked, hearts, houseStatus, houseStep, living, loadValue, nextColour, places, price, salesOf, specialDays, stallPrice, winterRests, wishReady, works } from '../core/rules';
 import type { Animal, GameState, Thing } from '../core/state';
 import { ageOf, animalPicture, pictureOf, type Art } from '../view/art';
+import { Book, type Card } from './book';
+import { h, num, type Child } from './dom';
 
-type Child = Node | string | null | false | undefined;
-export function h(tag: string, props: Record<string, any> = {}, ...kids: Child[]): HTMLElement {
-  const el = document.createElement(tag);
-  for (const [k, v] of Object.entries(props)) {
-    if (v === undefined || v === false) continue;
-    if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
-    else if (k === 'class') el.className = v;
-    else el.setAttribute(k, v === true ? '' : String(v));
-  }
-  for (const c of kids) if (c) el.append(c);
-  return el;
-}
-const num = (n: number) => n.toLocaleString('sv-SE');
+export { h };
 
 export interface Actions {
   buy(item: string): void;
   improve(id: number): void;
+  /** Chooses what to save up for, or stops saving for it. */
+  saveFor(id: string): void;
   sell(load: Record<string, number>): boolean;
   choose(id: number, good: string): void;
   grant(id: number): void;
@@ -64,7 +57,7 @@ export class UI {
     this.updateButton.hidden = true;
     this.root.replaceChildren(
       h('div', { class: 'top' },
-        h('button', { class: 'box status', 'aria-haspopup': 'dialog', onclick: () => this.seasons() }, this.sun, h('span', { class: 'when' }, this.when, this.days), h('i', { class: 'line' }), this.icon('icon.coin'), this.coins),
+        h('div', { class: 'corner' }, h('button', { class: 'box status', 'aria-haspopup': 'dialog', onclick: () => this.seasons() }, this.sun, h('span', { class: 'when' }, this.when, this.days), h('i', { class: 'line' }), this.icon('icon.coin'), this.coins), this.saving),
         h('div', { class: 'buttons' }, this.updateButton, button(sv.storage, () => this.storage()), button(sv.market, () => this.market()), this.catalogueButton, button('≡', () => this.menu(), 'small'))),
       this.toasts, h('div', { class: 'bottom' }, this.hint, this.placeBar, this.seeds));
     this.root.querySelector('.small')!.setAttribute('aria-label', sv.menu);
@@ -91,8 +84,7 @@ export class UI {
       this.sun.style.setProperty('--part', String(c.part));
       this.sun.dataset.season = c.season;
       this.sun.firstElementChild!.setAttribute('src', this.art.url(this.art.has(`icon.season.${c.season}`) ? `icon.season.${c.season}` : 'icon.coin'));
-      const fresh = Object.keys(SHOP).filter((i) => ['ready', 'poor'].includes(shopStatus(this.g, i)) && !this.g.seen.includes(i));
-      this.catalogueButton.classList.toggle('new', fresh.length > 0 || improvements(this.g).some((q) => q.open && !this.g.seen.includes(q.id)));
+      this.catalogueButton.classList.toggle('new', entries(this.g).some((e) => isNew(this.g, e)));
     }
     const seedKey = ['carrot', 'flower'].filter((s) => cropUnlocked(this.g, s)).join() + this.seed;
     if (seedKey !== this.seedKey) { this.seedKey = seedKey; this.drawSeeds(); }
@@ -157,7 +149,7 @@ export class UI {
         h('header', {}, h('h2', {}, title), h('button', { class: 'box close', 'aria-label': sv.close, onclick: () => this.close() }, '×')), ...body));
     this.root.append(this.sheet);
   }
-  close() { this.sheet?.remove(); this.sheet = null; this.openKind = ''; }
+  close() { this.sheet?.remove(); this.sheet = null; this.book = null; this.openKind = ''; }
 
   /** What is special about a season on this farm. */
   seasonNews(season: string): string[] {
@@ -252,43 +244,131 @@ export class UI {
   }
 
   private whenIs(season: number) { return sv.notYet(sv.seasons[SEASONS[season % 4]], Math.floor(season / 4) + 1); }
-
-  catalogue() {
-    const cards = Object.entries(SHOP).map(([id, s]) => {
-      const st = shopStatus(this.g, id), cost = s.cost, [name, text] = sv.shop[id];
-      const home = s.gives.kind === 'animal' ? ANIMALS[s.gives.id]?.home : null;
-      const hidden = st === 'later' || st === 'locked';
-      let foot: Child;
-      if (st === 'soldout') foot = h('p', { class: 'dim' }, id === 'cock' ? sv.cockHere : sv.soldOut);
-      else if (st === 'full' && home) {
-        // The way to more places is to improve the house.
-        const house = this.g.things.find((t) => t.kind === home && houseStatus(this.g, t) !== 'done');
-        foot = house && this.improveButton(house);
-      } else if (st === 'full') foot = null;
-      else if (st === 'later') foot = h('p', { class: 'dim' }, this.whenIs(s.fromSeason));
-      else if (st === 'locked') foot = h('p', { class: 'dim' }, ...Object.entries(s.needs).map(([k, v]) => sv.needs(v, Math.min(v, this.g.made[k] ?? 0), sv.goods[k])));
-      else foot = h('button', { class: `box ${st === 'ready' ? 'green' : ''}`, disabled: st !== 'ready', onclick: () => { this.close(); this.act.buy(id); } },
-        this.icon('icon.coin'), ` ${num(cost)}`);
-      const isNew = ['ready', 'poor'].includes(st) && !this.g.seen.includes(id);
-      const pic = home ? `hen.${nextColour(this.g)}.idle` : s.icon;
-      return h('article', { class: `card ${hidden ? 'shadowed' : ''} ${isNew ? 'new' : ''}` }, h('div', { class: 'pic' }, this.icon(pic, 'art')),
-        h('h3', {}, name), h('p', {}, st === 'poor' ? sv.missing(cost - this.g.coins) : st !== 'full' ? text : home ? sv.homeFull[home] : sv.landFull),
-        home && !hidden && h('p', { class: 'dim places' }, this.takenText(home, places(this.g, home))), foot);
-    });
-    for (const { id, thing, open } of improvements(this.g)) {
-      const n = (thing.level ?? 1) + (thing.building ? 0 : 1), step = HOUSES[thing.kind][n - 1], text = sv.houses[thing.kind];
-      const wait = !open && !thing.building;
-      cards.push(h('article', { class: `card ${wait ? 'shadowed' : ''} ${open && !this.g.seen.includes(id) ? 'new' : ''}` }, h('div', { class: 'pic' }, this.icon(pictureOf(thing.kind, n), 'art')),
-        h('h3', {}, text.steps[n - 1]), h('p', {}, text.room(step.room), text.more && h('br'), text.more?.[n - 1]),
-        houseStatus(this.g, thing) === 'later' ? h('p', { class: 'dim' }, this.whenIs(step.fromSeason!)) : wait ? h('p', { class: 'dim' }, ...Object.entries(step.needs).map(([k, v]) => sv.needs(v, Math.min(v, this.g.made[k] ?? 0), sv.goods[k]))) : this.improveButton(thing)));
-    }
-    for (const id in sv.coming) cards.push(h('article', { class: 'card shadowed' }, h('div', { class: 'pic q' }, '?'), h('h3', {}, sv.coming[id]), h('p', { class: 'dim' }, sv.comingSoon)));
-    this.open('catalogue', sv.catalogue, h('div', { class: 'cards' }, ...cards));
-    for (const id in SHOP) if (['ready', 'poor'].includes(shopStatus(this.g, id)) && !this.g.seen.includes(id)) this.g.seen.push(id);
-    for (const q of improvements(this.g)) if (q.open && !this.g.seen.includes(q.id)) this.g.seen.push(q.id);
-    this.last = '';
-    this.act.changed();
+  /** What is missing before something can be bought, apart from coins. */
+  private wantsText(e: Entry): string[] {
+    if (e.status === 'coming') return [sv.comingSoon];
+    if (e.status === 'later') return [this.whenIs(e.fromSeason)];
+    return Object.entries(e.needs).map(([k, v]) => sv.needs(v, Math.min(v, this.g.made[k] ?? 0), sv.goods[k]));
   }
+  private nameOf(e: Entry) { return e.step ? sv.houses[e.step.thing.kind].steps[e.step.n - 1] : e.status === 'coming' ? sv.coming[e.id] : sv.shop[e.id][0]; }
+  /** The picture on a card, and the one that moves if there is one. */
+  private pictureOf(e: Entry): string {
+    if (e.step) return pictureOf(e.step.thing.kind, e.step.n);
+    if (e.status === 'coming') return `icon.${e.id}`;
+    const { gives, icon } = SHOP[e.id];
+    return gives.kind === 'animal' && ANIMALS[gives.id] ? `hen.${nextColour(this.g)}.idle` : icon;
+  }
+
+  /** The catalogue is a book, see book.ts. It opens at the news, or where the girls were when there is nothing new. */
+  catalogue(at?: string) {
+    const all = entries(this.g);
+    const section = at ?? (all.some((e) => isNew(this.g, e)) ? 'news' : this.lastSection);
+    const book = new Book({
+      art: this.art, season: calendar(this.g).season,
+      sections: () => ['news', ...sections(entries(this.g))],
+      cards: (s) => {
+        const list = entries(this.g);
+        return (s === 'news' ? news(this.g, list) : list.filter((e) => e.section === s)).map((e) => this.card(e));
+      },
+      plate: (s) => this.plate(s),
+      marked: (s) => this.fresh.has(s),
+      shown: (s, ids) => {
+        this.lastSection = s;
+        this.fresh.delete(s);
+        const unseen = ids.filter((id) => !this.g.seen.includes(id) && entries(this.g).some((e) => e.id === id && isNew(this.g, e)));
+        if (!unseen.length) return;
+        this.g.seen.push(...unseen);
+        this.last = '';
+        this.act.changed();
+      },
+    });
+    this.fresh = new Set(all.filter((e) => isNew(this.g, e)).map((e) => e.section));
+    this.newCards = new Set(all.filter((e) => isNew(this.g, e)).map((e) => e.id));
+    this.open('catalogue', sv.catalogue, book.el);
+    this.sheet!.addEventListener('click', book.guard, true);
+    this.book = book;
+    this.bookKey = this.catalogueKey();
+    book.go(section);
+  }
+  private book: Book | null = null;
+  private lastSection = 'news';
+  /** Sections with something new that have not been opened yet, and the cards that were new when the catalogue was opened. */
+  private fresh = new Set<string>();
+  private newCards = new Set<string>();
+  private bookKey = '';
+  private catalogueKey() { return `${this.g.coins}|${this.g.savingFor}|${entries(this.g).map((e) => e.id + e.status).join()}`; }
+
+  /** The picture page of a section. The front page also shows what the girls save for. */
+  private plate(section: string): HTMLElement[] {
+    const c = calendar(this.g), [name, text] = sv.sections[section];
+    const title = h('div', { class: 'title' }, h('h2', {}, name), h('p', {}, section === 'news' ? `${sv.seasons[c.season]}, ${sv.year(c.year)}` : text));
+    if (section !== 'news') return [title];
+    const e = savingFor(this.g);
+    return [title, h('div', { class: 'title low' }, ...(e ? this.savingRow(e) : [h('p', {}, sv.saveHint)]))];
+  }
+
+  private card(e: Entry): Card {
+    const name = this.nameOf(e), secret = isSecret(e), saving = savingFor(this.g)?.id === e.id, step = e.step;
+    const home = !step && SHOP[e.id]?.gives.kind === 'animal' ? ANIMALS[(SHOP[e.id].gives as { id: string }).id]?.home : undefined;
+    let foot: Child, text: Child[];
+    const price = [this.icon('icon.coin'), ` ${num(e.cost)}`];
+    if (secret) foot = h('p', { class: 'dim' }, ...this.wantsText(e).flatMap((t, i) => (i ? [h('br'), t] : [t])));
+    else if (step) foot = e.status === 'building' ? h('p', { class: 'dim' }, sv.improving)
+      : h('button', { class: `box ${e.status === 'ready' ? 'green' : ''}`, onclick: () => this.plans(step.thing) }, `${sv.improve} `, ...price);
+    else if (e.status === 'soldout') foot = h('p', { class: 'dim' }, e.id === 'cock' ? sv.cockHere : sv.soldOut);
+    else if (e.status === 'full') {
+      // The way to more places is to improve the house.
+      const house = home && this.g.things.find((t) => t.kind === home && houseStatus(this.g, t) !== 'done');
+      foot = house ? this.improveButton(house) : null;
+    } else foot = h('button', { class: `box ${e.status === 'ready' ? 'green' : ''}`, disabled: e.status !== 'ready', onclick: () => { this.close(); this.act.buy(e.id); } }, ...price);
+
+    if (step) {
+      const words = sv.houses[step.thing.kind];
+      text = [words.room(HOUSES[step.thing.kind][step.n - 1].room), words.more && h('br'), words.more?.[step.n - 1]];
+    } else text = [e.status === 'coming' ? '' : e.status !== 'full' ? sv.shop[e.id][1] : home ? sv.homeFull[home] : sv.landFull];
+
+    const anim = this.art.anim(this.pictureOf(e)), pic = h('img', { class: 'art', src: this.art.url(anim.ids[0]), alt: '', draggable: 'false' });
+    if (anim.ids.length > 1 && !secret) {
+      // Animals look around on the page.
+      let i = 0;
+      const live = () => { if (i && !pic.isConnected) return; pic.setAttribute('src', this.art.url(anim.ids[i++ % anim.ids.length])); setTimeout(live, anim.ms); };
+      setTimeout(live, 100);
+    }
+    const star = canWish(e) && h('button', { class: `star ${saving ? 'on' : ''}`, 'aria-pressed': saving ? 'true' : 'false', 'aria-label': sv.saveFor(name), onclick: () => this.act.saveFor(e.id) }, this.icon('icon.star', 'big'));
+    return { id: e.id, el: h('article', { class: `card ${secret ? 'shadowed' : ''}` }, this.newCards.has(e.id) && h('b', { class: 'ribbon' }, sv.isNew), star,
+      h('div', { class: 'pic' }, pic), h('h3', {}, name), h('p', {}, ...text),
+      e.status === 'poor' && h('p', { class: 'dim places' }, sv.missing(e.cost - this.g.coins)),
+      home && !secret && h('p', { class: 'dim places' }, this.takenText(home, places(this.g, home))), foot) };
+  }
+
+  /** Picture, name and how far the coins reach. */
+  private savingRow(e: Entry): HTMLElement[] {
+    const have = Math.min(this.g.coins, e.cost), enough = have >= e.cost;
+    const home = e.status === 'full' && SHOP[e.id]?.gives.kind === 'animal' ? sv.homeFull[ANIMALS[(SHOP[e.id].gives as { id: string }).id].home] : sv.landFull;
+    return [this.icon(this.pictureOf(e), 'thing'), h('span', { class: 'col' }, h('b', {}, this.nameOf(e)),
+      h('span', { class: 'bar' }, h('i', { style: `width:${(have / e.cost) * 100}%` })),
+      h('small', {}, ...(e.status === 'full' ? [home] : !enough ? [this.icon('icon.coin'), ` ${num(have)} / ${num(e.cost)}`] : e.status === 'ready' ? [sv.enough] : [this.wantsText(e).join(' ')])))];
+  }
+
+  /** Looks a few times a second if anything in the catalogue has changed. */
+  look() {
+    const key = this.catalogueKey();
+    if (this.openKind === 'catalogue' && key !== this.bookKey && this.book!.refresh()) this.bookKey = key;
+    const e = savingFor(this.g), now = e ? `${key}|${e.fromSeason}|${this.wantsText(e)}` : '';
+    if (now === this.savingKey) return;
+    this.savingKey = now;
+    this.saving.hidden = !e;
+    if (!e) { this.wasSaving = null; return; }
+    if (e.status === 'ready' && this.wasSaving?.id === e.id && this.wasSaving.status !== 'ready') this.toast(sv.enoughFor(this.nameOf(e)));
+    this.wasSaving = e;
+    this.saving.classList.toggle('ready', e.status === 'ready');
+    this.saving.setAttribute('aria-label', `${sv.savingFor}: ${this.nameOf(e)}`);
+    this.saving.replaceChildren(...this.savingRow(e));
+  }
+  /** On the farm screen: how near the thing is that the girls save for. */
+  private saving = h('button', { class: 'box saving', hidden: true, onclick: () => this.catalogue(savingFor(this.g)?.section) });
+  private savingKey = '';
+  private wasSaving: Entry | null = null;
 
   /** A hen, a chick or the cock from near. */
   animal(a: Animal, naming = false) {
