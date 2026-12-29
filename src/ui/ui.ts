@@ -3,6 +3,7 @@ import { sv, type AnimalWords } from '../data/sv';
 import { canWish, entries, isNew, isSecret, news, savingFor, sections, type Entry } from '../core/catalogue';
 import { animalPrice, calendar, capacity, clutch, feedNeeded, feedRounds, fieldsRest, hearts, houseStatus, houseStep, lambRoom, living, loadValue, nextColour, places, price, room, sale, salesOf, seedReserve, shearable, specialDays, stallPrice, stockNote, winterFeed, winterRests, wishReady } from '../core/rules';
 import type { Animal, GameState, Thing } from '../core/state';
+import { isUntouched, type Kept } from '../save/store';
 import { ageOf, animalPicture, pictureOf, type Art } from '../view/art';
 import { Book, type Card } from './book';
 import { h, num, type Child } from './dom';
@@ -50,6 +51,12 @@ export interface Actions {
   cancelPlace(): void;
   exportSave(): void;
   importSave(text: string): void;
+  /** The farms that are kept beside this one. */
+  farms(): Kept[];
+  readonly farmsFull: boolean;
+  /** Both keep the farm that is played now, and start the game again. */
+  newFarm(): void;
+  openFarm(id: string): void;
   readonly muted: boolean;
   mute(off: boolean): void;
   readonly music: boolean;
@@ -666,10 +673,35 @@ export class UI {
     const drawMusic = () => { music.textContent = this.act.music ? sv.musicOff : sv.musicOn; };
     drawMusic();
     this.open('menu', sv.menu, h('div', { class: 'choices' }, music,
+      this.act.farms().length > 0 && h('button', { class: 'box', onclick: () => this.otherFarms() }, sv.farms.others),
+      h('button', { class: 'box', onclick: () => this.newFarm() }, sv.farms.fresh),
       h('button', { class: 'box', onclick: () => this.act.exportSave() }, sv.exportSave),
       h('button', { class: 'box', onclick: () => file.click() }, sv.importSave),
       this.act.canUpdate && h('button', { class: 'box green', onclick: () => this.askUpdate() }, sv.update), file),
     h('p', { class: 'dim' }, sv.version(__APP_VERSION__), h('br'), sv.soundsBy));
+  }
+
+  /** What a farm looks like in the list, so that it can be recognised. */
+  private farmRow(g: GameState, when: string, button?: Child) {
+    const c = calendar(g);
+    return h('div', { class: 'row' }, this.icon(`icon.season.${c.season}`, 'big'),
+      h('span', { class: 'grow' }, `${sv.seasons[c.season]}, ${sv.year(c.year)}`, h('small', {}, this.icon('icon.coin'), ` ${num(g.coins)}, ${sv.farms.animals(g.animals.length)}`), h('small', {}, when)), button);
+  }
+
+  /** Asks before the girls begin again. The farm they have is kept, but a quick tap is still not enough. */
+  private newFarm() {
+    const words = sv.farms, back = (text: string) => h('button', { class: 'box green', onclick: () => this.close() }, text);
+    if (isUntouched(this.g)) return this.open('menu', words.ask, h('p', {}, words.isNew), h('div', { class: 'choices' }, back(sv.done)));
+    if (this.act.farmsFull) return this.open('menu', words.ask, h('p', {}, words.full), h('div', { class: 'choices' }, back(sv.done)));
+    this.open('menu', words.ask, h('p', {}, words.begins), this.farmRow(this.g, words.now), h('p', {}, words.kept), h('div', { class: 'choices' },
+      back(words.stay), this.holdButton(words.hold, () => { this.close(); this.act.newFarm(); })));
+  }
+
+  private otherFarms() {
+    const words = sv.farms, day = (iso: string) => { const d = new Date(iso); return isNaN(+d) ? '' : words.played(d.toLocaleDateString('sv-SE', { day: 'numeric', month: 'long' })); };
+    this.open('menu', words.others, h('p', {}, isUntouched(this.g) ? words.notKept : words.swap), h('div', { class: 'rows' }, ...this.act.farms().map((f) => (f.state
+      ? this.farmRow(f.state, day(f.savedAt), h('button', { class: 'box green', onclick: () => { this.close(); this.act.openFarm(f.id); } }, words.open))
+      : h('div', { class: 'row' }, h('span', { class: 'grow' }, words.unreadable, h('small', {}, day(f.savedAt))))))));
   }
 
   /** The button stays until the update is done, so nobody has to stop in the middle of something. */
