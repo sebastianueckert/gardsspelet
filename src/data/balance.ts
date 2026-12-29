@@ -103,8 +103,6 @@ export const GOODS: Record<string, Good> = {
 export const GOODS_IN_ORDER: string[] = GROUPS.flatMap((g) => Object.keys(GOODS).filter((k) => GOODS[k].group === g));
 /** The girls choose in steps of this many how much of a good always stays at home. */
 export const KEEP_STEP = 5;
-/** So many goods are shown on the farm screen at the same time. */
-export const ROW_GOODS = 6;
 
 /**
  * The pace is calm: a lot at a time, not often. The times of crops and animals are multiples of the shortest one, so that

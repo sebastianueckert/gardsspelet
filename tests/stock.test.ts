@@ -3,7 +3,6 @@ import { newAnimal, newGame, newThing } from '../src/core/state';
 import { capacity, chooseGood, grantWish, sell, sellAnimal, stockNote, tick, workAt, type GameEvent } from '../src/core/rules';
 import { GOODS, GOODS_IN_ORDER, GROUPS } from '../src/data/balance';
 import { sv } from '../src/data/sv';
-import { rowGoods, type Claim } from '../src/ui/stock';
 
 it('tells the screen about every change of the stock', () => {
   let seed = 7;
@@ -51,27 +50,6 @@ it('knows when there is hardly any room and when there is too little', () => {
   expect(stockNote(g, 'egg')).toBe('nearly');
   g.stock.egg = capacity(g);
   expect(stockNote(g, 'egg')).toBe('full');
-});
-
-const claim = (id: string, more: Partial<Claim> = {}): Claim => ({ id, note: null, busy: false, used: 0, made: 1, ...more });
-
-it('shows the goods that matter most, and they keep their places', () => {
-  const start = ['a', 'b', 'c', 'd'].map((id, i) => claim(id, { made: i }));
-  // At first those that the farm makes most of, in the usual order.
-  expect(rowGoods([], start, 3)).toEqual(['b', 'c', 'd']);
-  // One that is used takes the place of the one that matters least, and stays when it is no longer busy.
-  const used = [claim('a', { busy: true, used: 9 }), claim('b', { used: 5 }), claim('c', { used: 2 }), claim('d', { used: 7 })];
-  expect(rowGoods(['b', 'c', 'd'], used, 3)).toEqual(['b', 'a', 'd']);
-  used[0].busy = false;
-  expect(rowGoods(['b', 'a', 'd'], used, 3)).toEqual(['b', 'a', 'd']);
-  // One that needs attention comes in. Another one that is only used now shows for a moment, then the first is back.
-  used[2].note = 'low';
-  expect(rowGoods(['b', 'a', 'd'], used, 3)).toEqual(['c', 'a', 'd']);
-  const all = ['a', 'b', 'c'].map((id) => claim(id, { note: 'nearly' }));
-  expect(rowGoods(['a', 'b', 'c'], [...all, claim('d', { busy: true, used: 1 })], 3)).toEqual(['d', 'b', 'c']);
-  expect(rowGoods(['d', 'b', 'c'], [...all, claim('d', { used: 1 })], 3)).toEqual(['a', 'b', 'c']);
-  // When everything moves at once, nothing jumps.
-  expect(rowGoods(['a', 'b'], ['a', 'b', 'c'].map((id) => claim(id, { busy: true, used: 1 })), 2)).toEqual(['a', 'b']);
 });
 
 it('has every good in one group, with a heading', () => {

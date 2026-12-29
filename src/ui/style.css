@@ -151,17 +151,17 @@ input { width: 100%; min-width: 0; border: 4px solid var(--ink); background: #ff
 @media (max-width: 1000px) { .status { font-size: 18px; } .buttons { gap: 6px; } .buttons .box { padding: 8px 10px 12px; font-size: 17px; min-width: 48px; } .top { gap: 8px; } }
 @media (max-height: 560px) { .stage { height: 200px; } .closeup, .closeup.cock { height: 170px; } .closeup.chick, .closeup.lamb, .closeup.calf { height: 120px; } .milkpail { width: 60px; } }
 @media (prefers-reduced-motion: reduce) { .toast, .float, .tuft, .squirt { animation-duration: .01s; } }
-/* The goods that matter most now. */
-#ui button.stock { display: flex; gap: 0; padding: 0; min-height: 60px; }
-.stock .good { position: relative; display: grid; grid-template: 32px 14px / auto auto; align-items: center; justify-content: center; column-gap: 6px; width: 92px; height: 52px; padding-bottom: 6px; font-size: 23px; }
-.stock .rest { display: grid; place-items: center; min-width: 72px; height: 52px; padding: 0 10px 6px; font-size: 19px; color: var(--dim); border-left: 3px solid var(--edge); }
-.stock .good + .good { border-left: 3px solid var(--edge); }
-.stock .good:not([data-note]) { grid-template-rows: 1fr 0; }
-.stock small { grid-column: 1 / 3; text-align: center; font-size: 15px; line-height: 13px; white-space: nowrap; }
-/* Nearly full is a filled place, too little is an empty one with a broken line, so they differ without the colours too. */
-.stock [data-note=full], .stock [data-note=nearly] { background: #f3cf72; box-shadow: inset 0 -5px 0 #d9ab3f; }
-.stock [data-note=low] { outline: 3px dashed var(--red); outline-offset: -3px; color: var(--red); }
-.stock .change { position: absolute; left: 50%; top: 100%; transform: translate(-50%, -4px); z-index: 1; background: var(--ink); color: #fff4df; padding: 2px 10px 4px; font-size: 22px; pointer-events: none; }
+/* Every good, seven in a row: the harvest and the animals first, then the mill and the oven. A line stands between two groups. */
+#ui button.stock { display: grid; grid-template-columns: repeat(7, auto); gap: 2px 0; padding: 2px 2px 7px; min-height: 0; }
+.stock .good { position: relative; display: flex; align-items: center; gap: 4px; width: 70px; height: 32px; padding: 0 3px; font-size: 20px; line-height: 1; }
+.stock .good > img { width: 28px; height: 28px; object-fit: contain; flex: none; }
+.stock [data-group=harvest] + [data-group=animals]::before, .stock :not([data-group=kitchen]) + [data-group=kitchen]:not(:nth-child(7n + 1))::before { content: ''; position: absolute; left: -1px; top: 3px; bottom: 3px; width: 3px; background: var(--edge); }
+/* Nearly full is a filled place, full a darker one, and too little an empty one with a broken line, so they differ without the colours too. */
+.stock [data-note=nearly] { background: #f3cf72; } .stock [data-note=full] { background: #dc8f3c; }
+.stock [data-note=low] { outline: 3px dashed var(--red); outline-offset: -2px; color: var(--red); }
+.stock .change { position: absolute; left: 50%; top: 100%; transform: translate(-50%, 2px); z-index: 1; background: var(--ink); color: #fff4df; padding: 1px 8px 3px; font-size: 20px; pointer-events: none; }
+/* In the upper of two rows the change stands above, so that it hides no other good. */
+.stock:has(.good:nth-child(8)) .good:nth-child(-n + 7) .change { top: auto; bottom: 100%; transform: translate(-50%, -2px); }
 .stock .change.more { background: var(--green); }
 .air { position: absolute; inset: 0; overflow: hidden; } .air img { position: absolute; left: -18px; top: -18px; width: 36px; height: 36px; object-fit: contain; }
 /* What can be done at a field or a house. The size is also in ring.ts. */
@@ -179,4 +179,4 @@ input { width: 100%; min-width: 0; border: 4px solid var(--ink); background: #ff
 .ring [aria-disabled] .box { background: #e6dac2; } .ring [aria-disabled] span { font-size: 15px; color: #e0cdb0; } .ring [aria-disabled] .box > img { filter: grayscale(1) opacity(.5); }
 @keyframes open { from { transform: scale(.6); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .ring button { animation: none; } }
-@media (max-width: 1000px) { .stock .good { width: 70px; column-gap: 3px; font-size: 20px; } .stock small { font-size: 12px; } .stock .rest { min-width: 56px; padding: 0 6px 6px; font-size: 17px; } }
+@media (max-width: 1000px) { .stock .good { width: 64px; } }
