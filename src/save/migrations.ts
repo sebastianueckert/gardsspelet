@@ -7,7 +7,7 @@ import { newGame, type GameState } from '../core/state';
  *  2. Put a real save of the old version in tests/saves/. Those files are never deleted.
  *  3. Never change a step that has been released.
  */
-export const SAVE_VERSION = 14;
+export const SAVE_VERSION = 15;
 
 type Raw = Record<string, any>;
 export const MIGRATIONS: Record<number, (state: Raw) => Raw> = {
@@ -46,6 +46,8 @@ export const MIGRATIONS: Record<number, (state: Raw) => Raw> = {
   12: (s) => ({ ...s, trouble: { kind: null, wait: 0, busy: false }, animals: s.animals.map((a: Raw) => ({ ...a, ill: null })) }),
   // Aphids and storms came. No older farm has any, but an older game must not open a farm that does.
   13: (s) => s,
+  // The fox came, and the same is true for the board it works loose.
+  14: (s) => s,
 };
 
 export function upgrade(state: Raw, from: number, to = SAVE_VERSION, steps = MIGRATIONS): Raw {

@@ -112,7 +112,7 @@ export const sv = {
   } as Record<string, string>,
   /** The ring of buttons at a field or a house. Each says what happens: a verb and what it is about. Short, because the buttons are small. */
   ring: {
-    mend: 'Laga taket', ladybirds: 'Släpp ut nyckelpigor', water: 'Vattna', harvest: 'Skörda', eggs: 'Hämta ägg', feed: 'Mata hönorna', pick: 'Plocka äpplen', stock: 'Fyll på varor', coins: 'Hämta mynt', choose: 'Välj varor',
+    mend: 'Laga taket', board: 'Laga brädan', ladybirds: 'Släpp ut nyckelpigor', water: 'Vattna', harvest: 'Skörda', eggs: 'Hämta ägg', feed: 'Mata hönorna', pick: 'Plocka äpplen', stock: 'Fyll på varor', coins: 'Hämta mynt', choose: 'Välj varor',
     flour: 'Hämta mjöl', grind: 'Mal vete', shear: 'Klipp fåren', winterFeed: 'Mata fåren', milk: 'Mjölka korna', feedCows: 'Mata korna',
     take: (good: string) => `Hämta ${good.toLowerCase()}`, bake: (good: string) => `Baka ${good.toLowerCase()}`,
     sow: (good: string) => `Så ${good.toLowerCase()}`, swap: (good: string) => `Byt till ${good.toLowerCase()}`, grant: (n: number, good: string) => `Ge ${n} ${good.toLowerCase()}`,
@@ -194,6 +194,8 @@ export const sv = {
   pests: 'Bladlöss knaprar på plantorna! Släpp ut nyckelpigor, de älskar bladlöss.', ladybirds: 'Mums! Nyckelpigorna äter upp bladlössen.',
   storm: 'Mörka moln och blåst! Nu kommer en höststorm. Regnet vattnar åkrarna.',
   damaged: (house: string) => `Stormen är över, men taket på ${house} gick sönder. Det går lätt att laga!`, mended: 'Taket är helt igen. Bra jobbat!',
+  fox: 'Titta, en räv! Den smyger runt hönshuset och är nyfiken.', loose: 'Räven har petat loss en bräda! Hönorna är rädda och värper långsamt. Laga brädan, så går räven hem.',
+  boarded: 'Brädan sitter fast. Räven springer hem till skogen, och hönorna är lugna igen.',
   /** The houses with "på" before them. */
   roofs: { henhouse: 'hönshuset', sheepfold: 'fårhuset', cowshed: 'kostallet', stall: 'gårdsståndet', mill: 'kvarnen', bakery: 'bagarstugan' } as Record<string, string>,
   sprinkling: 'Det är torrt, men vattenspridaren vattnar åkrarna åt er.',

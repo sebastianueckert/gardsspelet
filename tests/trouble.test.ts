@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { newAnimal, newGame, newThing, type Animal, type GameState } from '../src/core/state';
-import { buy, growth, harvestOf, isShorn, jobAt, nibbled, nurse, pet, price, sale, sellAnimal, specialDays, storming, tick, troughCalls, withered, workAt, workPlot, works, type GameEvent } from '../src/core/rules';
+import { buy, foxAt, growth, harvestOf, isShorn, jobAt, nibbled, nurse, pet, price, sale, sellAnimal, specialDays, storming, tick, troughCalls, withered, workAt, workPlot, works, type GameEvent } from '../src/core/rules';
 import { actionsAt, hasRing, suggested } from '../src/core/actions';
-import { ANIMALS, CROPS, DRY, ILL, MEDICINE, PESTS, STORM, SEASON_SECONDS as S, SPRINKLER, TROUBLE } from '../src/data/balance';
+import { ANIMALS, CROPS, DRY, FOX, ILL, MEDICINE, PESTS, STORM, SEASON_SECONDS as S, SPRINKLER, TROUBLE } from '../src/data/balance';
 import { sv } from '../src/data/sv';
+import { Fox } from '../src/view/fox';
+import { isOpen } from '../src/core/grid';
 
 const YEAR = 4 * S, DROUGHT = YEAR + S * (1 + DRY.from);
 /** Every season that can have a setback has one, or none has. */
@@ -200,4 +202,61 @@ describe('the storm', () => {
 it('the helpers can be bought in the second year', () => {
   const g = Object.assign(at(YEAR + S + 1), { coins: 9999, made: { wheat: 999, egg: 999 } });
   for (const k of [SPRINKLER, MEDICINE.item]) { expect(buy(g, k)).toBeTruthy(); expect(sv.bought[k]).toBeTruthy(); }
+});
+
+describe('the fox', () => {
+  const visited = () => { const g = at(YEAR + 10), house = g.things.find((t) => t.kind === 'henhouse')!; return { g, house }; };
+  it('is seen first, and then a board is loose', () => {
+    const { g, house } = visited();
+    g.trouble = { kind: 'fox', wait: FOX.sneaks + 2, busy: false };
+    expect([run(g, 1).some((e) => e.type === 'fox'), foxAt(g)]).toEqual([false, undefined]);
+    expect(run(g, 2)).toContainEqual({ type: 'fox', thing: house.id });
+    expect([foxAt(g), house.loose]).toEqual([house, undefined]);
+    expect(run(g, FOX.sneaks)).toContainEqual({ type: 'loose', thing: house.id });
+    expect([foxAt(g), house.loose, g.trouble.kind]).toEqual([house, true, null]);
+  });
+  it('waits until the carpenters have gone', () => {
+    const { g, house } = visited();
+    g.trouble = { kind: 'fox', wait: 1, busy: false };
+    house.building = 10;
+    run(g, 5);
+    expect(house.loose).toBeUndefined();
+    run(g, 10);
+    expect(house.loose).toBe(true);
+  });
+  it('takes no hen and no egg, and the hens only lay more slowly', () => {
+    const { g, house } = visited(), hen = g.animals[0], eggs = g.animals.map((a) => (a.waiting = 1, a.trust));
+    house.loose = true;
+    hen.left = 60;
+    run(g, 20, never);
+    expect(hen.left).toBeCloseTo(60 - 20 * FOX.lays);
+    expect([g.animals.length, g.animals.every((a) => a.waiting >= 1), g.animals.every((a, i) => a.trust >= eggs[i])]).toEqual([3, true, true]);
+  });
+  it('goes when the board is mended, on the same visit as the eggs', () => {
+    const { g, house } = visited();
+    house.loose = true;
+    g.animals.forEach((a) => (a.waiting = 1));
+    expect([jobAt(g, house), suggested(actionsAt(g, house), 'wheat')?.id]).toEqual(['mend', 'board']);
+    const ev = workAt(g, house, null);
+    expect(ev[0]).toEqual({ type: 'boarded', thing: house.id });
+    expect(ev.some((e) => e.type === 'gain')).toBe(true);
+    expect([house.loose, foxAt(g)]).toEqual([undefined, undefined]);
+  });
+  it('is followed by nothing new until then, and never comes to a farm without hens', () => {
+    const { g, house } = visited();
+    house.loose = true;
+    expect(run(g, 2 * S).some((e) => ['ill', 'pests', 'storm', 'fox'].includes(e.type))).toBe(false);
+    const empty = at(YEAR - 1, 0);
+    expect(run(empty, 4 * S, () => 0.55).some((e) => e.type === 'fox')).toBe(false);
+  });
+  it('comes out of the forest, stays outside, keeps away from the girls and runs home', () => {
+    const { g, house } = visited(), fox = new Fox(g, () => 0.4), acts = new Set<string>();
+    for (let i = 0; i < 1200; i++) { fox.update(0.05, house, [{ x: 30, y: 16 }]); acts.add(fox.act); expect(isOpen(g.things, fox)).toBe(true); }
+    expect([fox.stage, fox.shown, [...acts].sort()]).toEqual(['here', 1, ['sit', 'sneak']]);
+    const was = { x: fox.x, y: fox.y };
+    for (let i = 0; i < 60; i++) fox.update(0.05, house, [was]);
+    expect(Math.hypot(fox.x - was.x, fox.y - was.y)).toBeGreaterThan(2);
+    for (let i = 0; i < 400; i++) fox.update(0.05, undefined, []);
+    expect([fox.stage, fox.shown]).toEqual(['away', 0]);
+  });
 });
