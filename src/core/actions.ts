@@ -1,26 +1,28 @@
-import { ANIMALS, APPLES, CROPS, FEED_ROUNDS, GOODS, GRAZING, HARVEST_EXTRA, MILL } from '../data/balance';
-import { applesReady, calendar, cropUnlocked, fieldsRest, hasDrill, houseStep, mangerFill, mangerNeed, millFill, plotJob, room, roundsLeft, seedFrom, stallJob, stallRefill, toFetch, troughCalls, troughFill, troughOf, wishReady, works, type SeedFrom } from './rules';
+import { ANIMALS, APPLES, CROPS, FEED_ROUNDS, GOODS, GRAZING, HARVEST_EXTRA, MILL, RECIPES } from '../data/balance';
+import { applesReady, calendar, cropUnlocked, fieldsRest, forBaking, hasDrill, houseStep, mangerFill, mangerNeed, millFill, ovenFill, ovenRoom, plotJob, recipes, room, roundsLeft, seedFrom, stallJob, stallRefill, toFetch, troughCalls, troughFill, troughOf, wishReady, works, type SeedFrom } from './rules';
 import type { GameState, Thing } from './state';
 
 /** Why something can not be done now. The texts are in sv.ring. */
-export type Why = 'busy' | 'poor' | 'unripe' | 'watered' | 'rests' | 'full' | 'noHens' | 'noEggs' | 'enough' | 'noWheat' | 'keepWheat' | 'later' | 'soon' | 'counterFull' | 'noGoods' | 'noShelves' | 'wishFew' | 'noFlour' | 'grinding' | 'millFull' | 'millWheat' | 'millKeeps' | 'noSheep' | 'noWool' | 'keepsWool' | 'grass';
+export type Why = 'busy' | 'poor' | 'unripe' | 'watered' | 'rests' | 'full' | 'noHens' | 'noEggs' | 'enough' | 'noWheat' | 'keepWheat' | 'later' | 'soon' | 'counterFull' | 'noGoods' | 'noShelves' | 'wishFew' | 'noFlour' | 'grinding' | 'millFull' | 'millWheat' | 'millKeeps' | 'noSheep' | 'noWool' | 'keepsWool' | 'grass' | 'baking' | 'ovenOther' | 'ovenFull' | 'forWish' | `lack.${string}`;
 
 /** One button of the ring that opens at a thing. */
 export interface Action {
-  id: 'sow' | 'swap' | 'water' | 'harvest' | 'eggs' | 'feed' | 'pick' | 'stock' | 'coins' | 'choose' | 'grant' | 'flour' | 'grind' | 'shear' | 'winterFeed';
+  id: 'sow' | 'swap' | 'water' | 'harvest' | 'eggs' | 'feed' | 'pick' | 'stock' | 'coins' | 'choose' | 'grant' | 'flour' | 'grind' | 'shear' | 'winterFeed' | 'take' | 'bake';
   /** Where the girl goes. The henhouse also offers to fill the trough. */
   target: number;
-  /** What is sown or given away. */
+  /** What is sown, baked or given away. */
   good?: string;
   amount?: number;
   coins?: number;
   seed?: SeedFrom;
+  /** What a second tap does, if there is a choice between things of the same kind. */
+  usual?: true;
   /** Not possible now, and why. */
   no?: Why;
 }
 
 /** These things have a ring. The house, the barn and the cart open their panel at once, because there is only one thing to do. */
-export const hasRing = (t: Thing) => ['plot', 'henhouse', 'trough', 'appletree'].includes(t.kind) || !!t.shop || !!t.mill || !!t.manger;
+export const hasRing = (t: Thing) => ['plot', 'henhouse', 'trough', 'appletree'].includes(t.kind) || !!t.shop || !!t.mill || !!t.manger || !!t.oven;
 
 /** Jobs that a finger has already asked for at a thing and that are not done yet. */
 export type Queued = (thing: number) => string[];
@@ -99,6 +101,19 @@ function foldActions(g: GameState, t: Thing, queued: string[]): Action[] {
   ];
 }
 
+/** To fetch what is ready, and one button for each recipe. All of them fetch, and fill the oven with what was chosen last. */
+function ovenActions(g: GameState, t: Thing, queued: string[]): Action[] {
+  const { choice, kind, dough, ready } = t.oven!, full = ready > room(g, kind);
+  const bake = recipes(g).map((good): Action => {
+    const n = ovenFill(g, t, good), missing = Object.entries(RECIPES[good].uses).find(([k, each]) => forBaking(g, k) < each);
+    const no: Why | null = dough && kind !== good ? 'ovenOther' : !ovenRoom(t, good) ? 'ovenFull' : missing ? ((g.stock[missing[0]] ?? 0) >= missing[1] ? 'forWish' : `lack.${missing[0]}`) : queued.length ? 'busy' : full ? 'full' : null;
+    return { id: 'bake', target: t.id, good, ...(n > 0 ? { amount: n } : {}), ...(good === choice && !ready ? { usual: true as const } : {}), ...(no && { no }) };
+  });
+  if (!dough && !ready) return bake;
+  const no: Why | null = !ready ? 'baking' : queued.length ? 'busy' : room(g, kind) < 1 ? 'full' : null;
+  return [{ id: 'take', target: t.id, good: kind, ...(ready ? { amount: ready, usual: true as const } : {}), ...(no && { no }) }, ...bake];
+}
+
 /** What the girls can do at a thing now, and what they can not do yet. */
 export function actionsAt(g: GameState, t: Thing, queued: Queued = () => []): Action[] {
   if (t.kind === 'plot') return plotActions(g, t, queued(t.id));
@@ -107,11 +122,12 @@ export function actionsAt(g: GameState, t: Thing, queued: Queued = () => []): Ac
   if (t.kind === 'appletree') return [treeAction(g, t, queued(t.id))];
   if (t.manger) return foldActions(g, t, queued(t.id));
   if (t.mill) return millActions(g, t, queued(t.id));
+  if (t.oven) return ovenActions(g, t, queued(t.id));
   return t.shop ? stallActions(g, t, queued(t.id)) : [];
 }
 
 /** The action that a second tap does: the most useful one that is possible. `seed` is what was sown last. */
 export function suggested(all: Action[], seed: string): Action | undefined {
   const can = all.filter((a) => !a.no);
-  return can.find((a) => a.id === 'grant') ?? can.find((a) => a.id === 'sow' && a.good === seed) ?? can[0];
+  return can.find((a) => a.id === 'grant') ?? can.find((a) => a.id === 'sow' && a.good === seed) ?? can.find((a) => a.usual) ?? can[0];
 }

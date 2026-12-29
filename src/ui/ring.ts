@@ -50,7 +50,7 @@ export function ringSpots(n: number, thing: Box, tap: Spot, view: Box): Spot[] {
   });
 }
 
-const ICONS = { water: 'icon.water', harvest: 'icon.sickle', eggs: 'icon.egg', feed: 'icon.feed', pick: 'icon.apple', stock: 'icon.basket', coins: 'icon.coin', choose: 'icon.stall', flour: 'icon.flour', grind: 'icon.mill', shear: 'icon.shears', winterFeed: 'icon.feed' };
+const ICONS = { water: 'icon.water', harvest: 'icon.sickle', eggs: 'icon.egg', feed: 'icon.feed', pick: 'icon.apple', stock: 'icon.basket', coins: 'icon.coin', choose: 'icon.stall', flour: 'icon.flour', grind: 'icon.mill', take: 'icon.basket', shear: 'icon.shears', winterFeed: 'icon.feed' };
 
 export interface Open {
   thing: number;
@@ -121,10 +121,12 @@ export class Ring {
 
   private button(a: Action, best: boolean, at: Spot): HTMLElement {
     const words = sv.ring, good = a.good ? sv.goods[a.good] : '';
-    const icon = a.id === 'sow' || a.id === 'swap' ? `icon.seeds.${a.good}` : a.id === 'grant' ? GOODS[a.good!].icon : ICONS[a.id];
-    const text = a.id === 'sow' || a.id === 'swap' ? words[a.id](good) : a.id === 'grant' ? words.grant(a.amount!, good) : words[a.id];
+    // Long words may be broken on the small cards.
+    const soft = (s: string) => s.replace(/(?<=\w)kakor/, '\u00ADkakor');
+    const icon = a.id === 'sow' || a.id === 'swap' ? `icon.seeds.${a.good}` : a.id === 'grant' || a.id === 'bake' ? GOODS[a.good!].icon : ICONS[a.id];
+    const text = a.id === 'sow' || a.id === 'swap' || a.id === 'take' || a.id === 'bake' ? words[a.id](good) : a.id === 'grant' ? words.grant(a.amount!, good) : words[a.id];
     // What it costs or gives.
-    const note: Child[] = a.no && a.no !== 'poor' ? [] : a.coins ? [this.icon('icon.coin'), ` ${a.id === 'sow' || a.id === 'swap' ? '' : '+'}${num(a.coins)}`] : a.seed === 'gift' ? [words.free] : a.seed === 'own' ? [this.icon(GOODS[a.good!].icon), ` ${a.amount}`] : (a.id === 'flour' || a.id === 'grind' || a.id === 'winterFeed') && a.amount ? [this.icon(GOODS[a.good!].icon), ` ${a.amount}`] : [];
+    const note: Child[] = a.no && a.no !== 'poor' ? [] : a.coins ? [this.icon('icon.coin'), ` ${a.id === 'sow' || a.id === 'swap' ? '' : '+'}${num(a.coins)}`] : a.seed === 'gift' ? [words.free] : a.seed === 'own' ? [this.icon(GOODS[a.good!].icon), ` ${a.amount}`] : a.amount && ['flour', 'grind', 'take', 'bake', 'winterFeed'].includes(a.id) ? [this.icon(GOODS[a.good!].icon), ` ${a.amount}`] : [];
     return h('button', {
       class: best ? 'best' : undefined, style: `left:${Math.round(at.x)}px;top:${Math.round(at.y)}px`, 'aria-disabled': a.no && 'true', 'aria-label': a.no ? `${text}: ${words.why[a.no]}` : text,
       onclick: (e: MouseEvent) => {
@@ -134,6 +136,6 @@ export class Ring {
       },
     }, h('i', { class: 'box' }, this.icon(icon), note.length > 0 && h('small', {}, ...note)),
     // The picture says what it is, so there is only room for why it can not be done.
-    h('span', {}, a.no ? words.why[a.no] : a.id === 'sow' ? good : text));
+    h('span', {}, a.no ? words.why[a.no] : a.id === 'sow' || a.id === 'bake' ? soft(good) : a.id === 'take' ? words.fetch : text));
   }
 }

@@ -1,4 +1,4 @@
-import { MILL } from '../data/balance';
+import { MILL, RECIPES } from '../data/balance';
 import { ANIMAL_CALLS, BIRDSONG, MORNING, type SoundName } from '../data/sounds';
 import { calendar, type GameEvent } from '../core/rules';
 import type { GameState } from '../core/state';
@@ -22,7 +22,7 @@ export interface Speaker { readonly ready: boolean; play(name: SoundName, o?: Pl
 
 /** Decides what can be heard on the farm. Nothing here changes the game or is saved. */
 export class FarmSounds {
-  private wait = { bird: 1.5, wind: 20, cluck: 5, peep: 4, crow: 4, hammer: 1, creak: 2, baa: 9 };
+  private wait = { bird: 1.5, wind: 20, cluck: 5, peep: 4, crow: 4, hammer: 1, creak: 2, crackle: 2, baa: 9 };
   private girls: { x: number; y: number; way: number; pets: boolean }[] = [];
   private beat = 0;
   private rung = new WeakSet<Visitor>();
@@ -52,11 +52,12 @@ export class FarmSounds {
     for (const e of events) {
       if (!('thing' in e)) { if (e.type === 'season') this.wait.crow = this.between(MORNING); else if (e.type === 'hatched') this.wait.peep = 0; else if (e.type === 'lambs') this.wait.baa = 0; continue; }
       const { x, y } = this.stage.center(e.thing), at = (name: SoundName, o?: PlayOptions) => this.at(name, x, y, o);
-      if (e.type === 'gain') at(e.good === 'egg' ? 'cackle' : e.good === MILL.to ? 'sack' : 'cut');
+      if (e.type === 'gain') at(e.good === 'egg' ? 'cackle' : e.good === MILL.to || RECIPES[e.good] ? 'sack' : 'cut');
       else if (e.type === 'watered') at('water');
       else if (e.type === 'sown') at('sow');
       else if (e.type === 'fed') at('sow', { loud: 0.7 });
       else if (e.type === 'milling') { at('sow', { later: 0.3 }); this.wait.creak = 1.5; }
+      else if (e.type === 'baking') { at('sow', { later: 0.3 }); this.wait.crackle = 1.2; }
       else if (e.type === 'ate') at('cluck', { later: 0.8, loud: 0.7 });
       // A small ring after the cackle, once also when several hens have a golden egg.
       else if (e.type === 'golden') { if (!golden) at('coin', { later: 0.7, loud: 0.7 }); golden = true; }
@@ -72,7 +73,7 @@ export class FarmSounds {
     if (!this.out.ready) { this.watch(dt, false); return; }
     this.nature(dt);
     this.animals(dt);
-    this.mill(dt);
+    this.machines(dt);
     this.watch(dt, true);
   }
 
@@ -108,13 +109,16 @@ export class FarmSounds {
     }
   }
 
-  /** The mill creaks softly while it grinds. */
-  private mill(dt: number) {
-    const t = this.g.things.find((q) => q.mill?.wheat);
-    if (!t || (this.wait.creak -= dt) > 0) return;
-    this.wait.creak = this.between(ANIMAL_CALLS.creak);
-    const p = this.stage.center(t.id);
-    this.at('creak', p.x, p.y);
+  /** The mill creaks softly while it grinds, and the fire crackles while the oven bakes. */
+  private machines(dt: number) {
+    const hum = (name: 'creak' | 'crackle', t?: { id: number }) => {
+      if (!t || (this.wait[name] -= dt) > 0) return;
+      this.wait[name] = this.between(ANIMAL_CALLS[name]);
+      const p = this.stage.center(t.id);
+      this.at(name, p.x, p.y);
+    };
+    hum('creak', this.g.things.find((q) => q.mill?.wheat));
+    hum('crackle', this.g.things.find((q) => q.oven?.dough));
   }
 
   /** Feet, hooves, the cat and the bicycle: these follow what can be seen. */

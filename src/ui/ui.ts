@@ -174,7 +174,7 @@ export class UI {
   seasonNews(season: string): string[] {
     const news = [...sv.seasonNews[season]];
     if (winterRests(this.g)) {
-      if (season === 'winter') news.splice(0, 1, sv.winterRest, sv.winterMill);
+      if (season === 'winter') news.splice(0, 1, sv.winterRest, sv.winterMill, ...(this.g.bought.bakery ? [sv.winterOven] : []));
       else if (season === 'autumn') news.push(sv.beforeWinter);
     }
     if (sv.sheepNews[season] && this.g.animals.some((a) => a.kind === 'sheep')) news.push(sv.sheepNews[season]);

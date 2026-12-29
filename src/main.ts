@@ -2,10 +2,10 @@ import '@fontsource/pixelify-sans/latin-500.css';
 import '@fontsource/pixelify-sans/latin-600.css';
 import './ui/style.css';
 import { Application } from 'pixi.js';
-import { ANIMALS, APPLES, BUILDINGS, CROPS, GOODS, MILL, SHOP } from './data/balance';
+import { ANIMALS, APPLES, BUILDINGS, CROPS, GOODS, MILL, RECIPES, SHOP } from './data/balance';
 import { sv } from './data/sv';
 import { actionsAt, hasRing, suggested, type Action } from './core/actions';
-import { buy, chooseGood, grantWish, houseStep, improve, improvements, letSit, move, pet, mangerFill, mangerNeed, rename, seedFrom, sell, sellAnimal, shear, shopStatus, stallJob, tick, toFetch, troughCalls, winterRests, type GameEvent } from './core/rules';
+import { buy, chooseGood, chooseRecipe, grantWish, houseStep, improve, improvements, letSit, move, pet, mangerFill, mangerNeed, rename, seedFrom, sell, sellAnimal, shear, shopStatus, stallJob, tick, toFetch, troughCalls, winterRests, type GameEvent } from './core/rules';
 import { toggleSaving } from './core/catalogue';
 import { growSpot, placeProblem, sizeOf, suggestSpot } from './core/grid';
 import { newGame, type Animal, type GameState, type Thing } from './core/state';
@@ -117,6 +117,8 @@ async function start() {
         else if (t.manger && t.manger.feed >= mangerNeed(g, t)) ui!.toast(sv.fold.fed);
       }
       else if (e.type === 'milling') { const c = scene.center(e.thing); scene.burst(GOODS[MILL.from].icon, 4, c.x, c.y); if (e.first) ui!.toast(sv.mill.first); }
+      else if (e.type === 'baking') { const c = scene.center(e.thing); for (const k in RECIPES[e.good].uses) scene.burst(GOODS[k].icon, 2, c.x, c.y); if (e.first) ui!.toast(sv.oven.first); }
+      else if (e.type === 'recipe') ui!.toast(sv.oven.recipe(sv.goods[e.good]));
       else if (e.type === 'ate') scene.eat(e.animals);
       else if (e.type === 'hungry') ui!.toast(sv.hungry);
       else if (e.type === 'season') { ui!.toast(sv.newSeason(sv.seasons[e.season], e.year)); ui!.toast(ui!.seasonNews(e.season)[0]); if (e.season === 'autumn' && winterRests(g)) ui!.toast(sv.beforeWinter); }
@@ -227,6 +229,7 @@ async function start() {
       stopPlacing(); crew.rethink(); scene.neighbours.rethink(); save();
       if (placed.shop) ui!.stall(placed);
       if (placed.mill) ui!.toast(sv.mill.ready);
+      if (placed.oven) ui!.toast(sv.oven.ready);
       if (placed.manger && isNew) ui!.toast(sv.fold.ready);
     },
     cancelPlace: stopPlacing,
@@ -281,6 +284,7 @@ async function start() {
     ui!.ring.close();
     if (a.id === 'choose') return ui!.stall(t);
     if (a.id === 'grant') { onEvents(grantWish(g, t.id)); save(); return; }
+    if (a.id === 'bake') chooseRecipe(g, t, a.good!);
     if (a.id === 'sow' || a.id === 'swap') sowing = a.good!;
     if (a.id === 'swap') swap = { seed: a.good!, until: performance.now() + SWAP_MS };
     else if (a.id === 'harvest') swap = null;
@@ -294,9 +298,11 @@ async function start() {
     const fold = g.things.find((q) => q.id === ui!.ring.thing)?.manger && (sv.fold as Record<string, unknown>)[no!];
     if (typeof fold === 'string') return fold;
     if (no === 'poor') return sv.seedPoor(sv.seeds[good!], CROPS[good!].seedCost);
+    if (no?.startsWith('lack.')) return sv.oven.uses[good!];
     if (no === 'full') return sv.full(sv.goods[fullGood()]);
     const long: Record<string, string> = { noHens: sv.noHens, noWheat: sv.hungry, enough: sv.troughFull, keepWheat: sv.troughSaves, rests: sv.fieldRests, later: sv.applesLater, soon: sv.applesSoon,
-      noFlour: sv.mill.noFlour, grinding: sv.mill.grinding, millFull: sv.mill.full, millWheat: sv.mill.noWheat, millKeeps: sv.mill.keeps };
+      noFlour: sv.mill.noFlour, grinding: sv.mill.grinding, millFull: sv.mill.full, millWheat: sv.mill.noWheat, millKeeps: sv.mill.keeps,
+      baking: sv.oven.baking(sv.goods[good!] ?? ''), ovenOther: sv.oven.other, ovenFull: sv.oven.full, forWish: sv.oven.wish };
     const short = sv.ring.why[no!];
     return long[no!] ?? `${short[0].toUpperCase()}${short.slice(1)}.`;
   }
@@ -305,6 +311,7 @@ async function start() {
     const t = g.things.find((q) => q.id === ui!.ring.thing);
     if (t?.mill) return MILL.to;
     if (t?.manger) return ANIMALS.sheep.good;
+    if (t?.oven) return t.oven.kind;
     return t?.crop?.kind ?? (t?.kind === 'appletree' ? APPLES.good : ANIMALS.hen.good);
   }
   const moveGhost = (sx: number, sy: number) => {

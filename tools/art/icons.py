@@ -251,6 +251,30 @@ def bread():
     return c
 
 
+def cake(side, top, low):
+    """A round cake on a blue plate, with one slice cut out."""
+    c = Ic()
+    c.oval(0, 14, 21, 21, BLUE[[1, 2, 3, 4, 4]]).oval(3, 14, 18, 19, BLUE[[1, 2, 2, 3, 3]], False)
+    c.oval(2, 10, 19, 18, side).r(2, 9, 18, 5, side[2]).r(2, 9, 3, 5, side[3]).r(16, 9, 4, 5, side[1])
+    c.r(2, 11, 18, 1, low)
+    c.oval(2, 4, 19, 13, top)
+    return c
+
+
+def carrotcake():
+    c = cake(ramp("#6e3a22", "#94502a", "#b96e38", "#d28d52", "#e8b27a"), WHITE[[2, 3, 4, 4, 4]], "#fff0d8")
+    for x, y in ((5, 8), (10, 6), (15, 8), (10, 10)):  # small carrots of marzipan
+        c.r(x - 1, y, 3, 2, CARROT[2]).r(x - 1, y, 2, 1, CARROT[3]).r(x + 2, y - 1, 1, 1, "#5a994d")
+    return c
+
+
+def applecake():
+    c = cake(ramp("#7a4422", "#a4682e", "#cf9446", "#e8b868", "#f6d796"), GOLD[[1, 2, 3, 3, 4]], "#e8b868")
+    for x, y in ((4, 8), (8, 6), (12, 6), (15, 8), (6, 10), (11, 10)):  # slices of apple
+        c.r(x, y, 3, 2, "#fbe8b0").r(x, y, 3, 1, RED[2])
+    return c
+
+
 def butter():
     c = Ic()
     Y = ramp("#a8762c", "#d9a93e", "#f6d566", "#fce994", "#fff8cc")
@@ -728,7 +752,7 @@ ICONS = {
     "check": check, "cross": cross, "arrow": arrow, "move": move, "plus": plus,
     "settings": settings, "sound": sound, "sound.off": sound_off, "star": star,
     "season.spring": spring, "season.summer": summer, "season.autumn": autumn, "season.winter": winter,
-    "milk": milk, "flour": flour, "bread": bread, "butter": butter, "pancakes": pancakes,
+    "milk": milk, "flour": flour, "bread": bread, "carrotcake": carrotcake, "applecake": applecake, "butter": butter, "pancakes": pancakes,
 }
 
 

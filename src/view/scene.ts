@@ -1,6 +1,6 @@
 import { Application, Container, Graphics, Sprite, Texture } from 'pixi.js';
-import { ANIMALS, APPLES, GRAZING, MILL, WORLD, homeOf, isWild, onPath } from '../data/balance';
-import { applesReady, calendar, foldCalls, hasDrill, hearts, homeCalls, houseStep, isShorn, mealsLeft, millCalls, oneRound, roundsLeft, specialDays, stallCalls, troughCalls, troughOf, wishReady } from '../core/rules';
+import { ANIMALS, APPLES, GRAZING, MILL, OVEN, WORLD, homeOf, isWild, onPath } from '../data/balance';
+import { applesReady, calendar, foldCalls, hasDrill, hearts, homeCalls, houseStep, isShorn, mealsLeft, millCalls, oneRound, ovenCalls, roundsLeft, specialDays, stallCalls, troughCalls, troughOf, wishReady } from '../core/rules';
 import { inYard, placeProblem, sizeOf, thingAt, type Point } from '../core/grid';
 import type { Animal, GameState, Thing } from '../core/state';
 import { ageOf, animalPicture, pictureOf, shadowOf, type Anim, type Art, type Pic } from './art';
@@ -28,7 +28,7 @@ const BODY: Record<string, { up: number; reach: number; head: number }> = {
 /** Sheep walk so far from their house to find grass, in squares, and stay so near in winter. */
 const PASTURE = 6.5, WINTER_YARD = 3;
 
-interface Look { body: Sprite; shadow?: Sprite; soil?: Sprite; /** Goods on the stall, and its box. Or the sails and the sacks of the mill. */ wares?: Sprite[]; /** How far the sails have turned, in pictures, and how fast. */ sails?: { at: number; speed: number } }
+interface Look { body: Sprite; shadow?: Sprite; soil?: Sprite; /** Goods on the stall, and its box. Or the sails and the sacks of the mill, or the fire, the flour and what is ready at the bakehouse, or the manger. */ wares?: Sprite[]; /** Seconds until the next smoke of the bakehouse. */ smokeIn?: number; /** How far the sails have turned, in pictures, and how fast. */ sails?: { at: number; speed: number } }
 interface HenLook { body: Sprite; shadow: Sprite; x: number; y: number; tx: number; ty: number; wait: number; left: boolean; act: string; t: number; young: boolean; kind: string; shorn: boolean; /** Where she was a moment ago, for fingers that come a little late. */ was: Point; /** Seconds she goes on eating from the trough, and her place there. */ eats?: { left: number; place: number } }
 interface Fly { node: Container; x: number; y: number; t: number; life: number; rise: number; along: number; anim?: Anim }
 
@@ -272,7 +272,7 @@ export class Scene {
         l = { body: new Sprite() };
         this.things.addChild(l.body);
         if (t.kind === 'plot') { l.soil = new Sprite(); this.flat.addChild(l.soil); }
-        else if (this.art.has(`${t.kind === 'mill' ? 'mill.body' : t.kind}.shadow`, this.season)) { l.shadow = new Sprite(); this.shadows.addChild(l.shadow); }
+        else if (this.art.has(`${t.mill || t.oven ? `${t.kind}.body` : t.kind}.shadow`, this.season)) { l.shadow = new Sprite(); this.shadows.addChild(l.shadow); }
         this.looks.set(t.id, l);
       }
       const s = sizeOf(t.kind, t.level), x = (t.x + s.w / 2) * TILE, y = (t.y + s.h) * TILE;
@@ -296,11 +296,12 @@ export class Scene {
         const bare = t.kind === 'appletree' && this.season === APPLES.season && !applesReady(this.g, t);
         const moving = { laundry: 'laundry.sway', flagpole: 'flag.wave', appletree: 'appletree.wind' }[t.kind];
         const live = moving && (t.kind !== 'appletree' || this.season === 'summer') && this.art.has(moving);
-        put(l.body, live ? this.frame(this.art.anim(moving, this.season), this.clock + t.x) : this.art.pic(bare ? 'appletree.picked' : (t.kind === 'trough' ? TROUGH[roundsLeft(this.g, this.grainShown)] : pictureOf(t.kind, t.level, !!t.building)) + (t.shop && !t.building ? '.empty' : t.mill || (t.manger && !t.building) ? '.body' : ''), this.season));
+        put(l.body, live ? this.frame(this.art.anim(moving, this.season), this.clock + t.x) : this.art.pic(bare ? 'appletree.picked' : (t.kind === 'trough' ? TROUGH[roundsLeft(this.g, this.grainShown)] : pictureOf(t.kind, t.level, !!t.building)) + (t.shop && !t.building ? '.empty' : t.mill || t.oven || (t.manger && !t.building) ? '.body' : ''), this.season));
         if (t.shop) this.drawWares(l, t);
         if (t.mill) this.drawMill(l, t, dt);
+        if (t.oven) this.drawBakery(l, t, dt);
         if (t.manger) this.drawManger(l, t);
-        if (l.shadow) { put(l.shadow, this.art.pic(`${t.mill ? 'mill.body' : pictureOf(t.kind, t.level)}.shadow`, this.season)); l.shadow.position.set(x, y); }
+        if (l.shadow) { put(l.shadow, this.art.pic(`${t.mill || t.oven ? `${t.kind}.body` : pictureOf(t.kind, t.level)}.shadow`, this.season)); l.shadow.position.set(x, y); }
       }
     }
     for (const [id, l] of this.looks) if (!alive.has(id)) { l.body.destroy(); l.soil?.destroy(); l.shadow?.destroy(); l.wares?.forEach((w) => w.destroy()); this.looks.delete(id); }
@@ -318,7 +319,8 @@ export class Scene {
       if (!s.visible) return;
       put(s, this.art.pic(last ? `honesty.${box <= 0 ? 0 : box < 60 ? 1 : box < 200 ? 2 : 3}` : `ware.${lie[i]}.${Math.min(3, Math.ceil((n / full) * 3))}`));
       s.position.set(l.body.x + at[0], l.body.y + at[1]);
-      s.zIndex = l.body.zIndex + 0.01 + i * 0.001;
+      // What stands on the back shelf comes behind the rest.
+      s.zIndex = l.body.zIndex + 0.01 + at[1] * 0.0001 + i * 0.000001;
       s.alpha = l.body.alpha;
     });
   }
@@ -351,6 +353,27 @@ export class Scene {
       s.zIndex = l.body.zIndex + 0.01 * (3 - i);
       s.alpha = l.body.alpha;
     });
+  }
+
+  /** The fire burns while something is in the oven. Sacks of flour show how much is left, and the table what is ready. */
+  private drawBakery(l: Look, t: Thing, dt: number) {
+    const { kind, dough, ready } = t.oven!, [mouth] = this.art.spots['bakery.oven'] ?? [[0, -30]], [sack, ...table] = this.art.spots['bakery.wares'] ?? [], [top] = this.art.spots['bakery.smoke'] ?? [[0, -80]];
+    if (!l.wares) { l.wares = [new Sprite(), new Sprite(), ...table.map(() => new Sprite())]; this.things.addChild(...l.wares); }
+    // One place on the table fills up before the next.
+    const share = OVEN.holds / Math.max(1, table.length);
+    l.wares.forEach((s, i) => {
+      const n = i < 2 ? dough : Math.min(share, ready - (i - 2) * share), at = i === 0 ? mouth : i === 1 ? sack : table[i - 2];
+      s.visible = !!at && n > 0;
+      if (!s.visible) return;
+      put(s, i === 0 ? this.frame(this.art.anim('bakery.fire'), this.clock) : this.art.pic(i === 1 ? `mill.flour.${Math.min(3, Math.ceil((n / OVEN.holds) * 3))}` : `ware.${kind}.${Math.min(3, Math.ceil((n / share) * 3))}`));
+      s.position.set(l.body.x + at[0], l.body.y + at[1]);
+      s.zIndex = l.body.zIndex + 0.01 * (i + 1);
+      s.alpha = l.body.alpha;
+    });
+    if (dough && (l.smokeIn = (l.smokeIn ?? 0) - dt) < 0 && this.art.has('fx.smoke')) {
+      l.smokeIn = 0.8;
+      this.fly(new Sprite(), l.body.x + top[0], l.body.y + top[1], 3, 26, this.art.anim('fx.smoke'));
+    }
   }
 
   private syncNeighbours(dt: number) {
@@ -720,7 +743,7 @@ export class Scene {
         this.bubble(t.id, t.building ? null : icon, (t.x + sizeOf(t.kind, t.level).w / 2) * TILE, (l ? l.body.y - l.body.pivot.y : t.y * TILE) + (t.kind === 'trough' ? -1 : 6));
         continue;
       }
-      const icon = t.kind === 'henhouse' ? homeCalls(this.g, t.kind) && 'icon.egg' : t.kind === 'trough' ? troughCalls(this.g) && 'icon.wheat' : t.mill ? millCalls(this.g, t) && `icon.${millCalls(this.g, t)}` : t.manger ? !t.building && FOLD_ICON[foldCalls(this.g, t) ?? ''] : undefined;
+      const icon = t.kind === 'henhouse' ? homeCalls(this.g, t.kind) && 'icon.egg' : t.kind === 'trough' ? troughCalls(this.g) && 'icon.wheat' : t.mill ? millCalls(this.g, t) && `icon.${millCalls(this.g, t)}` : t.oven ? ovenCalls(this.g, t) && `icon.${ovenCalls(this.g, t)}` : t.manger ? !t.building && FOLD_ICON[foldCalls(this.g, t) ?? ''] : undefined;
       if (icon === undefined) continue;
       const s = sizeOf(t.kind, t.level), l = this.looks.get(t.id);
       this.bubble(t.id, icon || null, (t.x + s.w / 2) * TILE, (l ? l.body.y - l.body.pivot.y : t.y * TILE) + (t.kind === 'trough' ? -1 : 6));
