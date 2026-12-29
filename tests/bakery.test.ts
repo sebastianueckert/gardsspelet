@@ -114,7 +114,7 @@ it('the ring offers to fetch and every recipe, and says why not', () => {
   expect(short(actionsAt(g, t))).toEqual(['take bread baking', 'bake bread ovenFull', 'bake carrotcake ovenOther', 'bake applecake ovenOther']);
   Object.assign(o, { dough: 20, ready: 5 });
   expect(suggested(actionsAt(g, t), 'wheat')).toMatchObject({ id: 'take', amount: 5 });
-  expect(short(actionsAt(g, t, () => ['stock'])).slice(0, 2)).toEqual(['take bread 5 busy', 'bake bread 5 busy']);
+  expect(short(actionsAt(g, t, () => ['stock'])).slice(0, 2)).toEqual(['take bread 5 busy', 'bake bread 5']);
 });
 
 it('bakes on through the winter, and the Christmas market pays more', () => {

@@ -120,6 +120,8 @@ export const sv = {
   ring: {
     mend: 'Laga taket', board: 'Laga brädan', ladybirds: 'Släpp ut nyckelpigor', water: 'Vattna', harvest: 'Skörda', eggs: 'Hämta ägg', feed: 'Mata hönorna', pick: 'Plocka äpplen', stock: 'Fyll på varor', coins: 'Hämta mynt', choose: 'Välj varor',
     flour: 'Hämta mjöl', grind: 'Mal vete', shear: 'Klipp fåren', winterFeed: 'Mata fåren', milk: 'Mjölka korna', feedCows: 'Mata korna',
+    /** When she feeds the animals on the same visit. */
+    andFeed: { eggs: 'Hämta ägg och mata', shear: 'Klipp och mata', milk: 'Mjölka och mata' } as Record<string, string>,
     take: (good: string) => `Hämta ${good.toLowerCase()}`, bake: (good: string) => `Baka ${good.toLowerCase()}`,
     sow: (good: string) => `Så ${good.toLowerCase()}`, swap: (good: string) => `Byt till ${good.toLowerCase()}`, grant: (n: number, good: string) => `Ge ${n} ${good.toLowerCase()}`,
     keeps: (n: number, good: string) => `${n} ${good.toLowerCase()} sparas`, takes: (what: string) => `tar ${what}`, manyGoods: (n: number) => `−${n} varor`,

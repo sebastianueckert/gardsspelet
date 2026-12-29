@@ -89,6 +89,15 @@ describe('one tap is one portion', () => {
       }
     }
   });
+  it('fetching and then baking is one trip', () => {
+    const { g, oven } = farm({ flour: 60 }), seen: GameEvent[] = [];
+    oven.oven!.ready = 5;
+    const crew = new Crew(g, () => null, (e) => seen.push(...e), () => {}, () => 0.5);
+    for (const id of ['take', 'bake', 'bake']) crew.order(oven.id, button(actionsAt(g, oven, (q) => crew.queued(q), (q) => crew.ordered(q)), id).most!);
+    for (let i = 0; i < 400; i++) crew.update(1 / 60, false);
+    expect(seen.filter((e) => e.type === 'baking')).toMatchObject([{ amount: 10 }]);
+    expect([g.stock.bread, g.stock.flour]).toEqual([5, 40]);
+  });
   it('mending alone uses nothing', () => {
     const { g, mill } = farm({ wheat: 100 });
     mill.damaged = true;
@@ -105,7 +114,9 @@ describe('what a button says is what happens', () => {
       const a = button(actionsAt(g, t), id, id === 'bake' ? 'carrotcake' : undefined);
       if (!a || a.no) continue;
       if (id === 'bake') chooseRecipe(g, t, a.good!);
-      expect(taken(workAt(g, t, null, a.most)), `${id} ${ready}`).toEqual(a.uses);
+      expect(taken(workAt(g, t, null, a.most)), `${id} ${ready}`).toEqual(a.uses ?? {});
+      if (id === 'flour' || id === 'take') expect(a.uses, 'fetching uses nothing').toBeUndefined();
+      expect(t.mill?.flour || t.oven?.ready || 0, 'what is ready comes along').toBe(0);
     }
   });
   it('also when more has come home while the girl was on her way', () => {

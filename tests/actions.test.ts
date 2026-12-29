@@ -113,7 +113,8 @@ it('the mill offers its flour and to grind more, and says why not', () => {
   g.stock.wheat = 30;
   expect(actionsAt(g, t)[1]).toEqual({ id: 'grind', target: 99, good: 'flour', amount: 20, most: 20, uses: { wheat: 20 } });
   expect(suggested(actionsAt(g, t), 'wheat')?.id).toBe('grind');
-  expect(short(actionsAt(g, t, () => ['stock']))[1]).toBe('grind flour busy');
+  // A girl who is on her way to fetch can take wheat along.
+  expect(short(actionsAt(g, t, () => ['stock']))[1]).toBe('grind flour');
   m.wheat = 100;
   expect(short(actionsAt(g, t))).toEqual(['flour flour grinding', 'grind flour millFull']);
   m.flour = 8;
