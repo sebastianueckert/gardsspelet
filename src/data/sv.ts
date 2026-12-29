@@ -8,6 +8,7 @@ export const sv = {
   shop: {
     plot: ['Åkerlapp', 'Plats för mer att odla'],
     hen: ['Höna', 'Äter vete och värper ägg'],
+    cock: ['Tupp', 'Med en tupp kan hönorna få kycklingar'],
     carrots: ['Morotsfrön', 'En ny gröda'],
     flowers: ['Blomfrön', 'En ny gröda'],
     barn: ['Lada', 'Mycket mer plats i förrådet'],
@@ -53,7 +54,7 @@ export const sv = {
   newSeason: (season: string, year: number) => `${season}, år ${year}`,
   /** What is special about each season, the most important first. */
   seasonNews: {
-    spring: ['Allt växer fortare.'],
+    spring: ['Allt växer fortare.', 'Med en tupp på gården vill hönorna gärna ruva.'],
     summer: ['Blommorna växer fortare.'],
     autumn: ['Skördetid! Du får mer vete och fler morötter.', 'Äpplena mognar. Tryck på träden.'],
     winter: ['Det är kallt, så allt växer långsammare.', 'Djuren tycker extra mycket om att bli klappade.'],
@@ -73,6 +74,23 @@ export const sv = {
   nameHen: 'Vad ska hönan heta?', nameLabel: 'Namn', suggest: 'Föreslå', done: 'Klar', noName: 'Höna utan namn',
   petHint: 'Stryk hönan med fingret.', petHappy: 'Hon kluckar nöjt!', petRest: 'Hon är nöjd just nu.',
   henNames: ['Pärla', 'Majros', 'Saffran', 'Kanel', 'Lakrits', 'Doris', 'Snöflinga', 'Kackelina', 'Blenda', 'Sigrid', 'Tuva', 'Dagny'],
+  nameChick: 'Kyckling utan namn', petChickHint: 'Stryk kycklingen försiktigt med fingret.', petChickHappy: 'Pip, pip! Den myser.', petChickRest: 'Den är nöjd just nu.',
+  growing: 'Växer upp till en höna',
+  aHen: 'En höna',
+  /** Hatching. */
+  broody: (name: string) => `${name} vill ruva på sina ägg. Tryck på henne!`,
+  broodyAsk: (n: number) => `Hon vill ruva på ${n === 1 ? 'ett ägg' : `${n} ägg`}. Då värper hon inte förrän ${n === 1 ? 'kycklingen' : 'kycklingarna'} har kläckts.`,
+  letSit: 'Låt henne ruva', notNow: 'Inte nu',
+  sitting: (n: number) => `Hon ruvar på ${n === 1 ? 'ett ägg' : `${n} ägg`}`,
+  sits: 'Nu ruvar hon. Snart kommer det kycklingar!',
+  hatched: (n: number) => (n === 1 ? 'En kyckling har kläckts!' : `${n} kycklingar har kläckts!`),
+  grown: (n: number) => (n === 1 ? 'Kycklingen har blivit en stor höna.' : 'Kycklingarna har blivit stora hönor.'),
+  withEggs: 'med äggen i redet',
+  /** The cock. */
+  nameCock: 'Vad ska tuppen heta?', noNameCock: 'Tupp utan namn', cockHint: 'Han vill inte bli klappad. Eller?', cockHere: 'Han bor redan här',
+  cockHelps: 'Nu kan hönorna få kycklingar.', cockWaits: 'Hönshuset är fullt. När det finns plats kan hönorna få kycklingar.',
+  cockNo: ['Hallå! Inte röra fjädrarna!', 'Han har viktigare saker för sig.', 'Kuckeli-nej!', 'Han låtsas att han inte såg dig.', 'En tupp går sin egen väg.', 'Akta frisyren!'],
+  cockNames: ['Kungen', 'Tuppe', 'Baronen', 'Gustav', 'Maestro', 'Kapten Kam', 'Sixten', 'Greven', 'Tage'],
   hints: {
     sow: 'Tryck på åkern, eller dra fingret över den, för att så vete.',
     wait: 'Vetet växer. Tryck på åkern för att vattna, så går det fortare.',

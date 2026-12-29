@@ -1,8 +1,8 @@
-import { ANIMALS, DRY, GOODS, HOUSES, MARKETS, SHOP, SEASONS, MAX_TRUST } from '../data/balance';
+import { ANIMALS, BROOD, DRY, GOODS, HOUSES, MARKETS, SHOP, SEASONS, MAX_TRUST } from '../data/balance';
 import { sv } from '../data/sv';
-import { calendar, capacity, cropUnlocked, hearts, houseStatus, improvements, living, loadValue, price, nextColour, places, shopStatus, specialDays, winterRests } from '../core/rules';
+import { calendar, capacity, clutch, cropUnlocked, hearts, houseStatus, improvements, living, loadValue, price, nextColour, places, shopStatus, specialDays, winterRests, works } from '../core/rules';
 import type { Animal, GameState, Thing } from '../core/state';
-import { pictureOf, type Art } from '../view/art';
+import { ageOf, animalPicture, pictureOf, type Art } from '../view/art';
 
 type Child = Node | string | null | false | undefined;
 export function h(tag: string, props: Record<string, any> = {}, ...kids: Child[]): HTMLElement {
@@ -23,6 +23,8 @@ export interface Actions {
   improve(id: number): void;
   sell(load: Record<string, number>): boolean;
   pet(id: number): boolean;
+  /** The answer to a hen who would like to sit on her eggs. */
+  letSit(id: number, yes: boolean): void;
   rename(id: number, name: string): void;
   changed(): unknown;
   confirmPlace(): void;
@@ -91,6 +93,11 @@ export class UI {
     }
     const seedKey = ['carrot', 'flower'].filter((s) => cropUnlocked(this.g, s)).join() + this.seed;
     if (seedKey !== this.seedKey) { this.seedKey = seedKey; this.drawSeeds(); }
+  }
+
+  private takenText(home: string, room: number) {
+    const eggs = this.g.animals.some((a) => a.brood && ANIMALS[a.kind]?.home === home);
+    return sv.taken(living(this.g, home), room) + (eggs ? `, ${sv.withEggs}` : '');
   }
 
   private drawSeeds() {
@@ -191,7 +198,7 @@ export class UI {
     }, sv.send) as HTMLButtonElement;
     const feed = h('p', { class: 'dim' }, sv.keepFeed);
     const draws: (() => void)[] = [];
-    const eaten = this.g.animals.reduce((n, a) => n + (ANIMALS[a.kind]?.feedAmount ?? 0), 0);
+    const eaten = this.g.animals.reduce((n, a) => n + (works(a) ? ANIMALS[a.kind].feedAmount : 0), 0);
     const sum = () => {
       const v = loadValue(this.g, load);
       total.textContent = num(v);
@@ -216,10 +223,10 @@ export class UI {
   catalogue() {
     const cards = Object.entries(SHOP).map(([id, s]) => {
       const st = shopStatus(this.g, id), cost = s.cost, [name, text] = sv.shop[id];
-      const home = s.gives.kind === 'animal' ? ANIMALS[s.gives.id].home : null;
+      const home = s.gives.kind === 'animal' ? ANIMALS[s.gives.id]?.home : null;
       const hidden = st === 'later' || st === 'locked';
       let foot: Child;
-      if (st === 'soldout') foot = h('p', { class: 'dim' }, sv.soldOut);
+      if (st === 'soldout') foot = h('p', { class: 'dim' }, id === 'cock' ? sv.cockHere : sv.soldOut);
       else if (st === 'full' && home) {
         // The way to more places is to improve the house.
         const house = this.g.things.find((t) => t.kind === home && houseStatus(this.g, t) !== 'done');
@@ -230,10 +237,10 @@ export class UI {
       else foot = h('button', { class: `box ${st === 'ready' ? 'green' : ''}`, disabled: st !== 'ready', onclick: () => { this.close(); this.act.buy(id); } },
         this.icon('icon.coin'), ` ${num(cost)}`);
       const isNew = ['ready', 'poor'].includes(st) && !this.g.seen.includes(id);
-      const pic = s.gives.kind === 'animal' ? `hen.${nextColour(this.g)}.idle` : s.icon;
+      const pic = home ? `hen.${nextColour(this.g)}.idle` : s.icon;
       return h('article', { class: `card ${hidden ? 'shadowed' : ''} ${isNew ? 'new' : ''}` }, h('div', { class: 'pic' }, this.icon(pic, 'art')),
         h('h3', {}, name), h('p', {}, st === 'poor' ? sv.missing(cost - this.g.coins) : st !== 'full' ? text : home ? sv.homeFull[home] : sv.landFull),
-        home && !hidden && h('p', { class: 'dim places' }, sv.taken(living(this.g, home), places(this.g, home))), foot);
+        home && !hidden && h('p', { class: 'dim places' }, this.takenText(home, places(this.g, home))), foot);
     });
     for (const { id, thing, open } of improvements(this.g)) {
       const n = (thing.level ?? 1) + (thing.building ? 0 : 1), step = HOUSES[thing.kind][n - 1], text = sv.houses[thing.kind];
@@ -250,54 +257,83 @@ export class UI {
     this.act.changed();
   }
 
+  /** A hen, a chick or the cock from near. */
   animal(a: Animal, naming = false) {
-    const input = h('input', { value: a.name, maxlength: '16', placeholder: sv.noName, 'aria-label': sv.nameLabel, autocomplete: 'off', enterkeyhint: 'done' }) as HTMLInputElement;
+    const cock = a.kind === 'cock', chick = ageOf(a) === 'chick';
+    const names = cock ? sv.cockNames : sv.henNames, noName = cock ? sv.noNameCock : a.grow !== null ? sv.nameChick : sv.noName;
+    const input = h('input', { value: a.name, maxlength: '16', placeholder: noName, 'aria-label': sv.nameLabel, autocomplete: 'off', enterkeyhint: 'done' }) as HTMLInputElement;
     const store = () => this.act.rename(a.id, input.value);
     input.addEventListener('input', store);
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter') input.blur(); });
     const suggest = h('button', {
       class: 'box', onclick: () => {
-        const used = this.g.animals.map((x) => x.name), free = sv.henNames.filter((n) => !used.includes(n));
-        input.value = free[Math.floor(Math.random() * free.length)] ?? sv.henNames[0];
+        const used = this.g.animals.map((x) => x.name), free = names.filter((n) => !used.includes(n));
+        input.value = free[Math.floor(Math.random() * free.length)] ?? names[0];
         store();
       },
     }, sv.suggest);
-    const heartRow = h('div', { class: 'hearts' });
-    const say = h('p', {}, a.petRest > 0 ? sv.petRest : sv.petHint);
+    const heartRow = h('div', { class: 'hearts', hidden: cock });
+    const text = chick ? { hint: sv.petChickHint, happy: sv.petChickHappy, rest: sv.petChickRest } : { hint: sv.petHint, happy: sv.petHappy, rest: sv.petRest };
+    const say = h('p', {}, cock ? sv.cockHint : a.petRest > 0 ? text.rest : text.hint);
     const drawHearts = () => heartRow.replaceChildren(...Array.from({ length: MAX_TRUST }, (_, i) => this.icon(i < hearts(a) ? 'icon.heart' : 'icon.heart.empty', 'big')));
     drawHearts();
-    const pic = this.icon(`hen.${a.colour}.close`, 'closeup');
-    // The close-up blinks and looks around, and closes its eyes when it is stroked.
+    const look = animalPicture(a, true);
+    const pic = this.icon(`${look}.close`, `closeup ${cock ? 'cock' : chick ? 'chick' : ''}`);
+    // The close-up blinks and looks around, and closes its eyes when it is stroked. The cock beats his wings.
     let happy = 0, step = 0;
     const live = () => {
       if (!pic.isConnected && step) return;
-      const anim = this.art.anim(`hen.${a.colour}.close.${happy-- > 0 ? 'happy' : 'idle'}`);
+      const anim = this.art.anim(`${look}.close.${happy-- > 0 ? (cock ? 'flap' : 'happy') : 'idle'}`);
       pic.setAttribute('src', this.art.url(anim.ids[step++ % anim.ids.length]));
       setTimeout(live, anim.ms);
     };
     live();
     const stage = h('div', { class: 'stage' }, pic);
-    let way = 0;
+    let way = 0, no = Math.floor(Math.random() * sv.cockNo.length), upset = false;
+    /** He flaps or struts out of the picture, and comes back when he feels like it. */
+    const refuse = () => {
+      if (upset) return;
+      upset = true;
+      no++;
+      say.textContent = sv.cockNo[no % sv.cockNo.length];
+      const strut = no % 2 === 1;
+      if (strut) pic.classList.add('strut'); else happy = 8;
+      setTimeout(() => { upset = false; pic.classList.remove('strut'); }, strut ? 3600 : 1500);
+    };
     stage.addEventListener('pointermove', (e) => {
       if (!(e.buttons & 1) && e.pointerType === 'mouse') return;
       way += Math.hypot(e.movementX, e.movementY);
+      if (cock) { if (way > 60) { way = 0; refuse(); } return; }
       pic.style.transform = `rotate(${Math.sin(way / 40) * 3}deg) scaleY(${1 - Math.abs(Math.sin(way / 60)) * 0.04})`;
       if (way < 350) return;
       way = 0;
       happy = 8;
       if (this.act.pet(a.id)) {
-        say.textContent = sv.petHappy;
+        say.textContent = text.happy;
         for (let i = 0; i < 5; i++) {
           const heart = this.icon('icon.heart', 'float');
           heart.style.cssText = `left:${20 + i * 14}%;animation-delay:${i * 90}ms`;
           stage.append(heart);
           setTimeout(() => heart.remove(), 1700);
         }
-      } else if (say.textContent !== sv.petHappy) say.textContent = sv.petRest;
+      } else if (say.textContent !== text.happy) say.textContent = text.rest;
       drawHearts();
     });
-    this.open('animal', naming ? sv.nameHen : a.name || sv.noName, h('div', { class: 'two' }, stage,
-      h('div', { class: 'col' }, h('div', { class: 'naming' }, input, suggest), heartRow, say, h('button', { class: 'box green', onclick: () => this.close() }, sv.done))));
+    this.open('animal', naming ? (cock ? sv.nameCock : sv.nameHen) : a.name || noName, h('div', { class: 'two' }, stage,
+      h('div', { class: 'col' }, h('div', { class: 'naming' }, input, suggest), heartRow, say, this.familyNews(a), !(a.broody && clutch(this.g)) && h('button', { class: 'box green', onclick: () => this.close() }, sv.done))));
+  }
+  /** What goes on with eggs and chicks. */
+  private familyNews(a: Animal): Child {
+    if (a.kind === 'cock') return h('p', { class: 'dim' }, clutch(this.g) || this.g.animals.some((q) => q.brood) ? sv.cockHelps : sv.cockWaits);
+    const eggs = clutch(this.g);
+    if (a.broody && eggs) {
+      const answer = (yes: boolean) => { this.close(); this.act.letSit(a.id, yes); };
+      return h('div', { class: 'news' }, h('p', {}, sv.broodyAsk(eggs)), h('div', { class: 'naming' },
+        h('button', { class: 'box green', onclick: () => answer(true) }, sv.letSit), h('button', { class: 'box', onclick: () => answer(false) }, sv.notNow)));
+    }
+    const bar = (text: string, part: number) => h('div', { class: 'news' }, h('p', {}, text), h('span', { class: 'bar' }, h('i', { style: `width:${Math.round(part * 100)}%` })));
+    if (a.brood) return bar(sv.sitting(a.brood.eggs), 1 - a.brood.left / BROOD.seconds);
+    return a.grow !== null && bar(sv.growing, 1 - a.grow / BROOD.growing);
   }
 
   menu() {

@@ -1,4 +1,4 @@
-import { HOUSES, START } from '../data/balance';
+import { BROOD, HOUSES, START } from '../data/balance';
 
 /** Saved as is. Changing its shape means a new SAVE_VERSION and a migration in src/save/migrations.ts. */
 export interface Thing {
@@ -27,6 +27,16 @@ export interface Animal {
   /** Seconds left until the product is ready, 0 = ready, null = hungry. */
   left: number | null;
   collected: number;
+  /** She would like to sit on her eggs, and waits for an answer. */
+  broody: boolean;
+  /** Seconds until the eggs she sits on hatch, and how many there are. null = she does not sit. */
+  brood: { left: number; eggs: number } | null;
+  /** How many times she has hatched chicks. */
+  hatched: number;
+  /** Seconds until a chick is a hen. null = full grown. */
+  grow: number | null;
+  /** The id of the hen that hatched it, null when it was bought. */
+  mother: number | null;
 }
 /** One of the two girls: the square she stands on, and her pictures (`farmer.<look>`). */
 export interface FarmerState { x: number; y: number; look: string }
@@ -45,6 +55,8 @@ export interface GameState {
   seen: string[];
   cart: { left: number; coins: number } | null;
   farmers: FarmerState[];
+  /** Seconds until the next hen would like to sit. Only runs with a cock on the farm, see BROOD. */
+  broodIn: number;
   flags: Record<string, boolean>;
 }
 
@@ -57,6 +69,13 @@ export function newThing(id: number, kind: string, x: number, y: number): Thing 
   return t;
 }
 
+export function newAnimal(id: number, kind: string, colour: string): Animal {
+  return {
+    id, kind, colour, name: '', trust: 0, petRest: 0, left: null, collected: 0,
+    broody: false, brood: null, hatched: 0, grow: null, mother: null,
+  };
+}
+
 export function newGame(): GameState {
   let nextId = 1;
   return {
@@ -67,6 +86,7 @@ export function newGame(): GameState {
     stock: {}, made: {}, bought: {}, earned: 0, seen: [],
     cart: null,
     farmers: START.farmers.map((f) => ({ ...f })),
+    broodIn: BROOD.first,
     flags: {},
     nextId,
   };

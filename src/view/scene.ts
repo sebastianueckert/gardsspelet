@@ -1,9 +1,9 @@
 import { Application, Container, Graphics, Sprite, Texture } from 'pixi.js';
-import { ANIMALS, APPLES, WORLD } from '../data/balance';
-import { applesReady, calendar, specialDays } from '../core/rules';
+import { APPLES, WORLD, homeOf } from '../data/balance';
+import { applesReady, calendar, needsCare, specialDays, works } from '../core/rules';
 import { placeProblem, sizeOf, thingAt, type Point } from '../core/grid';
 import type { Animal, GameState, Thing } from '../core/state';
-import { pictureOf, type Anim, type Art, type Pic } from './art';
+import { ageOf, animalPicture, pictureOf, type Anim, type Art, type Pic } from './art';
 import type { Crew } from './farmer';
 import { Outfit, parkSpot, type Pose } from './outfit';
 
@@ -11,7 +11,7 @@ export const TILE = 24;
 const MAX_ZOOM = 10;
 
 interface Look { body: Sprite; shadow?: Sprite; soil?: Sprite }
-interface HenLook { body: Sprite; shadow: Sprite; x: number; y: number; tx: number; ty: number; wait: number; left: boolean; act: string; t: number }
+interface HenLook { body: Sprite; shadow: Sprite; x: number; y: number; tx: number; ty: number; wait: number; left: boolean; act: string; t: number; young: boolean }
 interface Fly { node: Container; x: number; y: number; t: number; life: number; rise: number; anim?: Anim }
 
 function put(s: Sprite, p: Pic): void {
@@ -32,6 +32,8 @@ export class Scene {
   private fx = new Container();
   private looks = new Map<number, Look>();
   private hens = new Map<number, HenLook>();
+  /** One for each hen that sits on eggs: the straw behind her and in front of her. */
+  private nests = new Map<number, { back: Sprite; front: Sprite }>();
   private bubbleOf = new Map<number, Container & { key?: string }>();
   /** Maypole, harvest or Christmas tree on the meadow. Only for looks: the farmer walks past and it moves out of the way. */
   private decor = { body: new Sprite(), shadow: new Sprite() };
@@ -108,20 +110,22 @@ export class Scene {
 
   // --- what is under the finger ---------------------------------------------
   henAt(p: Point): Animal | undefined {
-    const r = 13;
-    let best: Animal | undefined, d = r;
+    // The speech bubble belongs to the hen under it.
+    for (const a of this.g.animals) { const b = this.bubbleOf.get(a.id); if (b && this.inBubble(b, p)) return a; }
+    let best: Animal | undefined, d = 13;
     for (const a of this.g.animals) {
       const h = this.hens.get(a.id);
       if (!h) continue;
-      const q = Math.hypot(h.x - p.x, h.y - 7 - p.y);
+      const q = Math.hypot(h.x - p.x, h.y - (a.kind === 'cock' ? 12 : h.young ? 4 : 7) - p.y);
       if (q < d) { d = q; best = a; }
     }
     return best;
   }
+  private inBubble(b: Container, p: Point) { return Math.abs(p.x - b.x) < 17 && p.y > b.y - 34 && p.y < b.y + 2; }
   /** Looks at the drawn building too, so a tap on the roof counts. */
   thingAt(p: Point): Thing | undefined {
     // The speech bubble belongs to the thing under it.
-    for (const [id, b] of this.bubbleOf) if (Math.abs(p.x - b.x) < 17 && p.y > b.y - 34 && p.y < b.y + 2) return this.g.things.find((t) => t.id === id);
+    for (const [id, b] of this.bubbleOf) if (this.inBubble(b, p)) return this.g.things.find((t) => t.id === id);
     const onGrid = thingAt(this.g, Math.floor(p.x / TILE), Math.floor(p.y / TILE));
     if (onGrid) return onGrid;
     const hits = this.g.things.filter((t) => {
@@ -351,47 +355,88 @@ export class Scene {
     }
   }
 
+  /** A place for a nest beside the door, where the girls do not stand when they feed the hens. */
+  private nestSpot(home: Thing): Point {
+    const s = sizeOf(home.kind, home.level), y = home.y + s.h;
+    const free = [home.x, home.x + s.w - 1, home.x - 1, home.x + s.w].find((x) => !thingAt(this.g, x, y));
+    return { x: ((free ?? home.x) + 0.5) * TILE, y: (y + 0.75) * TILE };
+  }
+
+  /** Hens, chicks and the cock. */
   private syncHens(dt: number) {
     for (const a of this.g.animals) {
-      const kind = ANIMALS[a.kind];
-      const home = this.g.things.find((t) => t.kind === kind?.home);
+      const home = this.g.things.find((t) => t.kind === homeOf(a.kind));
       if (!home) continue;
-      const s = sizeOf(home.kind, home.level);
+      const s = sizeOf(home.kind, home.level), mother = a.mother === null ? undefined : this.hens.get(a.mother);
+      const age = ageOf(a), chick = age === 'chick', proud = a.kind === 'cock';
       let h = this.hens.get(a.id);
       if (!h) {
-        const x = (home.x + s.w / 2) * TILE, y = (home.y + s.h) * TILE + 8;
-        h = { body: new Sprite(), shadow: new Sprite(), x, y, tx: x, ty: y, wait: 0, left: false, act: 'idle', t: 0 };
-        put(h.shadow, this.art.pic('hen.shadow'));
+        const door = { x: (home.x + s.w / 2) * TILE, y: (home.y + s.h) * TILE + 8 };
+        const { x, y } = a.brood ? this.nestSpot(home) : chick && mother ? { x: mother.x + Math.random() * 16 - 8, y: mother.y + Math.random() * 6 } : door;
+        h = { body: new Sprite(), shadow: new Sprite(), x, y, tx: x, ty: y, wait: 0, left: false, act: 'idle', t: Math.random(), young: chick };
         this.shadows.addChild(h.shadow);
         this.things.addChild(h.body);
         this.hens.set(a.id, h);
       }
       h.t += dt;
+      h.young = chick;
+      if (a.brood) { const p = this.nestSpot(home); h.tx = p.x; h.ty = p.y; }
+      // Chicks run after their mother.
+      const lost = chick && mother && Math.hypot(mother.x - h.x, mother.y - h.y) > 20;
+      if (lost && Math.hypot(mother.x - h.tx, mother.y - h.ty) > 20) {
+        h.tx = mother.x + (mother.left ? 1 : -1) * (6 + Math.random() * 8); h.ty = mother.y + Math.random() * 10 - 4;
+      }
       const dx = h.tx - h.x, dy = h.ty - h.y, d = Math.hypot(dx, dy);
       if (d > 1) {
-        const v = Math.min(d, (d > 120 ? 90 : 16) * dt);
+        const v = Math.min(d, (d > 120 ? 90 : chick ? 26 : proud ? 13 : 16) * dt);
         h.x += (dx / d) * v; h.y += (dy / d) * v;
         if (Math.abs(dx) > 1) h.left = dx < 0;
         h.act = 'walk';
-      } else if (h.wait > 0) h.wait -= dt;
+      } else if (a.brood) { h.act = 'sit'; h.left = false; }
+      else if (h.wait > 0) h.wait -= dt;
       else {
-        h.act = Math.random() < 0.55 ? 'peck' : 'idle';
-        h.wait = 1.5 + Math.random() * 3;
-        if (Math.random() < 0.6) {
+        h.act = proud && Math.random() < 0.15 ? 'flap' : !chick && Math.random() < 0.55 ? 'peck' : 'idle';
+        h.wait = h.act === 'flap' ? 0.84 : 1.5 + Math.random() * 3;
+        if (h.act === 'flap') h.t = 0;
+        else if (chick && mother) {
+          h.wait = 0.5 + Math.random() * 2;
+          h.tx = mother.x + (Math.random() - 0.5) * 32; h.ty = mother.y + (Math.random() - 0.4) * 18;
+        } else if (Math.random() < 0.6) {
           // Hens keep to the yard in front of their house.
           const px = home.x - 1 + Math.random() * (s.w + 3), py = home.y + s.h + 0.3 + Math.random() * 3;
           const on = thingAt(this.g, Math.floor(px), Math.floor(py));
-          if (!on) { h.tx = px * TILE; h.ty = py * TILE; }
+          const inNest = [...this.nests.values()].some((n) => Math.hypot(n.back.x - px * TILE, n.back.y - py * TILE) < 26);
+          if (!on && !inNest) { h.tx = px * TILE; h.ty = py * TILE; }
         }
       }
-      const anim = this.art.anim(`hen.${a.colour}.${h.act}`);
-      put(h.body, this.frame(anim, h.t));
+      put(h.body, this.frame(this.art.anim(`${animalPicture(a)}.${h.act}`), h.t));
+      put(h.shadow, this.art.pic(proud ? 'cock.shadow' : `${age}.shadow`));
       h.body.scale.x = h.left ? -1 : 1;
       h.body.position.set(Math.round(h.x), Math.round(h.y));
       h.shadow.position.copyFrom(h.body.position);
+      h.shadow.visible = true;
       h.body.zIndex = h.y;
+      this.syncNest(a, home, h);
     }
-    for (const [id, h] of this.hens) if (!this.g.animals.some((a) => a.id === id)) { h.body.destroy(); h.shadow.destroy(); this.hens.delete(id); }
+    for (const [id, h] of this.hens) if (!this.g.animals.some((a) => a.id === id)) { h.body.destroy(); h.shadow.destroy(); this.hens.delete(id); this.bubble(id, null, 0, 0); }
+  }
+
+  private syncNest(a: Animal, home: Thing, h: HenLook) {
+    let n = this.nests.get(a.id);
+    if (!a.brood) {
+      if (n) { n.back.destroy(); n.front.destroy(); this.nests.delete(a.id); this.drops(h.x, h.y + 14, 0xe8c468); }
+      return;
+    }
+    if (!n) {
+      n = { back: new Sprite(), front: new Sprite() };
+      put(n.back, this.art.pic('nest.eggs')); put(n.front, this.art.pic('nest.front'));
+      this.things.addChild(n.back, n.front);
+      this.nests.set(a.id, n);
+    }
+    const p = this.nestSpot(home), x = Math.round(p.x), y = Math.round(p.y);
+    n.back.position.set(x, y); n.back.zIndex = p.y - 6;
+    n.front.position.set(x, y); n.front.zIndex = p.y + 0.5;
+    h.shadow.visible = h.act !== 'sit';
   }
 
   /** The driver sits on the cart as soon as the horse stands before it. */
@@ -450,10 +495,13 @@ export class Scene {
     for (const t of this.g.things) {
       if (t.kind === 'appletree') { this.bubble(t.id, applesReady(this.g, t) ? 'icon.apple' : null, (t.x + 0.5) * TILE, (t.y + 1) * TILE - 52); continue; }
       if (t.kind !== 'henhouse') continue;
-      const mine = this.g.animals.filter((a) => ANIMALS[a.kind]?.home === t.kind);
-      const egg = mine.some((a) => a.left === 0), hungry = mine.some((a) => a.left === null);
+      const egg = this.g.animals.some((a) => works(a) && homeOf(a.kind) === t.kind && a.left === 0), hungry = needsCare(this.g, t.kind);
       const s = sizeOf(t.kind, t.level), l = this.looks.get(t.id);
       this.bubble(t.id, egg ? 'icon.egg' : hungry ? 'icon.wheat' : null, (t.x + s.w / 2) * TILE, (l ? l.body.y - l.body.pivot.y : t.y * TILE) + 6);
+    }
+    for (const a of this.g.animals) {
+      const h = this.hens.get(a.id);
+      if (h) this.bubble(a.id, a.broody ? 'icon.nest' : null, h.body.x, h.body.y - 20);
     }
   }
 
@@ -501,6 +549,8 @@ export class Scene {
     this.fx.addChild(node); node.position.set(x, y);
     this.flies.push({ node, x, y, t: 0, life, rise, anim });
   }
+  /** Hearts over a hen, for example when her chicks have hatched. */
+  hearts(id: number) { const h = this.hens.get(id); if (h) this.burst('icon.heart', 3, h.x, h.y - 14); }
   center(id: number): Point {
     const t = this.g.things.find((q) => q.id === id);
     if (!t) return { x: 0, y: 0 };
