@@ -170,7 +170,7 @@ export class Crew {
   aboard = false;
   private helper: Girl | null = null;
 
-  constructor(readonly g: GameState, private seed: () => string | null, private emit: (e: GameEvent[]) => void, readonly noWay: () => void, readonly dice: () => number = Math.random) {
+  constructor(readonly g: GameState, private seed: (job: Job) => string | null, private emit: (e: GameEvent[]) => void, readonly noWay: () => void, readonly dice: () => number = Math.random) {
     this.girls = g.farmers.map((f) => new Girl(this, f));
     this.cat = new Cat(this);
   }
@@ -184,13 +184,16 @@ export class Crew {
   done(t: Thing, task: Task) { this.emit(workAt(this.g, t, task.seed)); }
   /** What a finger on a thing asks for. A field that waits for the harvest can already be sown: that is done right after it. */
   wish(t: Thing): Job | null {
-    const all = [...this.girls.flatMap((q) => q.task ?? []), ...this.waiting].filter((q) => q.ids.includes(t.id));
+    const all = this.queued(t.id);
     if (!all.length) return jobAt(this.g, t);
-    return t.kind === 'plot' && all.every((q) => q.job === 'harvest') && !hasDrill(this.g) ? 'sow' : null;
+    return t.kind === 'plot' && all.every((job) => job === 'harvest') && !hasDrill(this.g) ? 'sow' : null;
   }
 
   /** Everything that has been tapped and is not done yet. */
-  get ids(): number[] { return [...this.girls.flatMap((q) => q.task?.ids ?? []), ...this.waiting.flatMap((t) => t.ids)]; }
+  get tasks(): Task[] { return [...this.girls.flatMap((q) => q.task ?? []), ...this.waiting]; }
+  get ids(): number[] { return this.tasks.flatMap((q) => q.ids); }
+  /** The jobs that wait to be done at a thing. */
+  queued(id: number): Job[] { return this.tasks.filter((q) => q.ids.includes(id)).map((q) => q.job); }
   private pick<T>(from: T[]): T | undefined { return from[Math.min(from.length - 1, Math.floor(this.dice() * from.length))]; }
   private idle(q: Girl) { return !q.task && q !== this.driver; }
 
@@ -198,7 +201,7 @@ export class Crew {
   send(id: number, task: Task | null = null): Task | null {
     const t = this.thing(id), job = t && this.wish(t);
     if (!job || (task && task.job !== job)) return task;
-    task ??= { ids: [], job, seed: this.seed() };
+    task ??= { ids: [], job, seed: this.seed(job) };
     task.ids.push(id);
     if (!this.waiting.includes(task) && !this.girls.some((q) => q.task === task)) this.waiting.push(task);
     this.share();

@@ -2,9 +2,10 @@ import '@fontsource/pixelify-sans/latin-500.css';
 import '@fontsource/pixelify-sans/latin-600.css';
 import './ui/style.css';
 import { Application } from 'pixi.js';
-import { APPLES, BUILDINGS, CROPS, FEED_ROUNDS, GOODS, SHOP } from './data/balance';
+import { ANIMALS, APPLES, BUILDINGS, CROPS, GOODS, SHOP } from './data/balance';
 import { sv } from './data/sv';
-import { applesReady, buy, calendar, chooseGood, fieldsRest, grantWish, houseStep, improve, improvements, jobAt, letSit, move, pet, rename, roundsLeft, seedFrom, sell, sellAnimal, shopStatus, stallJob, tick, toFetch, troughCalls, troughFill, wishReady, type GameEvent } from './core/rules';
+import { actionsAt, hasRing, suggested, type Action } from './core/actions';
+import { buy, chooseGood, grantWish, houseStep, improve, improvements, letSit, move, pet, rename, seedFrom, sell, sellAnimal, shopStatus, stallJob, tick, toFetch, troughCalls, type GameEvent } from './core/rules';
 import { toggleSaving } from './core/catalogue';
 import { growSpot, placeProblem, sizeOf, suggestSpot } from './core/grid';
 import { newGame, type Animal, type GameState, type Thing } from './core/state';
@@ -75,7 +76,19 @@ async function start() {
     }
   }
 
-  const crew = new Crew(g, () => ui!.seed, onEvents, () => ui!.toast(sv.noWay));
+  /** The seed for bare fields: the one that was sown last. */
+  let sowing = 'wheat';
+  /** Another crop for the seed drill. It counts for the next strokes too, and after a while the drill sows the same again. */
+  let swap: { seed: string; until: number } | null = null;
+  const SWAP_MS = 15_000;
+  function seedFor(job: Job): string | null {
+    if (job !== 'harvest') return sowing;
+    const now = performance.now();
+    if (!swap || now > swap.until) return swap = null;
+    swap.until = now + SWAP_MS;
+    return swap.seed;
+  }
+  const crew = new Crew(g, seedFor, onEvents, () => ui!.toast(sv.noWay));
   const scene = new Scene(app, art, g, crew);
   const player = new Player(localStorage), sounds = new FarmSounds(player, g, scene, crew), music = new Music(player, localStorage);
   scene.cluck = (_id, x, y) => sounds.cluck(x, y);
@@ -237,16 +250,45 @@ async function start() {
     const job = crew.wish(t);
     // One swipe does one kind of work, so harvesting does not water the neighbours. Watering only starts where the finger lands.
     if (!job || (swipeJob ? job !== swipeJob : job === 'water')) return;
-    const seed = ui!.seed ?? 'wheat';
-    if (job === 'sow' && !seedFrom(g, seed)) return ui!.toast(sv.seedPoor(sv.seeds[seed], CROPS[seed].seedCost));
+    if (job === 'sow' && !seedFrom(g, sowing)) return ui!.toast(sv.seedPoor(sv.seeds[sowing], CROPS[sowing].seedCost));
     swipeJob = job;
     task = crew.send(t.id, task);
   }
-  function tapTrough(t: Thing) {
-    if (troughFill(g)) crew.send(t.id);
-    else if (!g.animals.some((a) => a.kind === 'hen')) ui!.toast(sv.noHens);
-    else if (troughCalls(g)) ui!.toast(sv.hungry);
-    else ui!.toast(roundsLeft(g, t.feed!) < FEED_ROUNDS && g.stock.wheat ? sv.troughSaves : sv.troughFull);
+  /** The ring of buttons with everything that can be done at a thing. */
+  function openRing(t: Thing, tap: { x: number; y: number }) {
+    scene.picked = t.id;
+    ui!.ring.open({
+      thing: t.id, box: scene.boxOf(t.id), tap,
+      actions: () => (g.things.includes(t) ? actionsAt(g, t, (id) => crew.queued(id)) : null),
+      best: (all) => suggested(all, sowing),
+      choose: (a, again) => { if (!a.no) { learnRing(again); return act(t, a); } ui!.toast(whyNot(a)); if (!ui!.ring.canRepeat) ui!.ring.close(); },
+    });
+    ui!.setHint(hint());
+  }
+  function act(t: Thing, a: Action) {
+    ui!.ring.close();
+    if (a.id === 'choose') return ui!.stall(t);
+    if (a.id === 'grant') { onEvents(grantWish(g, t.id)); save(); return; }
+    if (a.id === 'sow' || a.id === 'swap') sowing = a.good!;
+    if (a.id === 'swap') swap = { seed: a.good!, until: performance.now() + SWAP_MS };
+    else if (a.id === 'harvest') swap = null;
+    crew.send(a.target);
+  }
+  /** The hint about the second tap stays until they have done it, or have chosen a button a few times. */
+  let pressed = 0;
+  function learnRing(again: boolean) { if (again || ++pressed >= 5) g.flags.knowsRing = true; }
+  /** The button has a very short reason, this is the longer one. */
+  function whyNot({ no, good }: Action): string {
+    if (no === 'poor') return sv.seedPoor(sv.seeds[good!], CROPS[good!].seedCost);
+    if (no === 'full') return sv.full(sv.goods[fullGood()]);
+    const long: Record<string, string> = { noHens: sv.noHens, noWheat: sv.hungry, enough: sv.troughFull, keepWheat: sv.troughSaves, rests: sv.fieldRests, later: sv.applesLater, soon: sv.applesSoon };
+    const short = sv.ring.why[no!];
+    return long[no!] ?? `${short[0].toUpperCase()}${short.slice(1)}.`;
+  }
+  /** What there is no room for at the thing with the ring. */
+  function fullGood(): string {
+    const t = g.things.find((q) => q.id === ui!.ring.thing);
+    return t?.crop?.kind ?? (t?.kind === 'appletree' ? APPLES.good : ANIMALS.hen.good);
   }
   const moveGhost = (sx: number, sy: number) => {
     const p = scene.toWorld(sx, sy), q = scene.ghost!;
@@ -258,7 +300,8 @@ async function start() {
       const q = scene.ghost;
       task = null;
       // Hens crowd round the trough, but when it needs wheat a finger on it means the trough.
-      hen = q || (scene.troughAt(scene.toWorld(x, y)) && troughCalls(g)) ? undefined : scene.henAt(scene.toWorld(x, y));
+      // The second of two quick taps means the ring, whoever walks past.
+      hen = q || ui!.ring.again(x, y) || (scene.troughAt(scene.toWorld(x, y)) && troughCalls(g)) ? undefined : scene.henAt(scene.toWorld(x, y));
       if (q) {
         const p = scene.toWorld(x, y), s = sizeOf(q.kind, q.level);
         grab = { x: p.x / TILE - q.x, y: p.y / TILE - q.y };
@@ -271,33 +314,19 @@ async function start() {
       return plot ? 'swipe' : 'pan';
     },
     drag: (x, y) => { if (scene.ghost) moveGhost(x, y); },
-    swipe: sendToPlot,
-    pan: (dx, dy) => scene.pan(dx, dy),
-    zoom: (f, x, y) => scene.zoomBy(f, x, y),
+    swipe(x, y) { ui!.ring.close(); sendToPlot(x, y); },
+    pan(dx, dy) { ui!.ring.close(); scene.pan(dx, dy); },
+    zoom(f, x, y) { ui!.ring.close(); scene.zoomBy(f, x, y); },
     settle: () => scene.settleZoom(),
     tap(x, y) {
+      const { ring } = ui!;
       if (hen) return ui!.animal(hen);
       const t = scene.thingAt(scene.toWorld(x, y));
+      if (ring.again(x, y) || (t && t.id === ring.thing)) return ring.repeat();
+      ring.close();
       if (!t) return;
-      if (t.kind === 'plot') {
-        if (fieldsRest(g) && t.crop && t.crop.left > 0) ui!.toast(sv.fieldRests);
-        sendToPlot(x, y);
-      } else if (t.kind === 'appletree') {
-        if (applesReady(g, t)) crew.send(t.id);
-        else ui!.toast(calendar(g).season === APPLES.season ? sv.applesSoon : sv.applesLater);
-      }
-      else if (t.kind === 'henhouse') {
-        if (!g.animals.some((a) => a.kind === 'hen')) ui!.toast(sv.noHens);
-        else if (jobAt(g, t)) crew.send(t.id);
-        else if (troughCalls(g)) ui!.toast(sv.hungry);
-        else ui!.toast(sv.henHappy);
-      } else if (t.kind === 'trough') tapTrough(t);
-      else if (t.shop) {
-        // One tap fetches the coins and fills the counter. The panel opens when there is something to choose.
-        const job = stallJob(g, t);
-        if (job) crew.send(t.id);
-        if (!t.shop.shelves.length || wishReady(g, t) || !job) ui!.stall(t);
-      } else if (t.kind === 'cart') ui!.market();
+      if (hasRing(t)) openRing(t, { x, y });
+      else if (t.kind === 'cart') ui!.market();
       else if (t.kind === 'barn') ui!.storage();
       else if (t.kind === 'house') ui!.menu();
     },
@@ -315,6 +344,7 @@ async function start() {
   });
 
   function hint(): string | null {
+    if (ui!.ring.thing !== null) return !g.flags.knowsRing && ui!.ring.canRepeat ? sv.hints.ring : null;
     const plots = g.things.filter((t) => t.kind === 'plot'), bare = plots.some((p) => !p.crop);
     // Also for farms from the time when the fields sowed themselves.
     const again = bare && g.made.wheat > 0 && !g.flags.resown ? sv.hints.again : null;
@@ -342,6 +372,7 @@ async function start() {
     onEvents(tick(g, dt));
     crew.update(dt, ui!.isLoading);
     scene.loading = ui!.isLoading;
+    scene.picked = ui!.ring.thing;
     scene.update(dt);
     sounds.update(dt);
     music.update(dt);
@@ -355,6 +386,7 @@ async function start() {
     }
     if ((sinceSave += dt) > 5) { sinceSave = 0; save(); }
   });
+  window.addEventListener('resize', () => ui!.ring.close());
   document.addEventListener('visibilitychange', () => { if (document.hidden) { player.sleep(); save(); } else player.wake(); });
   window.addEventListener('pagehide', () => { player.sleep(); save(); });
   // Browsers allow sound from the first tap on. Android may also take it away for a phone call, so every tap asks again.

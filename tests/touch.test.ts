@@ -34,11 +34,18 @@ test('a longer slide moves the view, without a jump', () => {
   expect(vi.mocked(on.pan).mock.calls.reduce((a, [dx]) => a + dx, 0)).toBe(5);
 });
 
-test('a swipe over the fields starts early and covers the way from the start', () => {
+test('a swipe over the fields covers the way from the start', () => {
   setup('swipe');
-  send('pointerdown', 100, 100); send('pointermove', 112, 100); send('pointerup', 112, 100);
+  send('pointerdown', 100, 100); send('pointermove', 122, 100); send('pointerup', 122, 100);
   expect(on.swipe).toHaveBeenCalledWith(100, 100);
   expect(on.tap).not.toHaveBeenCalled();
+});
+
+test('a tap on a field may slide a little too, so that it opens the ring and does no work', () => {
+  setup('swipe');
+  send('pointerdown', 100, 100); send('pointermove', 114, 100); send('pointerup', 114, 100);
+  expect(on.tap).toHaveBeenCalledWith(100, 100);
+  expect(on.swipe).not.toHaveBeenCalled();
 });
 
 test('a slow tap is still a tap when there is nothing to pick up', () => {
