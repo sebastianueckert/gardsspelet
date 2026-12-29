@@ -113,6 +113,16 @@ export const sv = {
   nameChick: 'Kyckling utan namn', petChickHint: 'Stryk kycklingen försiktigt med fingret.', petChickHappy: 'Pip, pip! Den myser.', petChickRest: 'Den är nöjd just nu.',
   growing: 'Växer upp till en höna',
   aHen: 'En höna',
+  /** Selling an animal to the neighbour. */
+  sale: {
+    open: 'Sälj', ask: (name: string) => `Sälja ${name}?`, hen: 'hönan', cock: 'tuppen', theHen: 'Hönan', theCock: 'Tuppen',
+    home: { hen: 'Hon flyttar till grannens gård och får det bra där. Hon kommer inte tillbaka.', cock: 'Han flyttar till grannens gård och får det bra där. Han kommer inte tillbaka.' } as Record<string, string>,
+    rare: 'Hennes färger finns inte i katalogen.',
+    pays: (n: number) => `Grannen betalar ${n} mynt.`, hearts: 'Fler hjärtan ger mer betalt.',
+    keep: { hen: 'Nej, hon stannar', cock: 'Nej, han stannar' } as Record<string, string>, hold: 'Håll in för att sälja',
+    eggs: 'Hon ruvar just nu. Hon kan flytta när kycklingarna har kläckts och blivit lite större.', chicks: 'Hennes kycklingar är små och behöver henne. Hon kan flytta när de har blivit lite större.',
+    gone: (name: string) => `${name} flyttar till grannen. Hej då!`,
+  },
   /** Hatching. */
   broody: (name: string) => `${name} vill ruva på sina ägg. Tryck på henne!`,
   broodyAsk: (n: number) => `Hon vill ruva på ${n === 1 ? 'ett ägg' : `${n} ägg`}. Då värper hon inte förrän ${n === 1 ? 'kycklingen' : 'kycklingarna'} har kläckts.`,
