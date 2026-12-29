@@ -45,7 +45,7 @@ export const DRY = { season: 'summer' as Season, from: 0.75, to: 1, everyYears: 
 export const TROUBLE = {
   fromYear: 2,
   /** What can go wrong in each season. */
-  kinds: { spring: ['ill', 'pests'], summer: ['ill', 'pests'], autumn: ['ill', 'storm'], winter: [] } as Record<Season, string[]>,
+  kinds: { spring: ['ill', 'pests', 'fox'], summer: ['ill', 'pests'], autumn: ['ill', 'storm', 'fox'], winter: [] } as Record<Season, string[]>,
   /** How likely a season is to have one, and in which part of the season it comes. */
   chance: 0.6, from: 0.15, to: 0.5,
 };
@@ -65,6 +65,11 @@ export const PESTS = { fields: 3, patience: 40, loses: 2 };
  * Everything works as before, and mending is free.
  */
 export const STORM = { blows: 20, hits: ['henhouse', 'sheepfold', 'cowshed', 'stall', 'mill', 'bakery'] };
+/**
+ * A fox sneaks round the henhouse for so many seconds, and then it has worked a board loose. It never gets in, but the hens
+ * are scared: until the board is mended, which is free, their eggs come only this fast.
+ */
+export const FOX = { sneaks: 20, lays: 0.5 };
 /** Shop items that help: fields that water themselves in a dry spell, and medicine that needs only this share of the rest. */
 export const SPRINKLER = 'sprinkler';
 export const MEDICINE = { item: 'medicine', rest: 0.5 };

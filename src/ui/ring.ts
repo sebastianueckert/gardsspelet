@@ -53,7 +53,7 @@ export function ringSpots(n: number, thing: Box, tap: Spot, view: Box): Spot[] {
   });
 }
 
-const ICONS = { mend: 'icon.hammer', ladybirds: 'icon.ladybird', water: 'icon.water', harvest: 'icon.sickle', eggs: 'icon.egg', feed: 'icon.feed', pick: 'icon.apple', stock: 'icon.basket', coins: 'icon.coin', choose: 'icon.stall', flour: 'icon.flour', grind: 'icon.mill', take: 'icon.basket', shear: 'icon.shears', winterFeed: 'icon.feed', milk: 'icon.pail', feedCows: 'icon.feed' };
+const ICONS = { mend: 'icon.hammer', board: 'icon.hammer', ladybirds: 'icon.ladybird', water: 'icon.water', harvest: 'icon.sickle', eggs: 'icon.egg', feed: 'icon.feed', pick: 'icon.apple', stock: 'icon.basket', coins: 'icon.coin', choose: 'icon.stall', flour: 'icon.flour', grind: 'icon.mill', take: 'icon.basket', shear: 'icon.shears', winterFeed: 'icon.feed', milk: 'icon.pail', feedCows: 'icon.feed' };
 
 export interface Open {
   thing: number;

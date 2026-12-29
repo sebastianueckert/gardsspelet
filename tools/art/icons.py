@@ -600,6 +600,15 @@ def fallen_tiles():
     return c.l(3, 8, 18, 4, WOOD[3], 1, 2).im()
 
 
+def loose_board():
+    """A dark gap at the foot of a wall. One board hangs by its nail, and there is a tuft of fox hair on it."""
+    c = Ic(22, 16)
+    c.r(3, 2, 14, 11, "#17111a").r(3, 2, 14, 1, "#3a1a1e").r(5, 4, 1, 9, "#2a1c26")
+    c.poly([(9, 1), (14, 0), (21, 12), (17, 14)], ramp("#4a1620", "#8f2f29", "#a83e30", "#bf5640", "#d4775a"))
+    c.r(11, 2, 1, 1, STEEL[4]).r(15, 11, 3, 1, "#f2a255").r(16, 12, 2, 1, "#e07f35")
+    return c.im()
+
+
 def medicine():
     """A brown bottle with a red heart on its label, and a spoon."""
     c = Ic()
@@ -1051,7 +1060,7 @@ def build():
             at.add(f"{name}.{f}", im, 24 if name == "pests" else im.width // 2, 47 if name == "pests" else im.height // 2, trim=False)
         # The game spreads the pictures of a flying one over its whole flight.
         at.anim(f"{name}.{n}", [f"{name}.{f % 2}" for f in range(2 if name == "pests" else 16)], ms)
-    for name, im in (("damage", hole()), ("damage.tiles", fallen_tiles())):
+    for name, im in (("damage", hole()), ("damage.tiles", fallen_tiles()), ("damage.board", loose_board())):
         at.add(name, im, im.width // 2, im.height // 2 if name == "damage" else im.height - 1)
     im = cabinet().im()
     at.add("medicine", im, im.width // 2, im.height - 1)

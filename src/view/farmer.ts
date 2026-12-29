@@ -84,7 +84,7 @@ export class Girl extends Walker {
         // The girls do not stand on the same square, unless there is no other.
         const all = workSpots(t), other = this.crew.girls.find((q) => q !== this)!.end;
         // The stall, the mill, the oven and the manger are filled from the front, where one can see it.
-        const front = all.slice(0, sizeOf(t.kind, t.level).w), spots = (t.damaged || t.shop || t.mill || t.oven || t.manger) && findPath(this.crew.g.things, this.at, front) ? front : all;
+        const front = all.slice(0, sizeOf(t.kind, t.level).w), spots = (t.damaged || t.loose || t.shop || t.mill || t.oven || t.manger) && findPath(this.crew.g.things, this.at, front) ? front : all;
         const work = () => this.work();
         if (this.go(spots.filter((p) => far(p, other) > 0.5), work) || this.go(spots, work)) {
           // Goods for the stall, wheat for the mill and flour for the oven are carried in a basket.

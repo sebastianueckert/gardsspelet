@@ -1,11 +1,12 @@
 import { Application, Container, Graphics, Sprite, Texture } from 'pixi.js';
 import { ANIMALS, APPLES, GOODS, GRAZING, MILL, OVEN, SPRINKLER, WORLD, homeOf, isWild, onPath } from '../data/balance';
-import { applesReady, calendar, has, nibbled, storming, thirsty, withered, foldCalls, grazerOf, hasDrill, hasMilker, hearts, homeCalls, houseStep, isShorn, mealsLeft, millCalls, oneRound, ovenCalls, roundsLeft, specialDays, stallCalls, troughCalls, troughOf, wishReady } from '../core/rules';
+import { applesReady, foxAt, calendar, has, nibbled, storming, thirsty, withered, foldCalls, grazerOf, hasDrill, hasMilker, hearts, homeCalls, houseStep, isShorn, mealsLeft, millCalls, oneRound, ovenCalls, roundsLeft, specialDays, stallCalls, troughCalls, troughOf, wishReady } from '../core/rules';
 import { inYard, placeProblem, sizeOf, thingAt, type Point } from '../core/grid';
 import type { Animal, GameState, Thing } from '../core/state';
 import { ageOf, animalPicture, pictureOf, shadowOf, type Anim, type Art, type Pic } from './art';
 import { Bond, type Friend } from './bond';
 import type { Crew } from './farmer';
+import { Fox } from './fox';
 import { Neighbours } from './neighbours';
 import { Outfit, parkSpot, type Pose } from './outfit';
 
@@ -17,6 +18,8 @@ const TROUGH = ['trough', 'trough.1', 'trough.2', 'trough.3', 'trough.full'];
 const EATS = 6;
 /** Where the storm makes a hole: parts of the width and the height of the picture. */
 const HOLE: Record<string, [number, number]> = { henhouse: [0.3, 0.3], sheepfold: [0.3, 0.3], cowshed: [0.3, 0.3], stall: [0.4, 0.2], mill: [0.5, 0.2], bakery: [0.35, 0.35], 'henhouse.3': [0.3, 0.5], 'sheepfold.3': [0.25, 0.4], 'cowshed.3': [0.43, 0.42] };
+/** Where the fox works a board loose, seen from the middle of the front of the henhouse, for each step. */
+const BOARD: [number, number][] = [[15, -1], [7, -1], [9, -1]];
 /** Seconds until one can see that a plant is thirsty. */
 const DROOPS = 4;
 /** Where the hens stand, seen from the middle of the front of the trough. Those on the left half look to the right. */
@@ -40,7 +43,7 @@ const BODY: Record<string, { up: number; reach: number; head: number }> = {
 /** Sheep walk so far from their house to find grass, in squares, and stay so near in winter. */
 const PASTURE = 6.5, WINTER_YARD = 3;
 
-interface Look { body: Sprite; /** The hole in the roof and what lies on the ground after a storm. */ damage?: Sprite[]; shadow?: Sprite; soil?: Sprite; /** Goods on the stall, and its box. Or the sails and the sacks of the mill, or the fire, the flour and what is ready at the bakehouse, or the manger. */ wares?: Sprite[]; /** Seconds until the next smoke of the bakehouse. */ smokeIn?: number; /** How far the sails have turned, in pictures, and how fast. */ sails?: { at: number; speed: number } }
+interface Look { body: Sprite; /** The hole in the roof and what lies on the ground after a storm. */ damage?: Sprite[]; /** The board that the fox has worked loose. */ board?: Sprite; shadow?: Sprite; soil?: Sprite; /** Goods on the stall, and its box. Or the sails and the sacks of the mill, or the fire, the flour and what is ready at the bakehouse, or the manger. */ wares?: Sprite[]; /** Seconds until the next smoke of the bakehouse. */ smokeIn?: number; /** How far the sails have turned, in pictures, and how fast. */ sails?: { at: number; speed: number } }
 interface HenLook { body: Sprite; shadow: Sprite; x: number; y: number; tx: number; ty: number; wait: number; left: boolean; act: string; t: number; young: boolean; kind: string; shorn: boolean; /** Where she was a moment ago, for fingers that come a little late. */ was: Point; /** Seconds she goes on eating from the trough, and her place there. */ eats?: { left: number; place: number }; /** Seconds she still jumps for joy. */ joy?: number }
 interface Fly { node: Container; x: number; y: number; t: number; life: number; rise: number; along: number; anim?: Anim }
 
@@ -73,6 +76,8 @@ export class Scene {
   private decor = { body: new Sprite(), shadow: new Sprite() };
   private girls: { body: Sprite; shadow: Sprite }[];
   private cat = { body: new Sprite(), shadow: new Sprite() };
+  private fox = { body: new Sprite(), shadow: new Sprite(), t: 0, act: '' };
+  readonly reynard: Fox;
   private flies: Fly[] = [];
   private bits: { body: Sprite; x: number; y: number; vx: number; vy: number; t: number; kind: string }[] = [];
   readonly outfit: Outfit;
@@ -108,11 +113,12 @@ export class Scene {
     this.overlay.addChild(this.ghostGrid, this.ghostSprite);
     this.world.addChild(this.oldGround, this.ground, this.flat, this.marks, this.shadows, this.things, this.clouds, this.overlay, this.bubbles, this.fx);
     this.girls = crew.girls.map(() => ({ body: new Sprite(), shadow: new Sprite() }));
-    for (const q of [...this.girls, this.cat]) { this.shadows.addChild(q.shadow); this.things.addChild(q.body); }
+    for (const q of [...this.girls, this.cat, this.fox]) { this.shadows.addChild(q.shadow); this.things.addChild(q.body); }
     this.shadows.addChild(this.decor.shadow);
     this.things.addChild(this.decor.body);
     this.outfit = new Outfit(g);
     this.neighbours = new Neighbours(g);
+    this.reynard = new Fox(g);
     this.bond = new Bond(g, (p) => !this.thingAt({ x: (p.x + 0.5) * TILE, y: (p.y + 0.5) * TILE }), (id) => this.says(id), (id) => { const h = this.hens.get(id)!; this.burst('icon.heart', 1, h.x, h.y - this.bodyOf(h).head); });
     this.shadows.addChild(this.horse.shadow);
     this.things.addChild(this.horse.hay, this.horse.body, this.horse.driver, this.horse.reins);
@@ -325,11 +331,11 @@ export class Scene {
         if (t.mill) this.drawMill(l, t, dt);
         if (t.oven) this.drawBakery(l, t, dt);
         if (t.manger) this.drawManger(l, t);
-        this.drawDamage(l, t);
+        this.drawDamage(l, t); this.drawBoard(l, t);
         if (l.shadow) { put(l.shadow, this.art.pic(`${t.mill || t.oven ? `${t.kind}.body` : pictureOf(t.kind, t.level)}.shadow`, this.season)); l.shadow.position.set(x, y); }
       }
     }
-    for (const [id, l] of this.looks) if (!alive.has(id)) { l.body.destroy(); l.soil?.destroy(); l.shadow?.destroy(); l.wares?.forEach((w) => w.destroy()); l.damage?.forEach((w) => w.destroy()); this.looks.delete(id); }
+    for (const [id, l] of this.looks) if (!alive.has(id)) { l.body.destroy(); l.soil?.destroy(); l.shadow?.destroy(); l.wares?.forEach((w) => w.destroy()); l.damage?.forEach((w) => w.destroy()); l.board?.destroy(); this.looks.delete(id); }
   }
 
   /** The aphids on the plants, and in a dry spell the sprinkler that turns on the field. True when there is one here. */
@@ -350,6 +356,41 @@ export class Scene {
     if (Math.random() < dt * 2) this.drops((t.x + 0.4 + Math.random() * 1.2) * TILE, (t.y + 1.6) * TILE, 0x9fd4ec);
     return on;
   }
+
+  private drawBoard(l: Look, t: Thing) {
+    if (!t.loose) { l.board?.destroy(); l.board = undefined; return; }
+    if (!l.board) this.things.addChild(l.board = new Sprite());
+    const [x, y] = BOARD[(t.level ?? 1) - 1] ?? BOARD[0];
+    put(l.board, this.art.pic('damage.board'));
+    l.board.position.set(l.body.x + x, l.body.y + y);
+    l.board.zIndex = l.body.zIndex + 0.05;
+    l.board.alpha = l.body.alpha;
+  }
+
+  private syncFox(dt: number) {
+    if (!this.art.has('fox.sit')) return;
+    const f = this.reynard, { body, shadow } = this.fox;
+    f.update(dt, foxAt(this.g), this.crew.girls);
+    body.visible = shadow.visible = f.stage !== 'away';
+    if (!body.visible) return;
+    if (this.fox.act !== f.act) { this.fox.act = f.act; this.fox.t = 0; }
+    put(body, this.frame(this.art.anim(`fox.${f.act}`), this.fox.t += dt));
+    put(shadow, this.art.pic('fox.shadow'));
+    body.scale.x = f.left ? -1 : 1;
+    body.position.set(Math.round((f.x + 0.5) * TILE), Math.round((f.y + 0.8) * TILE));
+    shadow.position.copyFrom(body.position);
+    body.zIndex = body.y + 0.1;
+    body.alpha = shadow.alpha = f.shown;
+  }
+  /** A tap on the fox. */
+  tapFox(p: Point): boolean {
+    const { body } = this.fox;
+    if (this.reynard.stage !== 'here' || Math.abs(p.x - body.x) > 18 || p.y > body.y + 6 || p.y < body.y - 28) return false;
+    this.reynard.startle(foxAt(this.g), this.crew.girls);
+    return true;
+  }
+  /** All the hens flap. */
+  scare() { for (const [id, h] of this.hens) if (h.kind === 'hen' && !h.young && h.act !== 'sit' && h.act !== 'sleep' && !this.bond.busy(id)) { h.act = 'flap'; h.t = 0; h.wait = 1.14; h.tx = h.x; h.ty = h.y; } }
 
   /** The hole that the storm has made in a roof, and tiles on the ground. */
   private drawDamage(l: Look, t: Thing) {
@@ -810,7 +851,7 @@ export class Scene {
     for (const t of this.g.things) {
       if (t.kind === 'plot') { this.bubble(t.id, t === dry ? 'icon.water' : t === bugs ? 'icon.ladybird' : null, (t.x + 1) * TILE, t.y * TILE + 22); continue; }
       if (t.kind === 'appletree') { this.bubble(t.id, applesReady(this.g, t) ? 'icon.apple' : null, (t.x + 0.5) * TILE, (t.y + 1) * TILE - 52); continue; }
-      if (t.damaged) {
+      if (t.damaged || t.loose) {
         const l = this.looks.get(t.id);
         this.bubble(t.id, 'icon.hammer', (t.x + sizeOf(t.kind, t.level).w / 2) * TILE, (l ? l.body.y - l.body.pivot.y : t.y * TILE) + 6);
         continue;
@@ -956,6 +997,7 @@ export class Scene {
     this.syncHens(dt);
     this.syncGirls();
     this.syncCat();
+    this.syncFox(dt);
     this.syncNeighbours(dt);
     this.syncLeaving(dt);
     this.syncBubbles();
