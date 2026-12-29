@@ -24,6 +24,8 @@ export interface Friend {
   id: number; hearts: number; bird: Bird; home: Thing;
   /** She has eggs or chicks to look after, so she only clucks. */
   stays: boolean;
+  /** A cow is as long as two squares, so she stands a little farther away. */
+  wide?: boolean;
 }
 interface Visit {
   mode: 'free' | 'look' | 'run' | 'greet' | 'follow' | 'home';
@@ -104,7 +106,7 @@ export class Bond {
     const there = this.walk(b, v, RUN * dt);
     if (v.mode === 'run') {
       if (!there) return;
-      if (far(girl, this.at(b)) > 2.5) return;
+      if (far(girl, this.at(b)) > (f.wide ? 3.5 : 2.5)) return;
       v.mode = 'greet'; v.left = GREETS;
       this.show(b, 'cluck'); this.face(b, girl);
       this.glad(f.id);
@@ -126,9 +128,10 @@ export class Bond {
   private wayTo(f: Friend, v: Visit, girl: Point): boolean {
     const gx = Math.round(girl.x), gy = Math.round(girl.y), goals: Point[] = [];
     const taken = [...this.visits].filter(([id, o]) => id !== f.id && withGirl(o)).map(([, o]) => o.spot);
-    for (let y = gy - 1; y <= gy + 1; y++) for (let x = gx - 1; x <= gx + 1; x++) {
+    const by = f.wide ? 2 : 1, room = f.wide ? 2 : 0.5;
+    for (let y = gy - 1; y <= gy + 1; y++) for (let x = gx - by; x <= gx + by; x++) {
       const p = { x, y };
-      if ((x === gx && y === gy) || taken.some((q) => q && far(q, p) < 0.5) || thingAt(this.g, x, y) || (onPath(x, y) && y >= 14) || !this.clear(p)) continue;
+      if ((x === gx && y === gy) || (f.wide && (Math.abs(x - gx) < 2 || !this.clear({ x: x - 1, y }) || !this.clear({ x: x + 1, y }))) || taken.some((q) => q && far(q, p) < room) || thingAt(this.g, x, y) || (onPath(x, y) && y >= 14) || !this.clear(p)) continue;
       goals.push(p);
     }
     const way = this.path(squareOf(f.bird), goals);

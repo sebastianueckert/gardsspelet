@@ -59,6 +59,7 @@ CLIPS = {
     'baa.1': (OGA / 'sheep-1.mp3', 0.03, 0.95, 150),
     'baa.2': (OGA / 'sheep-2.mp3', 0.28, 0.56, 150),
     'baa.3': (OGA / 'sheep-3.mp3', 0.03, 0.74, 150),
+    'moo.1': (OGA / 'cow-1.mp3', 0.12, 1.08, 80),
     'gust.1': (WIND / 'windleaves_10.ogg', 0, 4.7, 100),
     'gust.2': (WIND / 'windleaves_11.ogg', 0, 4.7, 100),
     **{f'grass.{i + 1}': (STEP / f'footstep_grass_00{i}.mp3', 0, 0.3, 60) for i in range(5)},

@@ -30,7 +30,7 @@ export interface Actions {
   choose(id: number, good: string): void;
   grant(id: number): void;
   pet(id: number): boolean;
-  /** The girls have shorn a sheep themselves. */
+  /** The girls have shorn a sheep or milked a cow themselves. */
   shear(id: number): boolean;
   /** The answer to a hen who would like to sit on her eggs. */
   letSit(id: number, yes: boolean): void;
@@ -177,7 +177,9 @@ export class UI {
       if (season === 'winter') news.splice(0, 1, sv.winterRest, sv.winterMill, ...(this.g.bought.bakery ? [sv.winterOven] : []));
       else if (season === 'autumn') news.push(sv.beforeWinter);
     }
-    if (sv.sheepNews[season] && this.g.animals.some((a) => a.kind === 'sheep')) news.push(sv.sheepNews[season]);
+    const [sheep, cows] = ['sheep', 'cow'].map((kind) => this.g.animals.some((a) => a.kind === kind));
+    if (sheep && cows && sv.bothNews[season]) news.push(sv.bothNews[season]);
+    else news.push(...[sheep && sv.sheepNews[season], cows && sv.cowNews[season]].filter((s): s is string => !!s));
     if (season === DRY.season && calendar(this.g).year >= DRY.everyYears) news.push(sv.summerDry);
     return news;
   }
@@ -247,6 +249,7 @@ export class UI {
     // Nothing grows in a full winter, so the hens' wheat has to last until spring.
     const rest = fieldsRest(this.g), eaten = feedNeeded(this.g, 'wheat', rest ? feedRounds(this.g) : 1);
     const sheep = winterFeed(this.g, 'wheat');
+    const [flock, herd] = ['sheepfold', 'cowshed'].map((kind) => this.g.things.some((t) => t.kind === kind)), keepGrazers = flock && herd ? sv.keepGrazers : herd ? sv.keepCows : sv.keepSheep;
     /** "Allt" leaves some wheat to sow. The girls can still send that too, with the plus button. */
     const kept = (k: string) => (CROPS[k]?.ownSeed ? Math.min(this.g.stock[k] ?? 0, seedReserve(this.g) + (rest ? eaten : 0) + sheep) : 0);
     const sum = () => {
@@ -255,7 +258,7 @@ export class UI {
       send.disabled = v <= 0;
       const left = (this.g.stock.wheat ?? 0) - (load.wheat ?? 0), seed = Math.min(this.g.stock.wheat ?? 0, seedReserve(this.g));
       feed.style.visibility = (load.wheat ?? 0) > 0 && left < eaten + seed + sheep ? 'visible' : 'hidden';
-      feed.textContent = rest && sheep ? sv.keepWinterAll : sheep && left >= seed + (rest ? 0 : eaten) ? sv.keepSheep : rest && eaten ? sv.keepWinter : left >= seed && eaten ? sv.keepFeed : eaten ? sv.keepBoth : sv.keepSeed;
+      feed.textContent = rest && sheep ? sv.keepWinterAll : sheep && left >= seed + (rest ? 0 : eaten) ? keepGrazers : rest && eaten ? sv.keepWinter : left >= seed && eaten ? sv.keepFeed : eaten ? sv.keepBoth : sv.keepSeed;
       draws.forEach((d) => d());
     };
     const set = (k: string, n: number) => { load[k] = Math.max(0, Math.min(this.g.stock[k] ?? 0, n)); sum(); };
@@ -472,26 +475,29 @@ export class UI {
       } else if (say.textContent !== text.happy && say.textContent !== sv.newHeart) say.textContent = text.rest;
       drawHearts();
     });
-    /** By hand: the wool falls off where the finger goes. */
+    const milk = ANIMALS[a.kind]?.good === 'milk', own = milk ? sv.milking : sv.shear;
+    /** By hand: the wool falls off where the finger goes, or the milk squirts into the pail. */
     const cut = h('button', { class: 'box shears', hidden: naming || !shearable(this.g, a), onclick: () => {
-      if (room(this.g, 'wool') < ANIMALS[a.kind].yield) return this.toast(sv.full(sv.goods.wool));
+      const { good, yield: n } = ANIMALS[a.kind];
+      if (room(this.g, good) < n) return this.toast(sv.full(sv.goods[good]));
       shearing = true;
       cut.style.visibility = 'hidden';
-      say.textContent = sv.shear.hint;
+      say.textContent = own.hint;
       pic.style.transform = '';
-      this.fleece(stage, pic, look, () => {
+      const done = () => {
         shearing = false; happy = 8;
-        if (this.act.shear(a.id)) say.textContent = sv.shear.done;
+        if (this.act.shear(a.id)) say.textContent = own.done;
         look = animalPicture(a, true);
         drawHearts();
-      });
-    } }, this.icon('icon.shears'), ` ${sv.shear.start}`);
+      };
+      if (milk) this.pail(stage, done); else this.fleece(stage, pic, look, done);
+    } }, this.icon(milk ? 'icon.pail' : 'icon.shears'), ` ${own.start}`);
     this.open('animal', naming ? words.naming : a.name || noName, h('div', { class: 'two' }, stage,
       h('div', { class: 'col' }, h('div', { class: 'naming' }, input, suggest), heartRow, does, say, cut, this.familyNews(a), h('div', { class: 'ends' },
         !(a.broody && clutch(this.g)) && h('button', { class: 'box green', onclick: () => this.close() }, sv.done),
         !naming && a.grow === null && h('button', { class: 'box', onclick: () => this.sellAnimal(a) }, sv.sale.open)))));
   }
-  private closeClass(a: Animal) { return `closeup ${ageOf(a) === 'chick' ? (a.kind === 'hen' ? 'chick' : 'lamb') : a.kind}`; }
+  private closeClass(a: Animal) { return `closeup ${ageOf(a) === 'chick' ? ({ hen: 'chick', sheep: 'lamb', cow: 'calf' }[a.kind] ?? '') : a.kind}`; }
 
   /** Lays the thick wool over the shorn sheep. It comes off in tufts under the finger, and `done` is called when nearly all of it is gone. */
   private fleece(stage: HTMLElement, pic: HTMLElement, look: string, done: () => void) {
@@ -528,6 +534,31 @@ export class UI {
     stage.addEventListener('pointermove', over); stage.addEventListener('pointerdown', over);
   }
 
+  /** A pail under the udder. Every stroke downwards, or every tap, gives a squirt of milk, and `done` is called when it is full. */
+  private pail(stage: HTMLElement, done: () => void) {
+    const SQUIRTS = 12, STROKE = 40;
+    const pail = this.icon('pail.0', 'milkpail');
+    stage.append(pail);
+    let n = 0, way = 0;
+    const squirt = () => {
+      if (n >= SQUIRTS) return;
+      way = 0;
+      pail.setAttribute('src', this.art.url(`pail.${Math.max(1, Math.floor((++n / SQUIRTS) * 4))}`));
+      const s = stage.getBoundingClientRect(), p = pail.getBoundingClientRect(), jet = h('i', { class: 'squirt' });
+      jet.style.cssText = `left:${p.x - s.x + p.width * (n % 2 ? 0.42 : 0.55)}px;top:${p.y - s.y - 34}px`;
+      stage.append(jet);
+      setTimeout(() => jet.remove(), 400);
+      if (n < SQUIRTS) return;
+      stage.removeEventListener('pointermove', pull); stage.removeEventListener('pointerdown', squirt);
+      setTimeout(() => { pail.remove(); done(); }, 700);
+    };
+    const pull = (e: PointerEvent) => {
+      if (!(e.buttons & 1) && e.pointerType === 'mouse') return;
+      if (e.movementY > 0 && (way += e.movementY) >= STROKE) squirt();
+    };
+    stage.addEventListener('pointermove', pull); stage.addEventListener('pointerdown', squirt);
+  }
+
   /** Asks before an animal is sold. A quick tap is not enough for yes, because it can not be undone. */
   private sellAnimal(a: Animal) {
     const words = sv.sale, own = this.words(a).sale, can = sale(this.g, a), title = words.ask(a.name || own.ask);
@@ -552,7 +583,7 @@ export class UI {
     b.addEventListener('contextmenu', (e) => e.preventDefault());
     return b;
   }
-  /** What goes on with eggs, chicks, lambs and wool. */
+  /** What goes on with eggs, young ones, wool and milk. */
   private familyNews(a: Animal): Child {
     const { helps, waits, young } = this.words(a);
     if (helps) return h('p', { class: 'dim' }, (a.kind === 'cock' ? clutch(this.g) || this.g.animals.some((q) => q.brood) : lambRoom(this.g)) ? helps : waits);
@@ -566,7 +597,7 @@ export class UI {
     if (a.brood) return bar(sv.sitting(a.brood.eggs), 1 - a.brood.left / BROOD.seconds);
     if (a.grow !== null) return bar(young!.growing, 1 - a.grow / BROOD.growing);
     if (!ANIMALS[a.kind].grazes || shearable(this.g, a)) return null;
-    return ANIMALS[a.kind].keepsIn === calendar(this.g).season ? h('p', { class: 'dim' }, sv.shear.warm) : bar(sv.shear.wait, 1 - a.left! / ANIMALS[a.kind].seconds);
+    return ANIMALS[a.kind].keepsIn === calendar(this.g).season ? h('p', { class: 'dim' }, sv.shear.warm) : bar(a.kind === 'cow' ? sv.milking.wait : sv.shear.wait, 1 - a.left! / ANIMALS[a.kind].seconds);
   }
 
   menu() {

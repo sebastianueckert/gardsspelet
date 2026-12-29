@@ -16,20 +16,23 @@ const DOWN: Record<string, string> = {
   black: 'dark', dotted: 'dark', copper: 'dark', grey: 'grey', striped: 'grey', dusk: 'grey', collar: 'grey',
   brown: 'brown', flowery: 'brown', chestnut: 'brown', speckled: 'brown',
 };
-/** A `chick` is any small one, also a lamb, and `hen` is a grown one. */
+/** A `chick` is any small one, also a lamb or a calf, and `hen` is a grown one. */
 export type Age = 'chick' | 'young' | 'hen';
 export const ageOf = (a: Animal): Age => (a.grow === null ? 'hen' : isSmall(a) ? 'chick' : 'young');
 /** The first part of the names of an animal's pictures. `close` is for the large ones; a young hen looks like a hen there. */
 export function animalPicture(a: Animal, close = false): string {
   const age = ageOf(a);
   if (a.kind === 'sheep') return age === 'chick' ? `lamb.${a.colour}` : `sheep.${a.colour}${age === 'young' && !close ? '.young' : isShorn(a) ? '.shorn' : ''}`;
+  if (a.kind === 'cow') return age === 'chick' ? `calf.${a.colour}` : `cow.${a.colour}${age === 'young' && !close ? '.young' : ''}`;
   if (a.kind !== 'hen') return a.kind;
   if (age === 'chick') return `chick.${DOWN[a.colour] ?? 'yellow'}`;
   return `hen.${a.colour}${age === 'young' && !close ? '.young' : ''}`;
 }
 
-const SHEEP: Record<Age, string> = { chick: 'lamb', young: 'sheep.young', hen: 'sheep' };
-export const shadowOf = (a: Animal) => `${a.kind === 'hen' ? ageOf(a) : a.kind === 'sheep' ? SHEEP[ageOf(a)] : a.kind}.shadow`;
+const SHADOWS: Record<string, Record<Age, string>> = {
+  hen: { chick: 'chick', young: 'young', hen: 'hen' }, sheep: { chick: 'lamb', young: 'sheep.young', hen: 'sheep' }, cow: { chick: 'calf', young: 'cow.young', hen: 'cow' },
+};
+export const shadowOf = (a: Animal) => `${SHADOWS[a.kind]?.[ageOf(a)] ?? a.kind}.shadow`;
 
 /** The plain name is the summer picture. */
 const SEASON_ORDER = ['', '.summer'];
@@ -126,7 +129,7 @@ export class Art {
     const meadow = this.pics.get(this.find('ground', season) ?? '')?.tex.source.resource as CanvasImageSource | undefined;
     if (meadow) g.drawImage(meadow, from[0], from[1], w, h, 0, 0, w, h);
     // Animals and people of one kind share a shadow, and their pictures end with the number of the frame.
-    for (const [id, x, y] of things) put(this.find(`${/^(farmer|hen|cock|chick|cat|sheep|lamb|ram)\./.exec(id)?.[1] ?? id}.shadow`, season), x, y);
+    for (const [id, x, y] of things) put(this.find(`${/^(farmer|hen|cock|chick|cat|sheep|lamb|ram|cow|calf)\./.exec(id)?.[1] ?? id}.shadow`, season), x, y);
     for (const [id, x, y] of things) {
       const frame = id.replace(/\.(\d)$/, `.${season}.$1`);
       put(frame !== id && this.pics.has(frame) ? frame : this.find(id, season), x, y);

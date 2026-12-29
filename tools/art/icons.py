@@ -275,6 +275,26 @@ def applecake():
     return c
 
 
+def cinnamonbun():
+    """A bun with cinnamon going round and round, and pearl sugar."""
+    c, D = Ic(), ramp("#7a4422", "#a4682e", "#cf9446", "#e8b868", "#f6d796")
+    c.oval(0, 3, 21, 21, D)
+    for i in range(150):
+        a, r = i * 0.105, 8.2 - i * 0.052
+        c.r(round(10 + np.cos(a) * r), round(11.4 + np.sin(a) * r * 0.86), 1 if i % 3 else 2, 1, "#6f3a22")
+    for x, y in ((5, 6), (10, 4), (15, 7), (17, 12), (13, 10), (8, 9), (4, 13), (9, 14), (14, 16), (8, 18)):
+        c.r(x, y, 2, 1, "#ffffff").r(x, y + 1, 1, 1, "#f1e4d0")
+    return c
+
+
+def pail():
+    c = Ic()
+    c.oval(3, 0, 18, 17, ICE[[0, 0, 1, 1, 2]])
+    c.a[Ic().oval(5, 2, 16, 17, ICE).a[..., 3] > 0] = 0
+    c.poly([(1, 9), (20, 9), (17, 21), (4, 21)], STEEL).r(4, 17, 13, 1, STEEL[1])
+    return c.oval(1, 6, 20, 12, STEEL[[1, 2, 3, 4, 4]]).oval(3, 7, 18, 11, WHITE[[2, 3, 4, 4, 4]], False)
+
+
 def butter():
     c = Ic()
     Y = ramp("#a8762c", "#d9a93e", "#f6d566", "#fce994", "#fff8cc")
@@ -752,7 +772,7 @@ ICONS = {
     "check": check, "cross": cross, "arrow": arrow, "move": move, "plus": plus,
     "settings": settings, "sound": sound, "sound.off": sound_off, "star": star,
     "season.spring": spring, "season.summer": summer, "season.autumn": autumn, "season.winter": winter,
-    "milk": milk, "flour": flour, "bread": bread, "carrotcake": carrotcake, "applecake": applecake, "butter": butter, "pancakes": pancakes,
+    "milk": milk, "flour": flour, "bread": bread, "carrotcake": carrotcake, "applecake": applecake, "cinnamonbun": cinnamonbun, "pail": pail, "butter": butter, "pancakes": pancakes,
 }
 
 

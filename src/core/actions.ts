@@ -1,13 +1,13 @@
 import { ANIMALS, APPLES, CROPS, FEED_ROUNDS, GOODS, GRAZING, HARVEST_EXTRA, MILL, RECIPES } from '../data/balance';
-import { applesReady, calendar, cropUnlocked, fieldsRest, forBaking, hasDrill, houseStep, mangerFill, mangerNeed, millFill, ovenFill, ovenRoom, plotJob, recipes, room, roundsLeft, seedFrom, stallJob, stallRefill, toFetch, troughCalls, troughFill, troughOf, wishReady, works, type SeedFrom } from './rules';
+import { applesReady, calendar, cropUnlocked, fieldsRest, forBaking, grazerOf, hasDrill, houseStep, mangerFill, mangerNeed, millFill, ovenFill, ovenRoom, plotJob, recipes, room, roundsLeft, seedFrom, stallJob, stallRefill, toFetch, troughCalls, troughFill, troughOf, wishReady, works, type SeedFrom } from './rules';
 import type { GameState, Thing } from './state';
 
 /** Why something can not be done now. The texts are in sv.ring. */
-export type Why = 'busy' | 'poor' | 'unripe' | 'watered' | 'rests' | 'full' | 'noHens' | 'noEggs' | 'enough' | 'noWheat' | 'keepWheat' | 'later' | 'soon' | 'counterFull' | 'noGoods' | 'noShelves' | 'wishFew' | 'noFlour' | 'grinding' | 'millFull' | 'millWheat' | 'millKeeps' | 'noSheep' | 'noWool' | 'keepsWool' | 'grass' | 'baking' | 'ovenOther' | 'ovenFull' | 'forWish' | `lack.${string}`;
+export type Why = 'busy' | 'poor' | 'unripe' | 'watered' | 'rests' | 'full' | 'noHens' | 'noEggs' | 'enough' | 'noWheat' | 'keepWheat' | 'later' | 'soon' | 'counterFull' | 'noGoods' | 'noShelves' | 'wishFew' | 'noFlour' | 'grinding' | 'millFull' | 'millWheat' | 'millKeeps' | 'noSheep' | 'noWool' | 'keepsWool' | 'grass' | 'noCows' | 'noMilk' | 'baking' | 'ovenOther' | 'ovenFull' | 'forWish' | `lack.${string}`;
 
 /** One button of the ring that opens at a thing. */
 export interface Action {
-  id: 'sow' | 'swap' | 'water' | 'harvest' | 'eggs' | 'feed' | 'pick' | 'stock' | 'coins' | 'choose' | 'grant' | 'flour' | 'grind' | 'shear' | 'winterFeed' | 'take' | 'bake';
+  id: 'sow' | 'swap' | 'water' | 'harvest' | 'eggs' | 'feed' | 'pick' | 'stock' | 'coins' | 'choose' | 'grant' | 'flour' | 'grind' | 'shear' | 'winterFeed' | 'milk' | 'feedCows' | 'take' | 'bake';
   /** Where the girl goes. The henhouse also offers to fill the trough. */
   target: number;
   /** What is sown, baked or given away. */
@@ -88,16 +88,17 @@ function millActions(g: GameState, t: Thing, queued: string[]): Action[] {
   ];
 }
 
-/** Shearing and winter food. Whichever is chosen, one visit does both. */
+/** Shearing or milking, and winter food. Whichever is chosen, one visit does both. */
 function foldActions(g: GameState, t: Thing, queued: string[]): Action[] {
-  const { good, yield: n, keepsIn, feed } = ANIMALS.sheep, { season } = calendar(g), flock = g.animals.some((a) => ANIMALS[a.kind]?.home === t.kind && works(a));
+  const { good, yield: n, keepsIn, feed } = grazerOf(t), cows = good === 'milk', { season } = calendar(g), flock = g.animals.some((a) => ANIMALS[a.kind]?.home === t.kind && works(a));
   const fetch = toFetch(g, t.kind), more = mangerFill(g, t);
-  const noWool: Why | null = !flock ? 'noSheep' : season === keepsIn ? 'keepsWool' : !fetch ? 'noWool' : queued.length ? 'busy' : room(g, good) < n ? 'full' : null;
-  const noFeed: Why | null = !flock ? 'noSheep' : season !== GRAZING.fed && season !== GRAZING.ready ? 'grass' : t.manger!.feed >= mangerNeed(g, t) ? 'enough'
+  const none = cows ? 'noCows' : 'noSheep';
+  const noWool: Why | null = !flock ? none : season === keepsIn ? 'keepsWool' : !fetch ? (cows ? 'noMilk' : 'noWool') : queued.length ? 'busy' : room(g, good) < n ? 'full' : null;
+  const noFeed: Why | null = !flock ? none : season !== GRAZING.fed && season !== GRAZING.ready ? 'grass' : t.manger!.feed >= mangerNeed(g, t) ? 'enough'
     : more <= 0 ? ((g.stock[feed] ?? 0) > 0 ? 'keepWheat' : 'noWheat') : queued.length ? 'busy' : null;
   return [
-    { id: 'shear', target: t.id, ...(noWool && { no: noWool }) },
-    { id: 'winterFeed', target: t.id, good: feed, ...(more > 0 ? { amount: more } : {}), ...(noFeed && { no: noFeed }) },
+    { id: cows ? 'milk' : 'shear', target: t.id, ...(noWool && { no: noWool }) },
+    { id: cows ? 'feedCows' : 'winterFeed', target: t.id, good: feed, ...(more > 0 ? { amount: more } : {}), ...(noFeed && { no: noFeed }) },
   ];
 }
 
