@@ -1,4 +1,4 @@
-import { START } from '../data/balance';
+import { HOUSES, START } from '../data/balance';
 
 /** Saved as is. Changing its shape means a new SAVE_VERSION and a migration in src/save/migrations.ts. */
 export interface Thing {
@@ -10,6 +10,10 @@ export interface Thing {
   crop?: { kind: string; left: number; total: number; watered: boolean } | null;
   /** Only apple trees: the time when they were last picked, null = never. */
   picked?: number | null;
+  /** Only houses that can be improved: the step in HOUSES, from 1. While it is being built, this is already the new one. */
+  level?: number;
+  /** Only houses that can be improved: seconds until the new step is ready, null = nothing is being built. */
+  building?: number | null;
 }
 export interface Animal {
   id: number;
@@ -44,12 +48,21 @@ export interface GameState {
   flags: Record<string, boolean>;
 }
 
+/** A new thing with everything its kind needs. */
+export function newThing(id: number, kind: string, x: number, y: number): Thing {
+  const t: Thing = { id, kind, x, y };
+  if (kind === 'plot') t.crop = null;
+  if (kind === 'appletree') t.picked = null;
+  if (HOUSES[kind]) { t.level = 1; t.building = null; }
+  return t;
+}
+
 export function newGame(): GameState {
   let nextId = 1;
   return {
     time: 0,
     coins: START.coins,
-    things: START.things.map((t) => ({ id: nextId++, ...t, ...(t.kind === 'plot' ? { crop: null } : t.kind === 'appletree' ? { picked: null } : {}) })),
+    things: START.things.map((t) => newThing(nextId++, t.kind, t.x, t.y)),
     animals: [],
     stock: {}, made: {}, bought: {}, earned: 0, seen: [],
     cart: null,

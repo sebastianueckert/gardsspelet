@@ -278,7 +278,7 @@ export class Crew {
     }
     const house = this.g.things.find((t) => t.kind === 'henhouse');
     if (what > 0.65 && house && this.g.animals.length) {
-      const s = sizeOf('henhouse'), y = house.y + s.h;
+      const s = sizeOf(house.kind, house.level), y = house.y + s.h;
       const edge = [0, 1, 2].map((i) => ({ x: house.x + s.w + 1, y: y + i })).filter((p) => this.free(p) && far(p, other.end) > 0.5);
       if (edge.length && slow([this.pick(edge)!], () => { q.facing = 'left'; q.rest = 5 + this.dice() * 5; })) return;
     }

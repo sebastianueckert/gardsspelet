@@ -1,11 +1,16 @@
-import { BUILDINGS, WORLD, isWild, onPath } from '../data/balance';
+import { BUILDINGS, HOUSES, WORLD, isWild, onPath } from '../data/balance';
+import type { Building } from '../data/balance';
 import type { GameState, Thing } from './state';
 
 export interface Point { x: number; y: number }
 
-export const sizeOf = (kind: string) => BUILDINGS[kind] ?? { w: 1, h: 1, solid: true, fixed: true };
+/** Houses grow when they are improved, so ask with the level when there is one. */
+export const sizeOf = (kind: string, level = 1): Building => {
+  const b = BUILDINGS[kind] ?? { w: 1, h: 1, solid: true, fixed: true }, step = level > 1 && HOUSES[kind]?.[level - 1];
+  return step ? { ...b, w: step.w, h: step.h } : b;
+};
 const covers = (t: Thing, x: number, y: number) => {
-  const s = sizeOf(t.kind);
+  const s = sizeOf(t.kind, t.level);
   return x >= t.x && y >= t.y && x < t.x + s.w && y < t.y + s.h;
 };
 export const thingAt = (g: GameState, x: number, y: number) => g.things.find((t) => covers(t, x, y));
@@ -15,7 +20,7 @@ function walkMap(things: Thing[]): Uint8Array {
   const open = new Uint8Array(WORLD.w * WORLD.h);
   for (let y = 0; y < WORLD.h; y++) for (let x = 0; x < WORLD.w; x++) open[y * WORLD.w + x] = isWild(x, y) ? 0 : 1;
   for (const t of things) {
-    const s = sizeOf(t.kind);
+    const s = sizeOf(t.kind, t.level);
     const mark = s.solid ? 0 : 2;
     for (let y = t.y; y < t.y + s.h; y++) for (let x = t.x; x < t.x + s.w; x++)
       if (x >= 0 && y >= 0 && x < WORLD.w && y < WORLD.h) open[y * WORLD.w + x] = open[y * WORLD.w + x] && mark;
@@ -27,7 +32,7 @@ export const isOpen = (things: Thing[], p: Point) => walkMap(things)[Math.round(
 
 /** Squares the farmer can stand on to work with a thing. In front of it comes first. */
 export function workSpots(t: Thing): Point[] {
-  const s = sizeOf(t.kind);
+  const s = sizeOf(t.kind, t.level);
   const spots: Point[] = [];
   const mid = t.x + Math.floor(s.w / 2);
   const row = Array.from({ length: s.w }, (_, i) => t.x + i).sort((a, b) => Math.abs(a - mid) - Math.abs(b - mid));
@@ -82,6 +87,8 @@ function reachable(things: Thing[], from: Point): Set<number> {
   return seen;
 }
 
+const levelOf = (g: GameState, id?: number) => g.things.find((t) => t.id === id)?.level ?? 1;
+
 /**
  * Where a farmer stands once the farm looks like this: on her square, or beside a building that has just been
  * put there. Null when something would be out of her reach.
@@ -105,25 +112,35 @@ export function standing(things: Thing[], from: Point): Point | null {
 
 export type PlaceProblem = 'wild' | 'taken' | 'stuck' | null;
 
-/** Can `kind` stand with its top left corner on x,y? `ignore` is the thing being moved. */
-export function placeProblem(g: GameState, kind: string, x: number, y: number, ignore?: number): PlaceProblem {
-  const s = sizeOf(kind);
+/** Can `kind` stand with its top left corner on x,y? `ignore` is the thing being moved. It keeps its size, unless `level` says otherwise. */
+export function placeProblem(g: GameState, kind: string, x: number, y: number, ignore?: number, level = levelOf(g, ignore)): PlaceProblem {
+  const s = sizeOf(kind, level);
   const others = g.things.filter((t) => t.id !== ignore);
   for (let yy = y; yy < y + s.h; yy++) for (let xx = x; xx < x + s.w; xx++) {
     if (isWild(xx, yy)) return 'wild';
     if (others.some((t) => covers(t, xx, yy))) return 'taken';
   }
   // Everything must stay reachable, so nobody gets stuck. A girl who stands in the way steps aside.
-  const after = [...others, { id: ignore ?? -1, kind, x, y }];
+  const after = [...others, { id: ignore ?? -1, kind, x, y, level }];
   return g.farmers.every((f) => standing(after, f)) ? null : 'stuck';
 }
 
 /** A free spot near a point, to start the placing from. */
-export function suggestSpot(g: GameState, kind: string, near: Point, ignore?: number): Point {
-  const s = sizeOf(kind);
+export function suggestSpot(g: GameState, kind: string, near: Point, ignore?: number, level = levelOf(g, ignore)): Point {
+  const s = sizeOf(kind, level);
   const all: (Point & { d: number })[] = [];
   for (let y = 2; y < WORLD.h; y++) for (let x = 2; x < WORLD.w; x++)
     all.push({ x, y, d: Math.hypot(x + s.w / 2 - near.x, y + s.h / 2 - near.y) + (onPath(x, y) || onPath(x + s.w - 1, y + s.h - 1) ? 100 : 0) });
   all.sort((a, b) => a.d - b.d);
-  return all.find((p) => placeProblem(g, kind, p.x, p.y, ignore) === null) ?? { x: near.x, y: near.y };
+  return all.find((p) => placeProblem(g, kind, p.x, p.y, ignore, level) === null) ?? { x: near.x, y: near.y };
+}
+
+/** Where a house can grow to `level` without leaving its place or covering anything. Its front stays where it is if possible. */
+export function growSpot(g: GameState, t: Thing, level: number): Point | null {
+  const now = sizeOf(t.kind, t.level), next = sizeOf(t.kind, level);
+  for (let up = next.h - now.h; up >= 0; up--) for (let left = 0; left <= next.w - now.w; left++) {
+    const p = { x: t.x - left, y: t.y - up };
+    if (placeProblem(g, t.kind, p.x, p.y, t.id, level) === null) return p;
+  }
+  return null;
 }

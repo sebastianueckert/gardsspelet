@@ -23,6 +23,21 @@ export const sv = {
   empty: 'Här är det tomt än så länge.',
   loadAll: 'Allt', send: 'Skicka vagnen', cartAway: 'Vagnen är på väg till byn och kommer snart tillbaka.',
   keepFeed: 'Spara lite vete till hönorna!',
+  homeFull: { henhouse: 'Hönshuset är fullt' } as Record<string, string>,
+  /** Houses that can be improved, one name for each step. */
+  houses: {
+    henhouse: {
+      name: 'Hönshuset', steps: ['Hönshus', 'Hönshus med hönsgård', 'Hönshus med torn'],
+      room: (n) => `Plats för ${n} hönor`, started: 'Nu bygger vi! Hönorna värper som vanligt.', built: (n) => `Hönshuset är klart! Här får ${n} hönor plats.`,
+    },
+    barn: {
+      name: 'Ladan', steps: ['Lada', 'Lada med skjul', 'Storlada'],
+      room: (n) => `Rymmer ${n} av varje sak`, started: 'Nu bygger vi!', built: (n) => `Ladan är klar! Den rymmer ${n} av varje sak.`,
+    },
+  } as Record<string, { name: string; steps: string[]; room: (n: number) => string; started: string; built: (n: number) => string }>,
+  improve: 'Bygg ut', improving: 'Bygger …', haveIt: 'Klart', laterStep: 'Sedan',
+  taken: (n: number, room: number) => `${n} av ${room} platser`,
+  tight: 'Här är det för trångt. Välj en ny plats för huset.',
   place: (name: string) => `Ställ ${name.toLowerCase()} här?`,
   placeProblem: {
     wild: 'Här går det inte att bygga', taken: 'Här står redan något', stuck: 'Då kommer man inte fram',

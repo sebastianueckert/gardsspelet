@@ -1,11 +1,11 @@
 import {
   ANIMALS, APPLES, CART_SECONDS, CROPS, DRY, FIRST_CROP_SECONDS, FULL_TRUST_BONUS_EVERY, FULL_WINTER_FROM_YEAR, GOODS, GROWTH,
-  HARVEST_EXTRA, HEN_COLOURS, INDOOR_WORK, MARKETS, MAX_TRUST, PET_REST,
-  SEASONS, SEASON_SECONDS, SHOP, STALL_BONUS, STORAGE_BARN, STORAGE_BASE, TRUST_FEED, TRUST_PER_HEART, TRUST_PET, WATER_BONUS, WINTER_PET,
-  type Season,
+  HARVEST_EXTRA, HEN_COLOURS, HOUSES, INDOOR_WORK, MARKETS, MAX_TRUST, PET_REST,
+  SEASONS, SEASON_SECONDS, SHOP, STALL_BONUS, STORAGE_BASE, TRUST_FEED, TRUST_PER_HEART, TRUST_PET, WATER_BONUS, WINTER_PET,
+  type HouseStep, type Season,
 } from '../data/balance';
 import { placeProblem, sizeOf, standing } from './grid';
-import type { Animal, GameState, Thing } from './state';
+import { newThing, type Animal, type GameState, type Thing } from './state';
 
 /** Things worth showing on the screen. The rules never draw anything themselves. */
 export type GameEvent =
@@ -15,6 +15,8 @@ export type GameEvent =
   | { type: 'full'; good: string }
   | { type: 'hungry' }
   | { type: 'coins'; amount: number }
+  /** An improved house is ready. */
+  | { type: 'built'; thing: number }
   | { type: 'season'; season: Season; year: number }
   /** Good days at the market or dry weather begin, null = they are over. */
   | { type: 'days'; days: string | null };
@@ -53,7 +55,14 @@ export function growth(g: GameState, crop: { kind: string; watered: boolean }): 
 }
 
 export const has = (g: GameState, item: string) => (g.bought[item] ?? 0) > 0;
-export const capacity = (g: GameState) => (has(g, 'barn') ? STORAGE_BARN : STORAGE_BASE);
+
+/** The step of a house that is in use. While the next one is being built, that is still the old one. */
+export const houseStep = (t: Thing): HouseStep | undefined => HOUSES[t.kind]?.[(t.level ?? 1) - (t.building ? 2 : 1)];
+/** How many animals have a place in this kind of house. */
+export const places = (g: GameState, home: string) => g.things.reduce((n, t) => n + (t.kind === home ? houseStep(t)?.room ?? 0 : 0), 0);
+export const living = (g: GameState, home: string) => g.animals.filter((a) => ANIMALS[a.kind]?.home === home).length;
+
+export const capacity = (g: GameState) => places(g, 'barn') || STORAGE_BASE;
 export const room = (g: GameState, good: string) => Math.max(0, capacity(g) - (g.stock[good] ?? 0));
 export const hearts = (a: Animal) => Math.min(MAX_TRUST, 1 + Math.floor(a.trust / TRUST_PER_HEART));
 export const cropUnlocked = (g: GameState, crop: string) => !!CROPS[crop] && (!CROPS[crop].needs || has(g, CROPS[crop].needs!));
@@ -74,6 +83,10 @@ export function tick(g: GameState, dt: number): GameEvent[] {
   for (const a of g.animals) {
     if (a.left !== null && a.left > 0) a.left = Math.max(0, a.left - dt);
     if (a.petRest > 0) a.petRest = Math.max(0, a.petRest - dt);
+  }
+  for (const t of g.things) if (t.building) {
+    t.building = Math.max(0, t.building - dt) || null;
+    if (!t.building) ev.push({ type: 'built', thing: t.id });
   }
   if (g.cart) {
     g.cart.left -= dt;
@@ -227,16 +240,22 @@ export function sell(g: GameState, load: Record<string, number>): boolean {
   return true;
 }
 
-export type ShopStatus = 'ready' | 'poor' | 'later' | 'locked' | 'soldout';
+/** 'full' means that there is no place for another animal. */
+export type ShopStatus = 'ready' | 'poor' | 'later' | 'locked' | 'soldout' | 'full';
 export function shopStatus(g: GameState, item: string): ShopStatus {
   const s = SHOP[item];
-  const n = g.bought[item] ?? 0;
-  if (n >= s.costs.length) return 'soldout';
+  if (s.gives.kind === 'animal') {
+    const home = ANIMALS[s.gives.id].home;
+    if (living(g, home) >= places(g, home)) return 'full';
+  } else if ((g.bought[item] ?? 0) >= s.costs.length) return 'soldout';
   if (seasonIndex(g) < s.fromSeason) return 'later';
   if (Object.entries(s.needs).some(([k, v]) => (g.made[k] ?? 0) < v)) return 'locked';
-  return g.coins >= s.costs[n] ? 'ready' : 'poor';
+  return g.coins >= shopPrice(g, item) ? 'ready' : 'poor';
 }
-export const shopPrice = (g: GameState, item: string) => SHOP[item].costs[g.bought[item] ?? 0] ?? 0;
+export const shopPrice = (g: GameState, item: string) => {
+  const { costs, gives } = SHOP[item], n = g.bought[item] ?? 0;
+  return costs[gives.kind === 'animal' ? Math.min(n, costs.length - 1) : n] ?? 0;
+};
 
 /** Whoever stands where something has just been put steps aside. */
 const stepAside = (g: GameState) => { for (const f of g.farmers) Object.assign(f, standing(g.things, f)); };
@@ -248,8 +267,7 @@ export function buy(g: GameState, item: string, at?: { x: number; y: number }): 
   let result: Thing | Animal | true = true;
   if (gives.kind === 'building') {
     if (!at || placeProblem(g, gives.id, at.x, at.y)) return null;
-    const t: Thing = { id: g.nextId++, kind: gives.id, x: at.x, y: at.y };
-    if (gives.id === 'plot') t.crop = null;
+    const t = newThing(g.nextId++, gives.id, at.x, at.y);
     g.things.push(t);
     stepAside(g);
     result = t;
@@ -271,6 +289,31 @@ export function move(g: GameState, id: number, x: number, y: number): boolean {
   const t = g.things.find((q) => q.id === id);
   if (!t || sizeOf(t.kind).fixed || placeProblem(g, t.kind, x, y, id)) return false;
   t.x = x; t.y = y;
+  stepAside(g);
+  return true;
+}
+
+/** The step that comes after the one a house has, or is getting. Undefined when there is no more. */
+export const nextStep = (t: Thing): HouseStep | undefined => HOUSES[t.kind]?.[t.level ?? 1];
+export type HouseStatus = 'ready' | 'poor' | 'locked' | 'building' | 'done';
+export function houseStatus(g: GameState, t: Thing): HouseStatus {
+  const next = nextStep(t);
+  if (t.building) return 'building';
+  if (!next) return 'done';
+  if (Object.entries(next.needs).some(([k, v]) => (g.made[k] ?? 0) < v)) return 'locked';
+  return g.coins >= next.cost ? 'ready' : 'poor';
+}
+
+/** Starts building the next step of a house, with its top left corner at `at`. See growSpot for a place around the old house. */
+export function improve(g: GameState, id: number, at: { x: number; y: number }): boolean {
+  const t = g.things.find((q) => q.id === id);
+  if (!t || houseStatus(g, t) !== 'ready') return false;
+  const step = nextStep(t)!, level = (t.level ?? 1) + 1;
+  if (placeProblem(g, t.kind, at.x, at.y, id, level)) return false;
+  g.coins -= step.cost;
+  t.x = at.x; t.y = at.y;
+  t.level = level;
+  t.building = step.seconds;
   stepAside(g);
   return true;
 }
