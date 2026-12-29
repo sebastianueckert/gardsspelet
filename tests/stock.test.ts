@@ -26,7 +26,7 @@ it('tells the screen about every change of the stock', () => {
     if (i % 50 === 0) hear(grantWish(g, stall.id));
     if (i === 3900) hear(sellAnimal(g, g.animals[0].id));
   }
-  for (const way of ['plot+', 'plot-', 'henhouse+', 'henhouse-', 'cart-', 'stall-', 'stall+', 'appletree+']) expect(from, way).toContain(way);
+  for (const way of ['plot+', 'plot-', 'henhouse+', 'trough-', 'cart-', 'stall-', 'stall+', 'appletree+']) expect(from, way).toContain(way);
 });
 
 it('knows when there is hardly any room and when there is too little', () => {

@@ -1,10 +1,10 @@
 import {
-  ANIMALS, ANIMAL_PRICES, APPLES, BROOD, CART_SECONDS, CROPS, DRY, FIELD_JOIN, FIRST_CROP_SECONDS, FULL_TRUST_BONUS_EVERY, FULL_WINTER_FROM_YEAR, GOODS, GROWTH,
-  HARVEST_EXTRA, HEN_COLOURS, homeOf, HOUSES, INDOOR_WORK, KEEP_FEED_ROUNDS, MARKETS, MAX_TRUST, MIX, NEARLY_FULL, PET_REST, ROUND_JOIN,
+  ANIMALS, ANIMAL_PRICES, APPLES, BROOD, CART_SECONDS, CROPS, DRY, FEED_ROUNDS, FIELD_JOIN, FIRST_CROP_SECONDS, FIRST_EGGS, FULL_TRUST_BONUS_EVERY, FULL_WINTER_FROM_YEAR, GOODS, GROWTH,
+  HARVEST_EXTRA, HEN_COLOURS, homeOf, HOUSES, INDOOR_WORK, KEEP_FEED_ROUNDS, MARKETS, MAX_TRUST, MIX, NEARLY_FULL, NEST_ROUNDS, PET_REST, ROUND_JOIN,
   SALES, SEASONS, SEASON_SECONDS, SEED_DRILL, SEED_KEPT, SHOP, STALL_CALLS, STORAGE_BASE, TRUST_FEED, TRUST_PER_HEART, TRUST_PET, WATER_BONUS, WINTER_PET, WISHES,
   type HouseStep, type Sales, type Season,
 } from '../data/balance';
-import { hasLand, placeProblem, sizeOf, standing } from './grid';
+import { hasLand, placeProblem, sizeOf, standing, suggestSpot } from './grid';
 import { newAnimal, newThing, type Animal, type GameState, type Thing } from './state';
 
 /** Things worth showing on the screen. The rules never draw anything themselves. */
@@ -17,7 +17,10 @@ export type GameEvent =
   | { type: 'sown'; thing: number; crop: string; seed: SeedFrom; drill: boolean }
   /** Not enough coins for the seed, so the field stays bare. */
   | { type: 'noseed'; crop: string }
+  /** A girl has filled the trough. */
   | { type: 'fed'; thing: number; amount: number }
+  /** These animals eat from the trough now. */
+  | { type: 'ate'; thing: number; animals: number[] }
   | { type: 'full'; good: string }
   /** A hen with five hearts has laid her extra egg. `first` is the very first one on the farm. */
   | { type: 'golden'; animal: number; thing: number; first: boolean }
@@ -85,6 +88,9 @@ export function growth(g: GameState, crop: { kind: string; watered: boolean }): 
   return (speed[crop.kind] ?? speed.all) * (specialDays(g) === 'dry' && !crop.watered ? DRY.growth : 1);
 }
 
+/** What lies in the trough. */
+const TROUGH_GOOD = ANIMALS.hen.feed;
+
 export const has = (g: GameState, item: string) => (g.bought[item] ?? 0) > 0;
 
 /** The step of a house that is in use. While the next one is being built, that is still the old one. */
@@ -98,15 +104,33 @@ export const freePlaces = (g: GameState, home: string) => Math.max(0, places(g, 
 
 /** Full grown, gives goods and does not sit on eggs: an animal that is fed and collected from. */
 export const works = (a: Animal) => !!ANIMALS[a.kind] && a.grow === null && !a.brood;
-/** Does a tap on the house give the girls something to do? */
-export const needsCare = (g: GameState, home: string) => g.animals.some((a) => works(a) && ANIMALS[a.kind].home === home && (a.left === 0 || a.left === null));
+/** Is there something to fetch in the house? Also from a hen who has begun to sit in the meantime. */
+export const toFetch = (g: GameState, home: string) => g.animals.some((a) => a.waiting > 0 && ANIMALS[a.kind]?.home === home);
+/** Is a trip to the house worth it? Not for every egg: some animal can not go on before its goods are fetched. */
+export const homeCalls = (g: GameState, home: string) =>
+  toFetch(g, home) && ((g.made.egg ?? 0) < FIRST_EGGS || g.animals.some((a) => ANIMALS[a.kind]?.home === home && a.waiting > 0 && !(a.left! > 0)));
+
+export const troughOf = (g: GameState) => g.things.find((t) => t.kind === 'trough');
+/** What all the animals eat in one round. */
+export const oneRound = (g: GameState) => g.animals.reduce((n, a) => n + (works(a) ? ANIMALS[a.kind].feedAmount : 0), 0);
+/** How much of a good to keep at home for this many rounds, besides what lies in the trough. */
+export const feedNeeded = (g: GameState, good: string, rounds: number) =>
+  Object.values(ANIMALS).some((k) => k.feed === good) ? Math.max(0, oneRound(g) * rounds - (troughOf(g)?.feed ?? 0)) : 0;
+/** How many rounds of food are left, 0 to FEED_ROUNDS. */
+export const roundsLeft = (g: GameState, feed: number) => (feed <= 0 ? 0 : Math.min(FEED_ROUNDS, Math.ceil(feed / Math.max(1, oneRound(g)))));
+/** The next round would leave somebody hungry, so it is time to fill the trough. */
+export const troughCalls = (g: GameState) => oneRound(g) > 0 && (troughOf(g)?.feed ?? 0) < oneRound(g);
+/** How much a girl would put in now. The next round comes before everything else, the rest leaves the wheat to sow. */
+export function troughFill(g: GameState): number {
+  const round = oneRound(g), feed = troughOf(g)?.feed ?? 0, have = g.stock[TROUGH_GOOD] ?? 0;
+  return Math.max(0, Math.min(round * FEED_ROUNDS - feed, Math.max(Math.min(have, round - feed), have - seedReserve(g))));
+}
 
 export const capacity = (g: GameState) => places(g, 'barn') || STORAGE_BASE;
 export const room = (g: GameState, good: string) => Math.max(0, capacity(g) - (g.stock[good] ?? 0));
-/** Wheat for one meal for the animals and for the bare fields. */
-const soonNeeded = (g: GameState, good: string) => mealOf(g, good)
+/** What the trough lacks for the next round, and the seed for the bare fields. */
+const soonNeeded = (g: GameState, good: string) => feedNeeded(g, good, 1)
   + (CROPS[good]?.ownSeed ?? 0) * Math.min(seedReserve(g), g.things.filter((t) => t.kind === 'plot' && !t.crop).length);
-const mealOf = (g: GameState, good: string) => g.animals.reduce((n, a) => n + (works(a) && ANIMALS[a.kind].feed === good ? ANIMALS[a.kind].feedAmount : 0), 0);
 /** What is worth knowing about the stock of a good: there is hardly any room for more, or too little for what comes next. */
 export function stockNote(g: GameState, good: string): 'full' | 'nearly' | 'low' | null {
   const left = room(g, good);
@@ -131,10 +155,10 @@ export function tick(g: GameState, dt: number, dice: () => number = Math.random)
   if (days !== daysBefore) ev.push({ type: 'days', days });
   for (const t of g.things) if (t.crop && t.crop.left > 0) t.crop.left = Math.max(0, t.crop.left - dt * growth(g, t.crop));
   for (const a of g.animals) {
-    if (a.left !== null && a.left > 0 && works(a)) a.left = Math.max(0, a.left - dt);
+    if (a.left !== null && a.left > 0 && works(a) && !(a.left = Math.max(0, a.left - dt))) a.waiting++;
     if (a.petRest > 0) a.petRest = Math.max(0, a.petRest - dt);
   }
-  ev.push(...family(g, dt));
+  ev.push(...family(g, dt), ...eat(g));
   for (const t of g.things) if (t.building) {
     t.building = Math.max(0, t.building - dt) || null;
     if (!t.building) ev.push({ type: 'built', thing: t.id });
@@ -308,15 +332,17 @@ export function pickApples(g: GameState, id: number): GameEvent[] {
 }
 
 /** What the farmer would do at a thing right now, null means nothing. */
-export function jobAt(g: GameState, t: Thing): 'sow' | 'water' | 'harvest' | 'feed' | 'stock' | null {
+export function jobAt(g: GameState, t: Thing): 'sow' | 'water' | 'harvest' | 'collect' | 'feed' | 'stock' | null {
   if (t.kind === 'plot') return plotJob(g, t);
   if (t.kind === 'appletree') return applesReady(g, t) ? 'harvest' : null;
   if (t.shop) return stallJob(g, t) ? 'stock' : null;
-  return 'feed';
+  if (t.kind === 'trough') return troughFill(g) > 0 ? 'feed' : null;
+  return toFetch(g, t.kind) || (troughCalls(g) && troughFill(g) > 0) ? 'collect' : null;
 }
 export function workAt(g: GameState, t: Thing, seed: string | null): GameEvent[] {
   if (t.kind === 'plot') return workPlot(g, t.id, seed);
   if (t.shop) return workStall(g, t.id);
+  if (t.kind === 'trough') return fillTrough(g);
   return t.kind === 'appletree' ? pickApples(g, t.id) : workHome(g, t.id);
 }
 
@@ -330,49 +356,68 @@ function joinRound(g: GameState, kind: string): number {
   return others >= seconds * ROUND_JOIN ? others : seconds;
 }
 
-/** How much lies ready from an animal, with the extra one for five hearts. */
+/** Every hungry animal that has room for more goods eats from the trough, as long as there is something in it. */
+function eat(g: GameState): GameEvent[] {
+  const trough = troughOf(g), ate: number[] = [], closer: number[] = [];
+  if (!trough) return [];
+  for (const a of g.animals) {
+    if (!works(a) || a.left! > 0) continue;
+    const { feedAmount } = ANIMALS[a.kind];
+    if (a.waiting >= NEST_ROUNDS) { a.left = 0; continue; }
+    a.left = null;
+    if (trough.feed! < feedAmount) continue;
+    trough.feed! -= feedAmount;
+    a.left = joinRound(g, a.kind);
+    const before = hearts(a);
+    a.trust += TRUST_FEED;
+    if (hearts(a) > before) closer.push(a.id);
+    ate.push(a.id);
+  }
+  return [...(ate.length ? [{ type: 'ate' as const, thing: trough.id, animals: ate }] : []), ...closer.map((animal) => ({ type: 'heart' as const, animal }))];
+}
+
+/** A girl puts wheat in the trough, as much as there is room for or as much as there is. */
+export function fillTrough(g: GameState): GameEvent[] {
+  const trough = troughOf(g);
+  if (!trough) return [];
+  const amount = troughFill(g);
+  if (!amount) return troughCalls(g) ? [{ type: 'hungry' }] : [];
+  trough.feed! += amount;
+  g.flags.troughFilled = true;
+  return [{ type: 'fed', thing: trough.id, amount }, store(g, TROUGH_GOOD, -amount, trough.id), ...eat(g)];
+}
+
+/** How much lies ready from an animal in the next round, with the extra one for five hearts. */
 const laid = (a: Animal) => ANIMALS[a.kind].yield + (hearts(a) === MAX_TRUST && (a.collected + 1) % FULL_TRUST_BONUS_EVERY === 0 ? 1 : 0);
 
-/** Collects from every animal of the house and feeds the hungry ones. */
+/** Fetches everything that the animals of the house have ready, and fills the trough if it is empty. */
 export function workHome(g: GameState, id: number): GameEvent[] {
   const home = g.things.find((t) => t.id === id);
   if (!home) return [];
   const ev: GameEvent[] = [];
-  const got: Record<string, number> = {}, eaten: Record<string, number> = {};
-  const golden: number[] = [], closer: number[] = [];
-  let fed = 0, hungry = false, full = '';
+  const got: Record<string, number> = {};
+  const golden: number[] = [];
+  let full = '';
   for (const a of g.animals) {
     const k = ANIMALS[a.kind];
-    if (!works(a) || k.home !== home.kind) continue;
-    if (a.left === 0) {
-      if (room(g, k.good) < k.yield) { full = k.good; continue; }
+    if (k?.home !== home.kind) continue;
+    while (a.waiting > 0) {
+      if (room(g, k.good) < k.yield) { full = k.good; break; }
       const n = Math.min(room(g, k.good), laid(a));
       add(g.stock, k.good, n);
       add(g.made, k.good, n);
       add(got, k.good, n);
       if (n > k.yield) golden.push(a.id);
       a.collected++;
-      a.left = null;
-    }
-    if (a.left === null) {
-      if ((g.stock[k.feed] ?? 0) >= k.feedAmount) {
-        g.stock[k.feed] -= k.feedAmount;
-        add(eaten, k.feed, k.feedAmount);
-        a.left = joinRound(g, a.kind);
-        const before = hearts(a);
-        a.trust += TRUST_FEED;
-        if (hearts(a) > before) closer.push(a.id);
-        fed++;
-      } else hungry = true;
+      a.waiting--;
     }
   }
   for (const good in got) ev.push({ type: 'gain', good, amount: got[good], thing: id }, { type: 'stock', good, amount: got[good], thing: id });
-  for (const good in eaten) ev.push({ type: 'stock', good, amount: -eaten[good], thing: id });
-  if (fed) ev.push({ type: 'fed', thing: id, amount: fed });
   if (full) ev.push({ type: 'full', good: full });
-  if (hungry) ev.push({ type: 'hungry' });
   for (const animal of golden) { ev.push({ type: 'golden', animal, thing: id, first: !g.flags.golden }); g.flags.golden = true; }
-  for (const animal of closer) ev.push({ type: 'heart', animal });
+  ev.push(...eat(g));
+  // She does not walk past an empty trough, so one tap is enough for the whole round.
+  if (troughCalls(g)) ev.push(...fillTrough(g));
   return ev;
 }
 
@@ -406,9 +451,11 @@ export function sellAnimal(g: GameState, id: number): GameEvent[] | null {
   const a = g.animals.find((x) => x.id === id);
   if (!a || sale(g, a) !== 'ok') return null;
   const ev: GameEvent[] = [], coins = animalPrice(a), thing = g.things.find((t) => t.kind === homeOf(a.kind))?.id ?? 0;
-  if (a.left === 0 && works(a)) {
+  if (a.waiting > 0) {
     // Her eggs stay on the farm, also when the storage is full.
-    const { good } = ANIMALS[a.kind], amount = laid(a);
+    const { good } = ANIMALS[a.kind];
+    let amount = 0;
+    for (; a.waiting > 0; a.waiting--) { amount += laid(a); a.collected++; }
     add(g.made, good, amount);
     ev.push({ type: 'gain', good, amount, thing }, store(g, good, amount, thing));
   }
@@ -446,7 +493,7 @@ export const salesOf = (t: Thing): Sales => SALES[(t.level ?? 1) - (t.building ?
 export const stallPrice = (g: GameState, t: Thing, good: string) => Math.round(price(g, good) * salesOf(t).pays);
 /** How many of a good may leave the storage for the stall: the animals' feed and the wheat to sow stay at home. */
 function spare(g: GameState, good: string): number {
-  return Math.max(0, (g.stock[good] ?? 0) - mealOf(g, good) * KEEP_FEED_ROUNDS - (CROPS[good]?.ownSeed ? seedReserve(g) : 0));
+  return Math.max(0, (g.stock[good] ?? 0) - feedNeeded(g, good, KEEP_FEED_ROUNDS) - (CROPS[good]?.ownSeed ? seedReserve(g) : 0));
 }
 const refill = (g: GameState, t: Thing, good: string) => Math.max(0, Math.min(houseStep(t)!.room - (t.shop!.goods[good] ?? 0), spare(g, good)));
 const unwanted = (t: Thing) => Object.keys(t.shop!.goods).filter((k) => t.shop!.goods[k] > 0 && !t.shop!.shelves.includes(k));
@@ -576,10 +623,36 @@ export function buy(g: GameState, item: string, at?: { x: number; y: number }): 
   return result;
 }
 
+/** The best place for the trough near a henhouse. Only when the whole yard is full it stands somewhere else. */
+function troughSpot(g: GameState, home: Thing, ignore?: number) {
+  const s = sizeOf(home.kind, home.level), near = { x: home.x + s.w + 1, y: home.y + s.h - 0.5 };
+  const spot = suggestSpot(g, 'trough', near, ignore);
+  return placeProblem(g, 'trough', spot.x, spot.y, ignore) ? suggestSpot(g, 'trough', near, ignore, 1, true) : spot;
+}
+/** The henhouse has moved or grown: the trough comes along to the same side of it, or steps aside. */
+function followHome(g: GameState, home: Thing, from: { x: number; y: number }): void {
+  const t = troughOf(g);
+  if (!t) return;
+  const fits = (p: { x: number; y: number }) => placeProblem(g, 'trough', p.x, p.y, t.id) === null;
+  const same = { x: t.x + home.x - from.x, y: t.y + home.y - from.y };
+  Object.assign(t, fits(same) ? same : fits(t) ? { x: t.x, y: t.y } : troughSpot(g, home, t.id));
+}
+/** A farm from the time before the trough gets one, on free ground. It is full, as a gift. */
+export function addTrough(g: GameState): void {
+  const home = g.things.find((t) => t.kind === 'henhouse');
+  if (!home || troughOf(g)) return;
+  const at = troughSpot(g, home), t = newThing(g.nextId++, 'trough', at.x, at.y);
+  t.feed = oneRound(g) * FEED_ROUNDS;
+  g.things.push(t);
+  stepAside(g);
+}
+
 export function move(g: GameState, id: number, x: number, y: number): boolean {
   const t = g.things.find((q) => q.id === id);
   if (!t || sizeOf(t.kind).fixed || placeProblem(g, t.kind, x, y, id)) return false;
+  const from = { x: t.x, y: t.y };
   t.x = x; t.y = y;
+  if (t.kind === 'henhouse') followHome(g, t, from);
   stepAside(g);
   return true;
 }
@@ -611,8 +684,10 @@ export function improve(g: GameState, id: number, at: { x: number; y: number }):
   if (placeProblem(g, t.kind, at.x, at.y, id, level)) return false;
   g.coins -= step.cost;
   if (g.savingFor === `${t.kind}.${level}`) g.savingFor = null;
+  const from = { x: t.x, y: t.y };
   t.x = at.x; t.y = at.y;
   t.level = level;
+  if (t.kind === 'henhouse') followHome(g, t, from);
   t.building = step.seconds;
   stepAside(g);
   return true;

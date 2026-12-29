@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { newAnimal, newGame } from '../src/core/state';
-import { hearts, move, pet, workHome } from '../src/core/rules';
+import { fillTrough, hearts, move, pet, workHome } from '../src/core/rules';
 import { sizeOf, thingAt } from '../src/core/grid';
 import { FULL_TRUST_BONUS_EVERY, TRUST_PER_HEART } from '../src/data/balance';
 import { sv } from '../src/data/sv';
@@ -83,19 +83,18 @@ describe('the hearts of a hen', () => {
   it('five: the extra egg is golden brown, and the first one is told about', () => {
     const g = newGame(), home = g.things.find((t) => t.kind === 'henhouse')!;
     const a = newAnimal(99, 'hen', 'white'); a.trust = TRUST_PER_HEART * 4; g.animals.push(a); g.stock.wheat = 100;
-    workHome(g, home.id);
     const golden: boolean[] = []; let eggs = 0;
     for (let i = 0; i < FULL_TRUST_BONUS_EVERY * 2; i++) {
-      a.left = 0;
+      a.waiting = 1;
       for (const e of workHome(g, home.id)) { if (e.type === 'golden') golden.push(e.first); if (e.type === 'gain') eggs += e.amount; }
     }
     expect(golden).toEqual([true, false]);
     expect(eggs).toBe(FULL_TRUST_BONUS_EVERY * 4 + 2); expect(g.stock.egg).toBe(eggs);
   });
   it('every new heart is told about, and feeding shows it too', () => {
-    const g = newGame(), home = g.things.find((t) => t.kind === 'henhouse')!, a = newAnimal(99, 'hen', 'white');
+    const g = newGame(), a = newAnimal(99, 'hen', 'white');
     g.animals.push(a); g.stock.wheat = 100; a.trust = TRUST_PER_HEART - 1;
-    expect(workHome(g, home.id)).toContainEqual({ type: 'heart', animal: 99 });
+    expect(fillTrough(g)).toContainEqual({ type: 'heart', animal: 99 });
     expect(hearts(a)).toBe(2);
     pet(g, 99); expect(hearts(a)).toBe(2);
     for (const n of [2, 3, 4, 5]) expect(sv.heartDoes[n]).toBeTruthy();

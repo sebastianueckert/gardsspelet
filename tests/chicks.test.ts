@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { newAnimal, newGame, type Animal, type GameState } from '../src/core/state';
-import { buy, clutch, freePlaces, jobAt, letSit, living, needsCare, pet, shopStatus, tick, workHome, works } from '../src/core/rules';
+import { buy, clutch, freePlaces, jobAt, letSit, living, pet, shopStatus, tick, toFetch, troughOf, workHome, works } from '../src/core/rules';
 import { BROOD, HATCH_COLOURS, HEN_COLOURS, MIX, SEASON_SECONDS } from '../src/data/balance';
+import { care } from './helpers';
 
 const home = (g: GameState) => g.things.find((t) => t.kind === 'henhouse')!;
 /** A farm in the spring of year 2. */
@@ -43,8 +44,8 @@ describe('the cock', () => {
     const g = farm(0), cock = g.animals[0];
     expect(pet(g, cock.id)).toBe(false);
     expect(cock.trust).toBe(0);
-    expect(needsCare(g, 'henhouse')).toBe(false);
-    expect(workHome(g, home(g).id)).toEqual([]);
+    expect(toFetch(g, 'henhouse')).toBe(false);
+    expect([...workHome(g, home(g).id), ...care(g)]).toEqual([]);
     expect(g.stock.wheat).toBe(40);
   });
 });
@@ -56,11 +57,12 @@ describe('a hen who would like to sit', () => {
   });
   it('asks once and waits for the answer as long as it takes, and lays meanwhile', () => {
     const g = farm(2);
-    workHome(g, home(g).id);
+    care(g);
     expect(run(g, 900).filter((e) => e.type === 'broody')).toHaveLength(1);
     expect(works(asking(g)!)).toBe(true);
-    workHome(g, home(g).id);
-    expect(g.stock.egg).toBe(4);
+    care(g);
+    // Two hens, and two rounds of two eggs have room in the straw.
+    expect(g.stock.egg).toBe(8);
     expect(asking(g)).toBeDefined();
   });
   it('is not asked for again at once after a no', () => {
@@ -74,7 +76,6 @@ describe('a hen who would like to sit', () => {
   });
   it('is the one who trusts the girls most, and then it is the turn of another one', () => {
     const g = farm(3);
-    g.stock.wheat = 0;
     home(g).level = 3;
     g.animals[1].trust = 30;
     const first = hatch(g);
@@ -119,11 +120,12 @@ describe('sitting', () => {
     letSit(g, hen.id, true);
     expect(hen.brood!.eggs).toBe(2);
     expect(shopStatus(g, 'hen')).toBe('full');
-    workHome(g, home(g).id);
-    expect(g.stock.wheat).toBe(38);
+    care(g);
+    // Food for four rounds, for the one who does not sit.
+    expect(troughOf(g)!.feed).toBe(8);
     expect([hen.left, other.left]).toEqual([null, 100]);
-    expect(needsCare(g, 'henhouse')).toBe(false);
-    expect(jobAt(g, home(g))).toBe('feed');
+    expect(toFetch(g, 'henhouse')).toBe(false);
+    expect(jobAt(g, home(g))).toBeNull();
   });
   it('gives chicks that cost nothing and never more than there is room for', () => {
     for (const [hens, want] of [[1, 3], [2, 2], [3, 1]]) {
@@ -153,7 +155,7 @@ describe('chicks', () => {
     const g = farm(1), hen = g.animals[0];
     hatch(g);
     run(g, BROOD.growing - 30);
-    workHome(g, home(g).id);
+    care(g);
     run(g, 31);
     for (const a of g.animals.filter(works)) expect(a.left).toBe(hen.left);
   });

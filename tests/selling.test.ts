@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { newGame, type GameState } from '../src/core/state';
+import { newGame, type Animal, type GameState } from '../src/core/state';
 import { animalPrice, buy, hearts, letSit, living, room, sale, sellAnimal, shopStatus, tick, workHome } from '../src/core/rules';
 import { ANIMALS, ANIMAL_PRICES, BROOD, COMPANIONS, MAX_TRUST, SEASON_SECONDS, SHOP, TRUST_PER_HEART, WORLD } from '../src/data/balance';
 import { decode, encode } from '../src/save/store';
+import { care } from './helpers';
 import { Neighbours } from '../src/view/neighbours';
 
 const home = (g: GameState) => g.things.find((t) => t.kind === 'henhouse')!;
@@ -44,7 +45,7 @@ describe('selling an animal', () => {
   });
   it('keeps the eggs that are ready, also when the storage is full', () => {
     const g = farm(1), [a] = g.animals;
-    workHome(g, home(g).id);
+    care(g);
     run(g, 100);
     g.stock.egg = 60;
     expect(room(g, 'egg')).toBe(0);
@@ -52,6 +53,11 @@ describe('selling an animal', () => {
     expect(hearts(a)).toBe(5);
     expect(sellAnimal(g, a.id)![0]).toMatchObject({ type: 'gain', good: 'egg', amount: 3 });
     expect([g.stock.egg, g.made.egg]).toEqual([63, 102]);
+    // Two rounds in the straw, and only one of them has the extra egg.
+    const b = buy(g, 'hen') as Animal;
+    care(g); run(g, 200);
+    b.trust = 40; b.collected = 2;
+    expect(sellAnimal(g, b.id)![0]).toMatchObject({ type: 'gain', amount: 5 });
   });
   it('lets the cock go, and another one can come', () => {
     const g = farm(1, true), cock = g.animals[1];

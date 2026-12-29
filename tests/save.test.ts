@@ -4,7 +4,8 @@ import { newGame } from '../src/core/state';
 import { SAVE_VERSION, upgrade } from '../src/save/migrations';
 import { Store, decode, encode } from '../src/save/store';
 import { BUILDINGS, CROPS, GOODS, SHOP } from '../src/data/balance';
-import { findPath, workSpots } from '../src/core/grid';
+import { troughCalls, troughOf } from '../src/core/rules';
+import { findPath, placeProblem, workSpots } from '../src/core/grid';
 import { MemoryBox } from './helpers';
 
 const farm = (coins: number) => Object.assign(newGame(), { coins });
@@ -79,7 +80,15 @@ describe('upgrades', () => {
     expect(state.coins).toBe(old.coins);
     expect(state.time).toBe(old.time);
     expect(state.animals.map((a) => [a.name, a.trust])).toEqual(old.animals.map((a: any) => [a.name, a.trust]));
-    expect(state.things.length).toBe(old.things.length);
+    // Nothing that was placed has moved or is covered. Older farms have got a trough, full for the hens there are.
+    for (const t of old.things) expect(state.things.find((q) => q.id === t.id)).toMatchObject({ kind: t.kind, x: t.x, y: t.y });
+    const had = old.things.some((t: any) => t.kind === 'trough'), trough = troughOf(state)!;
+    expect(state.things.length).toBe(old.things.length + (had ? 0 : 1));
+    expect(placeProblem(state, 'trough', trough.x, trough.y, trough.id)).toBeNull();
+    expect(troughCalls(state)).toBe(false);
+    expect(new Set(state.things.map((t) => t.id)).size).toBe(state.things.length);
+    // Eggs that were ready are still there.
+    for (const [i, a] of old.animals.entries()) if (a.left === 0 && a.waiting === undefined) expect(state.animals[i].waiting).toBe(1);
     for (const t of state.things) {
       expect(BUILDINGS[t.kind], t.kind).toBeDefined();
       if (t.crop) expect(CROPS[t.crop.kind], t.crop.kind).toBeDefined();

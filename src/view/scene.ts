@@ -1,7 +1,7 @@
 import { Application, Container, Graphics, Sprite, Texture } from 'pixi.js';
 import { APPLES, WORLD, homeOf } from '../data/balance';
-import { applesReady, calendar, hearts, houseStep, needsCare, specialDays, stallCalls, wishReady, works } from '../core/rules';
-import { placeProblem, sizeOf, thingAt, type Point } from '../core/grid';
+import { applesReady, calendar, hearts, homeCalls, houseStep, oneRound, roundsLeft, specialDays, stallCalls, troughCalls, troughOf, wishReady } from '../core/rules';
+import { inYard, placeProblem, sizeOf, thingAt, type Point } from '../core/grid';
 import type { Animal, GameState, Thing } from '../core/state';
 import { ageOf, animalPicture, pictureOf, type Anim, type Art, type Pic } from './art';
 import { Bond, type Friend } from './bond';
@@ -11,9 +11,15 @@ import { Outfit, parkSpot, type Pose } from './outfit';
 
 export const TILE = 24;
 const MAX_ZOOM = 10;
+/** Pictures of the trough, by the rounds of food that are left. */
+const TROUGH = ['trough', 'trough.1', 'trough.2', 'trough.3', 'trough.full'];
+/** Seconds that a hen stands at the trough. */
+const EATS = 6;
+/** Where the hens stand, seen from the middle of the front of the trough. Those on the left half look to the right. */
+const AT_TROUGH = [[-29, -2], [29, -2], [-13, 6], [13, 6], [-24, 7], [24, 7], [-10, -14], [10, -14], [-24, -13], [24, -13]];
 
 interface Look { body: Sprite; shadow?: Sprite; soil?: Sprite; /** Goods on the stall, and its box. */ wares?: Sprite[] }
-interface HenLook { body: Sprite; shadow: Sprite; x: number; y: number; tx: number; ty: number; wait: number; left: boolean; act: string; t: number; young: boolean; /** Where she was a moment ago, for fingers that come a little late. */ was: Point }
+interface HenLook { body: Sprite; shadow: Sprite; x: number; y: number; tx: number; ty: number; wait: number; left: boolean; act: string; t: number; young: boolean; /** Where she was a moment ago, for fingers that come a little late. */ was: Point; /** Seconds she goes on eating from the trough, and her place there. */ eats?: { left: number; place: number } }
 interface Fly { node: Container; x: number; y: number; t: number; life: number; rise: number; along: number; anim?: Anim }
 
 function put(s: Sprite, p: Pic): void {
@@ -59,6 +65,8 @@ export class Scene {
   private chipsIn = 0;
   private glints: { body: Sprite; t: number }[] = [];
   private clock = 0;
+  /** How much wheat the picture of the trough shows. */
+  private grainShown = 0;
   private season = '';
   /** Device pixels per art pixel. Always whole when the fingers are up, so the pixels stay square. */
   zoom = 4;
@@ -132,6 +140,17 @@ export class Scene {
       if (q < d) { d = q; best = a; }
     }
     return best;
+  }
+  /** The trough itself or the speech bubble over it. */
+  troughAt(p: Point): boolean {
+    const t = troughOf(this.g), b = t && this.bubbleOf.get(t.id);
+    return !!t && ((b && this.inBubble(b, p)) || thingAt(this.g, Math.floor(p.x / TILE), Math.floor(p.y / TILE)) === t);
+  }
+  /** These hens walk to the trough and eat. Those who sit or are with the girls have had their share anyway. */
+  eat(ids: number[]) {
+    const t = troughOf(this.g);
+    if (!t || !inYard(this.g, t.x, t.y)) return;
+    ids.forEach((id, i) => { const h = this.hens.get(id); if (h) h.eats = { left: EATS, place: i % AT_TROUGH.length }; });
   }
   private inBubble(b: Container, p: Point) { return Math.abs(p.x - b.x) < 17 && p.y > b.y - 34 && p.y < b.y + 2; }
   /** Looks at the drawn building too, so a tap on the roof counts. */
@@ -213,6 +232,12 @@ export class Scene {
     }
   }
 
+  /** The grain sinks when the hens have eaten, not when they are still on their way. */
+  private grain(dt: number) {
+    const feed = troughOf(this.g)?.feed ?? 0;
+    this.grainShown = Math.max(feed, this.grainShown - (dt * oneRound(this.g)) / EATS);
+  }
+
   private syncThings() {
     const alive = new Set<number>();
     for (const t of this.g.things) {
@@ -246,7 +271,7 @@ export class Scene {
         const bare = t.kind === 'appletree' && this.season === APPLES.season && !applesReady(this.g, t);
         const moving = { laundry: 'laundry.sway', flagpole: 'flag.wave', appletree: 'appletree.wind' }[t.kind];
         const live = moving && (t.kind !== 'appletree' || this.season === 'summer') && this.art.has(moving);
-        put(l.body, live ? this.frame(this.art.anim(moving, this.season), this.clock + t.x) : this.art.pic(bare ? 'appletree.picked' : pictureOf(t.kind, t.level, !!t.building) + (t.shop && !t.building ? '.empty' : ''), this.season));
+        put(l.body, live ? this.frame(this.art.anim(moving, this.season), this.clock + t.x) : this.art.pic(bare ? 'appletree.picked' : (t.kind === 'trough' ? TROUGH[roundsLeft(this.g, this.grainShown)] : pictureOf(t.kind, t.level, !!t.building)) + (t.shop && !t.building ? '.empty' : ''), this.season));
         if (t.shop) this.drawWares(l, t);
         if (l.shadow) { put(l.shadow, this.art.pic(`${pictureOf(t.kind, t.level)}.shadow`, this.season)); l.shadow.position.set(x, y); }
       }
@@ -457,13 +482,22 @@ export class Scene {
       }
       const busy = this.bond.busy(a.id);
       if (busy) { if (!a.brood) { h.tx = h.x; h.ty = h.y; h.wait = 1; } if (h.act === 'walk') h.t += dt * 0.6; }
+      const trough = h.eats && troughOf(this.g);
+      if (busy || a.brood || !trough) h.eats = undefined;
+      else if (h.eats) {
+        const [px, py] = AT_TROUGH[h.eats.place];
+        h.tx = (trough.x + 1) * TILE + px; h.ty = (trough.y + 1) * TILE + py;
+      }
       const dx = h.tx - h.x, dy = h.ty - h.y, d = Math.hypot(dx, dy);
       if (busy) { /* She is with the girls, see bond.ts. */ }
       else if (d > 1) {
-        const v = Math.min(d, (d > 120 ? 90 : chick ? 26 : proud ? 13 : 16) * dt);
+        const v = Math.min(d, (d > 120 ? 90 : h.eats ? 34 : chick ? 26 : proud ? 13 : 16) * dt);
         h.x += (dx / d) * v; h.y += (dy / d) * v;
         if (Math.abs(dx) > 1) h.left = dx < 0;
         h.act = 'walk';
+      } else if (h.eats) {
+        h.act = 'peck'; h.left = AT_TROUGH[h.eats.place][0] > 0; h.wait = 0.3;
+        if ((h.eats.left -= dt) <= 0) h.eats = undefined;
       } else if (a.brood) { h.act = 'sit'; h.left = false; }
       else if (h.wait > 0) h.wait -= dt;
       else {
@@ -591,13 +625,13 @@ export class Scene {
       if (t.shop) {
         // Only when it is worth going there. The coins wait as long as it takes.
         const l = this.looks.get(t.id), call = stallCalls(this.g, t), icon = wishReady(this.g, t) ? 'icon.star' : call && (call === 'coins' ? 'icon.coin' : 'icon.basket');
-        this.bubble(t.id, t.building ? null : icon, (t.x + sizeOf(t.kind, t.level).w / 2) * TILE, (l ? l.body.y - l.body.pivot.y : t.y * TILE) + 6);
+        this.bubble(t.id, t.building ? null : icon, (t.x + sizeOf(t.kind, t.level).w / 2) * TILE, (l ? l.body.y - l.body.pivot.y : t.y * TILE) + (t.kind === 'trough' ? -1 : 6));
         continue;
       }
-      if (t.kind !== 'henhouse') continue;
-      const egg = this.g.animals.some((a) => works(a) && homeOf(a.kind) === t.kind && a.left === 0), hungry = needsCare(this.g, t.kind);
+      const icon = t.kind === 'henhouse' ? homeCalls(this.g, t.kind) && 'icon.egg' : t.kind === 'trough' ? troughCalls(this.g) && 'icon.wheat' : undefined;
+      if (icon === undefined) continue;
       const s = sizeOf(t.kind, t.level), l = this.looks.get(t.id);
-      this.bubble(t.id, egg ? 'icon.egg' : hungry ? 'icon.wheat' : null, (t.x + s.w / 2) * TILE, (l ? l.body.y - l.body.pivot.y : t.y * TILE) + 6);
+      this.bubble(t.id, icon || null, (t.x + s.w / 2) * TILE, (l ? l.body.y - l.body.pivot.y : t.y * TILE) + (t.kind === 'trough' ? -1 : 6));
     }
     for (const a of this.g.animals) {
       const h = this.hens.get(a.id);
@@ -704,6 +738,7 @@ export class Scene {
     this.glitter(dt);
     this.weather(dt);
     this.syncHorse(dt);
+    this.grain(dt);
     this.syncThings();
     this.carpentry(dt);
     this.syncDecor();

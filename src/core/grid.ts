@@ -1,4 +1,4 @@
-import { BUILDINGS, HOUSES, KEEP_FREE, WORLD, isWild, onPath } from '../data/balance';
+import { BUILDINGS, HOUSES, KEEP_FREE, TROUGH_NEAR, WORLD, isWild, onPath } from '../data/balance';
 import type { Building } from '../data/balance';
 import type { GameState, Thing } from './state';
 
@@ -111,19 +111,29 @@ export function standing(things: Thing[], from: Point): Point | null {
   return null;
 }
 
-export type PlaceProblem = 'wild' | 'taken' | 'stuck' | null;
+/** The trough belongs in the hen yard: in front of the henhouse or beside its front. Then the hens never walk through the house. */
+export function inYard(g: GameState, x: number, y: number): boolean {
+  const home = g.things.find((t) => t.kind === 'henhouse'), w = sizeOf('trough').w;
+  if (!home) return true;
+  const s = sizeOf(home.kind, home.level), front = home.y + s.h;
+  return x + w >= home.x - TROUGH_NEAR + 1 && x <= home.x + s.w + TROUGH_NEAR - 1 && y >= front - 1 && y < front + TROUGH_NEAR;
+}
 
-/** Can `kind` stand with its top left corner on x,y? `ignore` is the thing being moved. It keeps its size, unless `level` says otherwise. */
-export function placeProblem(g: GameState, kind: string, x: number, y: number, ignore?: number, level = levelOf(g, ignore)): PlaceProblem {
+export type PlaceProblem = 'wild' | 'taken' | 'stuck' | 'yard' | null;
+
+/** `anywhere` lets the trough stand outside the hen yard. Can `kind` stand with its top left corner on x,y? `ignore` is the thing being moved. It keeps its size, unless `level` says otherwise. */
+export function placeProblem(g: GameState, kind: string, x: number, y: number, ignore?: number, level = levelOf(g, ignore), anywhere = false): PlaceProblem {
   const s = sizeOf(kind, level);
-  const others = g.things.filter((t) => t.id !== ignore);
+  // The trough steps aside for the henhouse, see followHome in rules.ts.
+  const others = g.things.filter((t) => t.id !== ignore && !(kind === 'henhouse' && t.kind === 'trough'));
   for (let yy = y; yy < y + s.h; yy++) for (let xx = x; xx < x + s.w; xx++) {
     if (isWild(xx, yy)) return 'wild';
     if (others.some((t) => covers(t, xx, yy))) return 'taken';
   }
   // Everything must stay reachable, so nobody gets stuck. A girl who stands in the way steps aside.
   const after = [...others, { id: ignore ?? -1, kind, x, y, level }];
-  return g.farmers.every((f) => standing(after, f)) ? null : 'stuck';
+  if (!g.farmers.every((f) => standing(after, f))) return 'stuck';
+  return kind === 'trough' && !anywhere && !inYard(g, x, y) ? 'yard' : null;
 }
 
 const LAND = Array.from({ length: WORLD.w * WORLD.h }, (_, i) => isWild(i % WORLD.w, Math.floor(i / WORLD.w))).filter((wild) => !wild).length;
@@ -133,13 +143,13 @@ export const hasLand = (g: GameState, kind: string): boolean =>
   LAND - g.things.reduce((n, t) => n + area(sizeOf(t.kind, t.level)), 0) - area(sizeOf(kind)) >= KEEP_FREE;
 
 /** A free spot near a point, to start the placing from. */
-export function suggestSpot(g: GameState, kind: string, near: Point, ignore?: number, level = levelOf(g, ignore)): Point {
+export function suggestSpot(g: GameState, kind: string, near: Point, ignore?: number, level = levelOf(g, ignore), anywhere = false): Point {
   const s = sizeOf(kind, level);
   const all: (Point & { d: number })[] = [];
   for (let y = 2; y < WORLD.h; y++) for (let x = 2; x < WORLD.w; x++)
     all.push({ x, y, d: Math.hypot(x + s.w / 2 - near.x, y + s.h / 2 - near.y) + (onPath(x, y) || onPath(x + s.w - 1, y + s.h - 1) ? 100 : 0) });
   all.sort((a, b) => a.d - b.d);
-  return all.find((p) => placeProblem(g, kind, p.x, p.y, ignore, level) === null) ?? { x: near.x, y: near.y };
+  return all.find((p) => placeProblem(g, kind, p.x, p.y, ignore, level, anywhere) === null) ?? { x: near.x, y: near.y };
 }
 
 /** Where a house can grow to `level` without leaving its place or covering anything. Its front stays where it is if possible. */

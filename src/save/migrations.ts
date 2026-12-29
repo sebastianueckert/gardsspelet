@@ -1,3 +1,4 @@
+import { addTrough } from '../core/rules';
 import { newGame, type GameState } from '../core/state';
 
 /**
@@ -6,7 +7,7 @@ import { newGame, type GameState } from '../core/state';
  *  2. Put a real save of the old version in tests/saves/. Those files are never deleted.
  *  3. Never change a step that has been released.
  */
-export const SAVE_VERSION = 7;
+export const SAVE_VERSION = 8;
 
 type Raw = Record<string, any>;
 export const MIGRATIONS: Record<number, (state: Raw) => Raw> = {
@@ -31,6 +32,8 @@ export const MIGRATIONS: Record<number, (state: Raw) => Raw> = {
   }),
   // The girls can choose something in the catalogue to save up for.
   6: (s) => ({ ...s, savingFor: null }),
+  // Hens eat from a trough and go on laying by themselves. Eggs that are ready wait to be fetched. See addTrough for the trough.
+  7: (s) => ({ ...s, animals: s.animals.map((a: Raw) => (a.left === 0 ? { ...a, left: null, waiting: 1 } : { ...a, waiting: 0 })) }),
 };
 
 export function upgrade(state: Raw, from: number, to = SAVE_VERSION, steps = MIGRATIONS): Raw {
@@ -46,5 +49,8 @@ export function upgrade(state: Raw, from: number, to = SAVE_VERSION, steps = MIG
 /** Fills in fields that are missing, and keeps everything it does not know about. */
 export function complete(s: Raw): GameState {
   if (typeof s.time !== 'number' || typeof s.coins !== 'number' || !Array.isArray(s.things)) throw new Error('Not a farm');
-  return { ...newGame(), ...s } as GameState;
+  const g = { ...newGame(), ...s } as GameState;
+  // Farms from the time before the trough. It depends on what stands where, so it is not a step in MIGRATIONS.
+  addTrough(g);
+  return g;
 }

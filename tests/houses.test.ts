@@ -5,6 +5,7 @@ import { buy, capacity, houseStatus, freePlaces, houseStep, improve, improvement
 import { findPath, growSpot, placeProblem, sizeOf, thingAt, workSpots } from '../src/core/grid';
 import { BUILDINGS, HOUSES, SHOP } from '../src/data/balance';
 import { sv } from '../src/data/sv';
+import { care } from './helpers';
 
 const rich = (): GameState => Object.assign(newGame(), { coins: 99999, time: 900, made: { wheat: 999, egg: 999, carrot: 999 }, stock: { wheat: 40 } });
 const home = (g: GameState) => g.things.find((t) => t.kind === 'henhouse')!;
@@ -56,7 +57,7 @@ describe('the henhouse', () => {
   });
   it('costs coins once and is ready after a while, and the hens lay meanwhile', () => {
     const g = rich(), t = home(g), step = HOUSES.henhouse[1];
-    buy(g, 'hen'); workHome(g, t.id);
+    buy(g, 'hen'); g.stock.wheat = 40; care(g);
     const coins = g.coins;
     grow(g, t);
     expect(coins - g.coins).toBe(step.cost);

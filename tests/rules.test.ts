@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { newGame, type GameState } from '../src/core/state';
-import { buy, calendar, hearts, move, pet, sell, shopStatus, tick, workHome, workPlot } from '../src/core/rules';
+import { buy, calendar, fillTrough, hearts, move, pet, sell, shopStatus, tick, workPlot } from '../src/core/rules';
 import { findPath, placeProblem, suggestSpot, thingAt, workSpots } from '../src/core/grid';
 import { ANIMALS, CROPS, HEN_COLOURS, KEEP_FREE, SHOP, STORAGE_BASE } from '../src/data/balance';
+import { care } from './helpers';
 
 const plots = (g: GameState) => g.things.filter((t) => t.kind === 'plot');
-const home = (g: GameState) => g.things.find((t) => t.kind === 'henhouse')!;
 const rich = (made: Record<string, number> = {}) => Object.assign(newGame(), { coins: 9999, made });
 
 describe('fields', () => {
@@ -52,20 +52,20 @@ describe('hens', () => {
   it('eat wheat and lay eggs', () => {
     const g = rich({ wheat: 10 });
     buy(g, 'hen');
-    expect(workHome(g, home(g).id)).toEqual([{ type: 'hungry' }]);
+    expect(fillTrough(g)).toEqual([{ type: 'hungry' }]);
     g.stock.wheat = 2;
-    workHome(g, home(g).id); tick(g, ANIMALS.hen.seconds); workHome(g, home(g).id);
+    care(g); tick(g, ANIMALS.hen.seconds); care(g);
     expect(g.stock).toEqual({ wheat: 0, egg: 2 });
   });
   it('that are fed a little later are ready together with the others', () => {
     const g = rich({ wheat: 10 }), { seconds } = ANIMALS.hen;
     g.stock.wheat = 20;
-    buy(g, 'hen'); workHome(g, home(g).id);
+    buy(g, 'hen'); care(g);
     tick(g, 30);
-    buy(g, 'hen'); workHome(g, home(g).id);
+    buy(g, 'hen'); care(g);
     expect(g.animals.map((a) => a.left)).toEqual([seconds - 30, seconds - 30]);
     tick(g, 50);
-    buy(g, 'hen'); workHome(g, home(g).id);
+    buy(g, 'hen'); care(g);
     expect(g.animals[2].left).toBe(seconds);
   });
   it('get the look that the fewest others have', () => {
