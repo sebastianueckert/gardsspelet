@@ -1,10 +1,11 @@
 import { Application, Container, Graphics, Sprite, Texture } from 'pixi.js';
-import { ANIMALS, CART_SECONDS, WORLD } from '../data/balance';
+import { ANIMALS, WORLD } from '../data/balance';
 import { calendar } from '../core/rules';
 import { placeProblem, sizeOf, thingAt, type Point } from '../core/grid';
 import type { Animal, GameState, Thing } from '../core/state';
 import type { Anim, Art, Pic } from './art';
 import type { Farmer } from './farmer';
+import { Outfit, parkSpot, type Pose } from './outfit';
 
 export const TILE = 24;
 const MAX_ZOOM = 10;
@@ -36,6 +37,11 @@ export class Scene {
   private farmerShadow = new Sprite();
   private flies: Fly[] = [];
   private bits: { body: Sprite; x: number; y: number; vx: number; vy: number; t: number; kind: string }[] = [];
+  readonly outfit: Outfit;
+  /** The girls are loading the cart, so the horse may come. */
+  loading = false;
+  private horse = { body: new Sprite(), shadow: new Sprite(), hay: new Sprite(), driver: new Sprite(), reins: new Graphics() };
+  private dustIn = 0;
   private smokeIn = 0;
   private glints: { body: Sprite; t: number }[] = [];
   private clock = 0;
@@ -53,6 +59,9 @@ export class Scene {
     this.world.addChild(this.oldGround, this.ground, this.flat, this.marks, this.shadows, this.things, this.overlay, this.bubbles, this.fx);
     this.shadows.addChild(this.farmerShadow);
     this.things.addChild(this.farmerBody);
+    this.outfit = new Outfit(g);
+    this.shadows.addChild(this.horse.shadow);
+    this.things.addChild(this.horse.hay, this.horse.body, this.horse.driver, this.horse.reins);
     const dpr = window.devicePixelRatio || 1;
     this.zoom = this.fit(Math.round((Math.min(innerWidth / 640, innerHeight / 400)) * dpr));
     this.camX = 17 * TILE; this.camY = 10.85 * TILE;
@@ -212,27 +221,94 @@ export class Scene {
           put(l.body, this.art.has(`${crop}.sway`) ? this.frame(this.art.anim(`${crop}.sway`), this.clock + t.x * 0.23) : this.art.pic(crop));
         }
       } else {
-        if (t.kind === 'cart' && this.g.cart) { this.driveCart(l, x, y); continue; }
-        const full = t.kind === 'cart' && !this.g.cart && Object.values(this.g.stock).some((n) => n > 0) && this.art.has('cart.full');
+        if (t.kind === 'cart') { this.drawCart(l, t); continue; }
         const moving = { laundry: 'laundry.sway', flagpole: 'flag.wave', appletree: 'appletree.wind' }[t.kind];
         const live = moving && (t.kind !== 'appletree' || this.season === 'summer') && this.art.has(moving);
-        put(l.body, live ? this.frame(this.art.anim(moving, this.season), this.clock + t.x) : this.art.pic(full ? 'cart.full' : t.kind, this.season));
+        put(l.body, live ? this.frame(this.art.anim(moving, this.season), this.clock + t.x) : this.art.pic(t.kind, this.season));
         if (l.shadow) { put(l.shadow, this.art.pic(`${t.kind}.shadow`, this.season)); l.shadow.position.set(x, y); }
       }
     }
     for (const [id, l] of this.looks) if (!alive.has(id)) { l.body.destroy(); l.soil?.destroy(); l.shadow?.destroy(); this.looks.delete(id); }
   }
 
-  /** The cart rolls down the road out of the picture and comes back. */
-  private driveCart(l: Look, x: number, y: number) {
-    const left = this.g.cart!.left, away = left > CART_SECONDS / 2;
-    const k = Math.min(1, (away ? CART_SECONDS - left : left) / (CART_SECONDS / 2 - 0.4));
-    const e = k * k;
-    put(l.body, this.frame(this.art.anim('cart.horse.walk', this.season), this.clock));
-    l.body.scale.x = away ? 1 : -1;
-    l.body.position.set(Math.round(x + e * 110), Math.round(y + e * 190));
-    l.body.zIndex = l.body.y;
-    if (l.shadow) { put(l.shadow, this.art.pic('cart.horse.shadow', this.season)); l.shadow.position.copyFrom(l.body.position); }
+  /** Heading 0-15 clockwise from up the screen. Pictures exist for 0-8, the others are mirrored. */
+  private heading(a: number) { return ((Math.round((a / Math.PI) * 8 + 4) % 16) + 16) % 16; }
+  private putTurned(s: Sprite, name: (k: number) => string, p: Pose, z: number) {
+    const k = this.heading(p.a);
+    put(s, this.art.pic(name(k > 8 ? 16 - k : k), this.season));
+    s.scale.x = k > 8 ? -1 : 1;
+    s.position.set(Math.round(p.x), Math.round(p.y));
+    s.zIndex = z;
+  }
+
+  private drawCart(l: Look, t: Thing) {
+    const o = this.outfit, park = parkSpot(t);
+    if (o.mode === 'free' || o.mode === 'coming' || !this.art.has('cart.drive.full.4.0')) {
+      // The shafts lie on the ground until the horse is there.
+      const full = Object.values(this.g.stock).some((n) => n > 0) || !!this.g.cart;
+      put(l.body, this.art.pic(full ? 'cart.full' : 'cart', this.season));
+      l.body.position.set(park.x, park.y); l.body.zIndex = park.y;
+      if (l.shadow) { put(l.shadow, this.art.pic(full ? 'cart.full.shadow' : 'cart.shadow')); l.shadow.position.set(park.x, park.y); }
+      return;
+    }
+    const at: Pose = o.cart ?? { ...park, a: -Math.PI };
+    const empty = o.homeward || (!this.g.cart && !Object.values(this.g.stock).some((n) => n > 0));
+    this.putTurned(l.body, (k) => `cart.drive.${empty ? 'home' : 'full'}.${k}.${Math.floor(o.spoke * 4) % 4}`, at, at.y);
+    if (l.shadow) { put(l.shadow, this.art.pic(`cart.drive.${this.heading(at.a)}.shadow`)); l.shadow.position.copyFrom(l.body.position); }
+  }
+
+  private syncHorse(dt: number) {
+    const cart = this.g.things.find((t) => t.kind === 'cart');
+    if (!cart || !this.art.has('horse.stand.4')) return;
+    const o = this.outfit, { body, shadow, hay, driver, reins } = this.horse;
+    o.update(dt, parkSpot(cart), this.g.cart?.left ?? null, this.loading);
+    const p = o.horse, worn = o.mode === 'ready' || o.mode === 'drive' ? 'horse.pull' : 'horse', h = this.heading(p.a);
+    const graze = o.mode === 'free' && o.grazing;
+    if (graze) {
+      // Grazing is drawn from the side and half from the front only.
+      const right = Math.cos(p.a) >= 0, front = Math.sin(p.a) > 0.2;
+      put(body, this.frame(this.art.anim(`horse.graze.${front ? 5 : 4}`), this.clock));
+      body.scale.x = right ? 1 : -1;
+      body.position.set(Math.round(p.x), Math.round(p.y)); body.zIndex = p.y;
+      put(shadow, this.art.pic(`horse.graze.${right ? (front ? 5 : 4) : front ? 11 : 12}.shadow`));
+      if (this.season === 'winter') {
+        put(hay, this.art.pic('hay', 'winter'));
+        hay.position.set(Math.round(p.x + (right ? 1 : -1) * (front ? 34 : 38)), Math.round(p.y + (front ? 9 : 1))); hay.zIndex = p.y - 1;
+      }
+    } else {
+      const step = Math.floor(o.stride * 8) % 8;
+      this.putTurned(body, (k) => (o.speed > 8 ? `${worn}.trot.${k}.${step}` : `${worn}.stand.${k}`), p, p.y + 0.1);
+      put(shadow, this.art.pic(`horse.${h}.shadow`));
+    }
+    hay.visible = graze && this.season === 'winter';
+    shadow.position.set(Math.round(p.x), Math.round(p.y));
+
+    // The other girl drives, so the farmer can go on working.
+    const c = o.cart;
+    driver.alpha = Math.max(0, Math.min(1, driver.alpha + (c && o.mode === 'drive' ? dt : -dt) * 5));
+    driver.visible = driver.alpha > 0;
+    reins.clear();
+    if (!c) return;
+    const k = this.heading(c.a), side = k > 8 ? 16 - k : k, view = side < 3 ? 'up' : side < 7 ? 'right' : 'down';
+    const who = `farmer.${this.g.farmer.look === 'a' ? 'b' : 'a'}.drive.${view}`;
+    const on = (q: Pose, f: number, up: number) => ({ x: Math.round(q.x + Math.cos(q.a) * f), y: Math.round(q.y + Math.sin(q.a) * f * 0.6 - up) });
+    put(driver, this.frame(this.art.anim(this.season === 'winter' ? `${who}.winter` : who), o.speed > 8 ? this.clock : 0));
+    const seat = on(c, 12, 22);
+    driver.position.set(seat.x, seat.y);
+    driver.scale.x = view === 'right' && k > 8 ? -1 : 1;
+    driver.zIndex = c.y + (side < 4 ? -0.05 : 0.05);
+    // Seen from behind, the horse is the farthest away and the reins run in front of it.
+    const a = on(c, 18, 27), b = on(p, 0, 42), n = Math.max(1, Math.abs(b.x - a.x), Math.abs(b.y - a.y));
+    if (side < 7) for (let i = 0; i <= n; i++) reins.rect(Math.round(a.x + ((b.x - a.x) * i) / n), Math.round(a.y + ((b.y - a.y) * i) / n + Math.sin((i / n) * Math.PI) * 2), 1, 1);
+    reins.fill(0x3a2024);
+    reins.zIndex = Math.max(c.y - (side < 4 ? 0.06 : 0), p.y) + 0.15;
+    if (side < 4) reins.zIndex = c.y - 0.06;
+
+    if (o.speed > 70 && (this.dustIn -= dt) < 0) {
+      this.dustIn = 0.07;
+      const w = on(c, -13, 1), r = 2 + Math.floor(Math.random() * 2);
+      this.fly(new Graphics().rect(1, 0, r, r + 2).rect(0, 1, r + 2, r).fill(this.season === 'winter' ? 0xf4f8fc : 0xdcc59a), w.x + Math.round((Math.random() - 0.5) * 18), w.y, 0.45 + Math.random() * 0.3, 7);
+    }
   }
 
   private syncHens(dt: number) {
@@ -380,6 +456,7 @@ export class Scene {
     this.placeCamera();
     this.glitter(dt);
     this.weather(dt);
+    this.syncHorse(dt);
     this.syncThings();
     this.syncHens(dt);
     this.syncFarmer();

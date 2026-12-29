@@ -19,6 +19,7 @@ P = 1 / K  # one real pixel, in body units
 OX, OY = 24, 16  # free pixels to the left and above; multiples of 4 keep the dithering of girl()
 W, HT = 74, 56  # canvas in pixels
 AX, AY = OX + 12, OY + 36  # the anchor: between the feet, on the ground
+SEAT = OY + 23  # the anchor of a sitting girl: the seat under her
 STEEL = ramp("#4a5868", "#74879a", "#a3b4bf", "#cfdadb", "#f0f5f0")
 EYE, MOUTH, CHEEK = "#2a1820", "#b05a52", "#ea9e86"
 
@@ -457,11 +458,23 @@ def cheer(n):
     return Pose("down", (0, up), (0, up + (n == 0)), (0, up + (n == 0)), ((-0.4, lift), (0.4, lift + tuck)), hands, hair=(0, 0.6, 1.4, -0.4)[n], face="happy")
 
 
+def drive(view, n):
+    """Sitting on the cart with the reins, rocking with the trot."""
+    d = (0, 1)[n]
+    if view == "right":
+        feet, hands = ((5.4, -4.6), (7.4, -4)), ((20.4, 21.6 + d, -4), (19.6, 22.4 + d, 7))
+    else:
+        z = 10 if view == "down" else -10
+        feet, hands = ((0, -4), (0, -4)), ((9, 23 + d, z), (17, 23 + d, z))
+    return Pose(view, (0, 0), (0, d), (0, d), feet, hands, hair=(0, 0.9)[n])
+
+
 VIEWS = ("down", "up", "right")
 ANIMS = {}  # name: (pose function, number of frames, milliseconds)
 for v in VIEWS:
     ANIMS["walk." + v] = (lambda n, v=v: walk(v, n), 6, 110)
     ANIMS["idle." + v] = (lambda n, v=v: idle(v, n), 4, 400)
+    ANIMS["drive." + v] = (lambda n, v=v: drive(v, n), 2, 160)
     ANIMS["carry." + v] = (lambda n, v=v: walk(v, n, True), 6, 110)
 ANIMS |= {"sow": (sow, 6, 130), "harvest": (harvest, 6, 140), "water": (water, 6, 140), "feed": (feed, 6, 130),
           "collect": (collect, 4, 200), "pet": (pet, 4, 220), "cheer": (cheer, 4, 130)}
@@ -516,7 +529,7 @@ def main():
             for name, (pose, count, ms) in ANIMS.items():
                 full = f"farmer.{who}.{name}{season}"
                 for n in range(count):
-                    at.add(f"{full}.{n}", draw(who, pose(n), season != ""), AX, AY)
+                    at.add(f"{full}.{n}", draw(who, pose(n), season != ""), AX, AY if not name.startswith("drive") else SEAT)
                 at.anim(full, [f"{full}.{n}" for n in range(count)], ms)
             im = portrait(who, season != "")
             at.add(f"farmer.{who}.portrait{season}", im, im.width // 2, im.height - 1, trim=False)

@@ -580,7 +580,7 @@ def barn(season):
     return f.im(None), X + ov + W // 2 + 1, base + 1
 
 
-# ---- market stall and cart ----
+# ---- market stall ----
 def basket(fill=None):
     c = Cv(16, 14)
     y, x = np.mgrid[0:8, 0:14]
@@ -718,102 +718,6 @@ def wheel(c, cx, cy, q, turn):
         a = k * 1.047 + turn
         c.l(cx, cy, cx + np.cos(a) * (q - 2), cy + np.sin(a) * (q - 2), WOOD[3])
     c.r(cx - 1, cy - 1, 3, 3, WOOD[1]).r(cx, cy, 1, 1, "#e0b050")
-
-
-def cart(load=False, turn=0.0, shafts=True, winter=False):
-    c, up = Cv(54, 42), 12
-    if load:
-        paste(c, sheaf(), 5, up - 12)
-        paste(c, sheaf(), 15, up - 11)
-        for x, y in ((27, 6), (34, 5), (30, 2)):
-            disc(c, x, up + y - 1, 4, 3.4, ramp("#2f5f58", "#4a8570", "#74ab86", "#a4cba0", "#d3e6bd"))
-        for k in range(5):
-            x = 37 + k * 2
-            c.r(x, up + 1 + k % 2, 2, 7, "#ee8434").r(x, up + 1 + k % 2, 1, 5, "#ffb062")
-            c.l(x, up + 1, x - 2 + k, up - 4 + k % 2, GRN2[2 + k % 3]).l(x + 1, up + 1, x + k - 1, up - 3, GRN2[4])
-        for x, q in ((24, RED), (27, "#e8a83c"), (31, RED), (34, "#e8a83c")):
-            c.r(x, up + 5, 3, 3, q).r(x, up + 5, 1, 1, "#ffd8a0")
-    if shafts:
-        c.l(46, up + 17, 53, up + 26, WOOD[3], 1, 2)
-    if not load:  # the inside of the box shows
-        c.r(11, up + 5, 34, 4, WOOD[1]).r(11, up + 5, 34, 1, WOOD[3]).r(13, up + 7, 30, 1, GOLD[1]).r(16, up + 7, 4, 1, GOLD[3]).r(30, up + 7, 7, 1, GOLD[2])
-    for i, x in enumerate(range(10, 46, 5)):
-        c.r(x, up + 8, 5, 12, WOOD[3 + i % 2]).r(x + 4, up + 8, 1, 12, WOOD[1]).r(x + 1 + i % 3, up + 12, 1, 4, WOOD[2 + i % 2])
-    c.r(9, up + 7, 38, 2, "#d0ab78").r(9, up + 9, 38, 1, WOOD[2]).r(9, up + 19, 38, 2, WOOD[1])
-    for x in (9, 27, 45):
-        c.r(x, up + 6, 2, 14, WOOD[2]).r(x, up + 6, 1, 14, WOOD[4])
-    if winter:
-        for x in range(9, 47):
-            c.r(x, up + 5 + (x % 7 == 0), 1, 3, SNOW[4]).r(x, up + 8, 1, 1, SNOW[2])
-    for x in (17, 39):
-        wheel(c, x, up + 22, 7, turn)
-    return c.im()
-
-
-HORSE = ramp("#3a1d1c", "#5f3024", "#87482e", "#a9683f", "#c98d5c")
-MANE = ramp("#7a5638", "#a8845a", "#cfae7e", "#ead4a6", "#fbf0cc")
-
-
-def horse(step=None):
-    """A North Swedish horse facing right, with harness. `step` 0-3 walks, None stands."""
-    s = Sp(66, 56)
-    bob = [0, 0.8, 0, 0.8][step] if step is not None else 0
-
-    def leg(x, z, phase, hind, R):
-        a = 0 if step is None else (step / 4 + phase) * 6.283
-        dx, lift = (0, 0) if step is None else (np.cos(a) * 4.2, max(0.0, -np.sin(a)) * 3.4)
-        hip = (x, 27, z, 5.2 if hind else 4.2)
-        knee = (x + dx * 0.5 + (-0.6 if hind else 0.6) + lift * 0.5, 37 - lift * 0.4, z, 2.8)
-        foot = (x + dx - lift * 0.4, 46 - lift, z, 2.1)
-        s.cap([hip, knee, foot], R, g=int(40 + x + z))
-        s.cap([(foot[0], 45.4 - lift, z + 1, 2.3), (foot[0] + 0.4, 48.6 - lift, z + 1, 2.9)], np.array(MANE) * (0.8 if z < 0 else 1.0), g=int(200 + x + z))
-        s.e(foot[0] + 0.9, 51 - lift, z + 1.4, 3, 1.7, 2, ramp("#241c22", "#3a3036", "#54484c"), g=int(300 + x + z))
-
-    far = np.array(HORSE) * 0.68
-    leg(14.5, -5, 0.5, True, far)
-    leg(36.5, -5, 0.75, False, far)
-    s.cap([(5, 17, -1, 2.4), (2.2, 23, -1, 3), (2.6, 31, -1, 2.6), (4, 37, -1, 1)], MANE)
-    y = bob * 0.4
-    s.e(24, 21.5 + y, 0, 15, 9.6, 9, HORSE, g=1).e(12, 20 + y, 0, 9, 10, 9, HORSE, g=1).e(36, 20.5 + y, 0, 8.4, 10.4, 8.6, HORSE, g=1)
-    leg(11, 5, 0.0, True, HORSE)
-    leg(34, 5, 0.25, False, HORSE)
-    hx, hy = 52, 9 + bob
-    s.cap([(38, 16 + y, 1, 8), (44, 11 + y, 2, 6.6), (hx - 2.5, hy - 1, 3, 4.8)], HORSE, g=2)
-    s.e(hx - 1, hy - 0.5, 5, 5, 4.6, 4.2, HORSE, g=3).cap([(hx + 1, hy + 1, 5, 4), (hx + 6.4, hy + 6, 5, 3.1)], HORSE, g=3)
-    s.e(hx + 7.2, hy + 7, 6, 3.2, 2.7, 3, ramp("#5a3a38", "#7f5a52", "#a88274", "#c8a694"), g=4, rot=30)
-    s.cap([(hx - 2.6, hy - 4, 5, 1.5), (hx - 2.2, hy - 7.4, 5, 0.8)], HORSE).cap([(hx + 1, hy - 4, 6, 1.4), (hx + 1.6, hy - 7, 6, 0.7)], HORSE)
-    # flaxen mane and forelock
-    for i in range(9):
-        q = i / 8
-        s.e(35 + q * 13, 10 + y - q * 6 + (q > 0.8) * 1 + bob * q * 0.6, 9 - q, 2.6, 4.4, 2, MANE, rot=28, g=400 + i, lift=-0.05 * (i % 2))
-    s.e(hx + 1.6, hy - 2.6, 9, 1.6, 3, 1.4, MANE, rot=-28)
-    im = np.array(s.out(inner=3))
-    c = Cv(im.shape[1], im.shape[0])
-    paste(c, Image.fromarray(im), 0, 0)
-    ex, ey = int(hx + 3), int(round(hy + 1))
-    c.r(ex, ey, 2, 2, "#1a1016").r(ex, ey, 1, 1, "#fff4e4").r(int(hx + 9), int(round(hy + 7)), 1, 1, "#4a2a28").r(int(hx + 7), int(round(hy + 10)), 3, 1, "#7a4a44")
-    # bridle, collar, saddle and the red wooden bow with a bell
-    b = int(round(y))
-    c.l(hx + 5, hy + 1, hx + 3, hy + 8, "#3a2024").l(hx - 2, hy - 2, hx + 1, hy + 6, "#3a2024").r(int(hx + 4), int(hy + 7), 1, 1, "#f0c860")
-    c.l(37, 9 + b, 42, 28 + b, "#4a2428", 3).l(38, 10 + b, 42, 27 + b, "#c83a40", 1).r(42, 27 + b, 2, 2, "#f0c860")
-    c.l(24, 11 + b, 24, 31 + b, "#4a2428", 2).r(21, 10 + b, 8, 3, "#8c2a30").r(21, 10 + b, 8, 1, "#c83a40").r(24, 13 + b, 1, 2, "#f0c860")
-    c.l(26, 12 + b, 38, 12 + b, "#4a2428").l(24, 12 + b, 8, 15 + b, "#4a2428")
-    return c
-
-
-def cart_with_horse(step=None):
-    """The whole outfit on its way to the market: (image, ax, ay)."""
-    f = Cv(118, 62)
-    ground = 59
-    box = cart(True, 0 if step is None else step * 0.262, shafts=False)
-    paste(f, box, -6, ground - box.height + 1)
-    h = horse(step)
-    f.l(38, ground - 13, 56, ground - 26, WOOD[1], 1, 2)
-    paste(f, h.im(None), 48, ground - 54)
-    f.l(38, ground - 11, 60, ground - 25, WOOD[4], 1, 1).l(38, ground - 10, 60, ground - 24, WOOD[1], 1, 1)  # near shaft
-    f.l(60, ground - 25, 91, ground - 28, WOOD[4]).l(60, ground - 24, 91, ground - 27, WOOD[1])
-    f.l(101, ground - 38, 74, ground - 43, "#3a2024").l(74, ground - 43, 34, ground - 34, "#3a2024")  # reins
-    return f.im(None), 58, ground + 1
 
 
 # ---- flag, laundry, christmas ----
@@ -1571,13 +1475,6 @@ def build():
         at.add(name + ".shadow", *shadow_of_building(W, high, depth))
     at.add("house.door", open_door(), 10, 32)
     at.spots["house.smoke"] = [[-31, -103], [33, -103]]  # chimney tops, from the anchor
-
-    for name, im in (("cart", cart()), ("cart.full", cart(True)), ("cart.winter", soft_line(cart(winter=True)))):
-        at.add(name, im, 29, im.height - 1, shadow=name != "cart.winter")
-    at.add("cart.horse", *cart_with_horse(), shadow=True)
-    for f in range(4):
-        at.add(f"cart.horse.walk.{f}", *cart_with_horse(f))
-    at.anim("cart.horse.walk", [f"cart.horse.walk.{f}" for f in range(4)], 170)
 
     for f in range(6):
         im = flagpole(f / 6)

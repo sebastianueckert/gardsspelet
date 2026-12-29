@@ -63,6 +63,8 @@ export class UI {
 
   private icon(name: string, cls = 'icon') { return h('img', { class: cls, src: this.art.url(name), alt: '', draggable: 'false' }); }
   get isOpen() { return !!this.sheet; }
+  /** The market is open and there is something to send. */
+  get isLoading() { return this.openKind === 'market' && Object.values(this.g.stock).some((n) => n > 0); }
 
   /** Called every frame, only touches the page when something changed. */
   refresh() {
