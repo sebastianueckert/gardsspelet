@@ -918,6 +918,24 @@ def wheel(c, cx, cy, q, turn):
     c.r(cx - 1, cy - 1, 3, 3, WOOD[1]).r(cx, cy, 1, 1, "#e0b050")
 
 
+def seed_drill(turn=0.0):
+    """A small seed drill that is pushed by hand to the right: a red box for the seed between two wheels."""
+    c = Cv(40, 30)
+    for d, q in ((0, WOOD[1]), (1, WOOD[4])):  # handles, up to the left
+        c.l(17, 19 - d, 3, 6 - d, q)
+    c.r(1, 4, 4, 2, WOOD[3]).r(1, 4, 4, 1, WOOD[4])
+    c.r(12, 20, 19, 2, WOOD[2]).r(12, 20, 19, 1, WOOD[4])  # frame
+    for y in range(11):  # the box is narrower at the bottom
+        k = y // 3
+        c.r(15 + k, 9 + y, 15 - 2 * k, 1, RED if y < 8 else "#8e2c34").r(15 + k, 9 + y, 2, 1, "#e8705a").r(28 - k, 9 + y, 2, 1, "#8e2c34")
+    c.r(14, 7, 17, 2, CREAM).r(14, 8, 17, 1, "#cdb692")  # lid
+    c.r(20, 12, 5, 1, YELLOW).r(22, 10, 1, 5, YELLOW).r(21, 11, 3, 3, YELLOW).r(22, 12, 1, 1, "#ffffff")  # painted flower
+    c.r(20, 20, 3, 7, "#6e7488").r(20, 20, 1, 7, "#c3c9cf")  # the spout that lets the seed out
+    wheel(c, 32, 23, 5, turn)
+    wheel(c, 12, 24, 4, turn)
+    return c.im()
+
+
 # ---- flag, laundry, christmas ----
 def flagpole(phase=0, h=104):
     c = Cv(42, h)
@@ -1695,6 +1713,10 @@ def build():
     for f in range(4):
         im = laundry(f / 4)
         at.add("laundry" + (f".{f}" if f else ""), im, im.width // 2, im.height - 1, shadow=f == 0)
+    for f in range(4):
+        im = seed_drill(f * 1.047 / 4)
+        at.add("seeddrill" + (f".{f}" if f else ""), im, im.width // 2, im.height - 1)
+    at.anim("seeddrill.roll", ["seeddrill"] + [f"seeddrill.{f}" for f in range(1, 4)], 90)
     at.anim("laundry.sway", ["laundry"] + [f"laundry.{f}" for f in range(1, 4)], 260)
 
     for f in range(3):

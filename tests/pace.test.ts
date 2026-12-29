@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
-import { newGame } from '../src/core/state';
-import { applesReady, buy, houseStatus, improve, letSit, nextStep, pickApples, price, room, sell, shopStatus, tick, workHome, workPlot, works } from '../src/core/rules';
+import { newGame, type Thing } from '../src/core/state';
+import { applesReady, buy, houseStatus, improve, letSit, nextStep, pickApples, price, room, seedReserve, sell, shopStatus, tick, workHome, workPlot, works } from '../src/core/rules';
 import { growSpot, suggestSpot } from '../src/core/grid';
 import { ANIMALS, SHOP } from '../src/data/balance';
 
@@ -19,12 +19,14 @@ function play(years: number, fields: number, water: boolean, chicks: boolean) {
   const spot = (kind: string) => suggestSpot(g, kind, { x: 22, y: 13 });
   while (g.time < years * YEAR - 0.5) {
     const year = Math.floor(g.time / YEAR);
+    // The seed drill comes before more fields: it is the way to less work.
+    const rank = (w: { name: string; cost: number }) => (w.name === 'seeddrill' ? 0 : w.cost);
     const open = (s: string) => s === 'ready' || s === 'poor';
     const wishes = [
       ...Object.keys(SHOP).filter((i) => open(shopStatus(g, i)) && !(i === 'cock' && !chicks) && !(i === 'hen' && g.bought.cock) && !(i === 'plot' && (g.bought.plot ?? 0) >= fields))
         .map((i) => ({ name: i, cost: SHOP[i].cost, get: () => { const { kind, id } = SHOP[i].gives as { kind: string; id: string }; return buy(g, i, kind === 'building' ? spot(id) : undefined); } })),
       ...g.things.filter((t) => open(houseStatus(g, t))).map((t) => ({ name: `${t.kind}.${t.level! + 1}`, cost: nextStep(t)!.cost, get: () => improve(g, t.id, growSpot(g, t, t.level! + 1) ?? suggestSpot(g, t.kind, t, t.id, t.level! + 1)) })),
-    ].sort((a, b) => a.cost - b.cost);
+    ].sort((a, b) => rank(a) - rank(b));
     const wish = wishes[0];
 
     const work = (): number => {
@@ -38,15 +40,21 @@ function play(years: number, fields: number, water: boolean, chicks: boolean) {
       const all = g.things.filter((t) => t.kind === 'plot'), ripe = all.filter((p) => !p.crop || p.crop.left === 0);
       fieldsSince = ripe.length ? Math.min(fieldsSince, g.time) : Infinity;
       if (ripe.length * 2 >= all.length || g.time - fieldsSince >= PATIENCE) {
-        const seed = (n: number) => (g.bought.carrots && n % 4 === 1 ? 'carrot' : g.bought.flowers && n % 4 === 3 ? 'flower' : null);
-        const done = ripe.filter((p) => workPlot(g, p.id, seed(all.indexOf(p))).some((e) => e.type !== 'full')).length;
+        const seed = (p: Thing) => { const n = all.indexOf(p) % 4; return g.bought.carrots && n === 1 ? 'carrot' : g.bought.flowers && n === 3 ? 'flower' : 'wheat'; };
+        // Harvesting is one stroke. Sowing by hand is another one for every kind of seed.
+        const ready = ripe.filter((p) => p.crop), bare = ripe.filter((p) => !p.crop);
+        const done = ready.filter((p) => workPlot(g, p.id, seed(p)).some((e) => e.type === 'gain')).length;
         if (done) return 1.5 + done / 2;
+        for (const kind of ['wheat', 'carrot', 'flower']) {
+          const n = bare.filter((p) => seed(p) === kind && workPlot(g, p.id, kind)[0].type === 'sown').length;
+          if (n) return 1.5 + n / 2;
+        }
       }
       const dry = water ? all.filter((p) => p.crop && p.crop.left > 10 && !p.crop.watered) : [];
       for (const p of dry) workPlot(g, p.id, null);
       if (dry.length) return 1.5 + dry.length / 2;
       const feed = g.animals.reduce((n, a) => n + (works(a) ? 2 * ANIMALS[a.kind].feedAmount : 0), 0);
-      const load: Record<string, number> = { ...g.stock, wheat: Math.max(0, (g.stock.wheat ?? 0) - Math.max(8, feed)) };
+      const load: Record<string, number> = { ...g.stock, wheat: Math.max(0, (g.stock.wheat ?? 0) - Math.max(8, feed) - seedReserve(g)) };
       const value = Object.keys(load).reduce((n, k) => n + load[k] * price(g, k), 0);
       const full = Object.keys(load).some((k) => load[k] > 0 && room(g, k) < 12);
       return value > 0 && (full || g.time < 200 || value >= (wish ? wish.cost - g.coins : 300)) && sell(g, load) ? 3 : 0;
@@ -73,7 +81,7 @@ for (const [name, fields, water, chicks] of [['a usual farm', 8, false, false], 
     expect(p.perMinute[1]).toBeLessThan(water ? 7 : 5);
     // Quick progress in the beginning.
     expect(p.bought[0][0]).toBeLessThan(90);
-    expect(p.bought[4][0]).toBeLessThan(360);
+    expect(p.bought[4][0]).toBeLessThan(390);
     expect(p.at('barn')).toBeLessThan(YEAR);
     expect(p.wait).toBeLessThan(420);
     expect(p.earned[0]).toBeGreaterThan(1900);
