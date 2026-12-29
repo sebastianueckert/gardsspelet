@@ -10,6 +10,7 @@ export default defineConfig({
   plugins: [
     VitePWA({
       registerType: 'prompt',
+      injectRegister: false, // src/updates.ts does it
       workbox: { globPatterns: ['**/*.{js,css,html,png,json,woff2}'], maximumFileSizeToCacheInBytes: 8_000_000 },
       manifest: {
         // The id and the address must never change: the girls' farm is saved under them.

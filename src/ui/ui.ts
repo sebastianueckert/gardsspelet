@@ -24,12 +24,13 @@ export interface Actions {
   sell(load: Record<string, number>): boolean;
   pet(id: number): boolean;
   rename(id: number, name: string): void;
-  changed(): void;
+  changed(): unknown;
   confirmPlace(): void;
   cancelPlace(): void;
   exportSave(): void;
   importSave(text: string): void;
-  update: (() => void) | null;
+  readonly canUpdate: boolean;
+  update(): void;
 }
 
 export class UI {
@@ -40,6 +41,7 @@ export class UI {
   /** What is going on now, such as the Christmas market. */
   private days = h('span', { class: 'days' });
   private catalogueButton: HTMLElement;
+  private updateButton: HTMLElement;
   private seeds = h('div', { class: 'seeds' });
   private placeBar = h('div', { class: 'placebar box' });
   /** Shows how full the tapped house is, and the way to improve it. */
@@ -58,10 +60,12 @@ export class UI {
   constructor(private g: GameState, private art: Art, private act: Actions) {
     const button = (text: string, open: () => void, cls = '') => h('button', { class: `box ${cls}`, onclick: open }, text);
     this.catalogueButton = button(sv.catalogue, () => this.catalogue(), 'red');
+    this.updateButton = button(sv.newVersion, () => this.askUpdate(), 'green');
+    this.updateButton.hidden = true;
     this.root.replaceChildren(
       h('div', { class: 'top' },
         h('button', { class: 'box status', 'aria-haspopup': 'dialog', onclick: () => this.seasons() }, this.sun, h('span', { class: 'when' }, this.when, this.days), h('i', { class: 'line' }), this.icon('icon.coin'), this.coins),
-        h('div', { class: 'buttons' }, button(sv.storage, () => this.storage()), button(sv.market, () => this.market()), this.catalogueButton, button('≡', () => this.menu(), 'small'))),
+        h('div', { class: 'buttons' }, this.updateButton, button(sv.storage, () => this.storage()), button(sv.market, () => this.market()), this.catalogueButton, button('≡', () => this.menu(), 'small'))),
       this.toasts, h('div', { class: 'bottom' }, this.hint, this.house, this.placeBar, this.seeds));
     this.root.querySelector('.small')!.setAttribute('aria-label', sv.menu);
     this.placeBar.hidden = this.house.hidden = this.hint.hidden = true;
@@ -313,8 +317,19 @@ export class UI {
     this.open('menu', sv.menu, h('div', { class: 'choices' },
       h('button', { class: 'box', onclick: () => this.act.exportSave() }, sv.exportSave),
       h('button', { class: 'box', onclick: () => file.click() }, sv.importSave),
-      this.act.update && h('button', { class: 'box green', onclick: () => this.act.update!() }, sv.update), file),
+      this.act.canUpdate && h('button', { class: 'box green', onclick: () => this.askUpdate() }, sv.update), file),
     h('p', { class: 'dim' }, sv.version(__APP_VERSION__)));
+  }
+
+  /** The button stays until the update is done, so nobody has to stop in the middle of something. */
+  updateReady() {
+    if (this.updateButton.hidden) this.toast(sv.updateReady);
+    this.updateButton.hidden = false;
+  }
+  private askUpdate() {
+    this.open('menu', sv.update, h('p', {}, sv.updateAsk), h('div', { class: 'choices' },
+      h('button', { class: 'box green', onclick: () => { this.close(); this.act.update(); } }, sv.updateNow),
+      h('button', { class: 'box', onclick: () => this.close() }, sv.later)));
   }
 
   /** Replaces an open panel when what it shows has changed under it. */
