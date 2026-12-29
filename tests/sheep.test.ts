@@ -7,7 +7,7 @@ import { growSpot, suggestSpot } from '../src/core/grid';
 import { ANIMALS, BROOD, GRAZING, HOUSES, LAMBS, LAMB_COLOURS, LAMB_MIX, SEASON_SECONDS, SHEEP_COLOURS, TRUST_PER_HEART } from '../src/data/balance';
 import { sv } from '../src/data/sv';
 import { decode, encode } from '../src/save/store';
-import { deeds } from './helpers';
+import { calm, deeds } from './helpers';
 
 const { seconds, yield: YIELD } = ANIMALS.sheep;
 /** A farm in the given season, counted from the first spring. The trough is not needed: there are no hens. */
@@ -22,7 +22,7 @@ function farm(sheep: number, { season = 5, ram = false, level = 1 } = {}): GameS
   return g;
 }
 const fold = (g: GameState) => g.things.find((t) => t.kind === 'sheepfold')!;
-const run = (g: GameState, time: number): GameEvent[] => { const ev: GameEvent[] = []; for (let i = 0; i < time; i++) ev.push(...tick(g, 1)); return ev; };
+const run = (g: GameState, time: number): GameEvent[] => { const ev: GameEvent[] = []; for (let i = 0; i < time; i++) ev.push(...tick(g, 1, calm)); return ev; };
 const flock = (g: GameState) => g.animals.filter((a) => a.kind === 'sheep');
 
 describe('the sheepfold', () => {
@@ -102,7 +102,7 @@ describe('winter', () => {
     run(g, SEASON_SECONDS);
     expect(calendar(g).season).toBe('winter');
     const calls: unknown[] = [];
-    for (let i = 0; i < SEASON_SECONDS - 1; i++) { tick(g, 1); calls.push(foldCalls(g, t)); }
+    for (let i = 0; i < SEASON_SECONDS - 1; i++) { tick(g, 1, calm); calls.push(foldCalls(g, t)); }
     expect(calls.filter(Boolean)).toEqual([]);
     expect(t.manger!.feed).toBe(0);
   });
@@ -126,7 +126,7 @@ describe('winter', () => {
     expect(a.left).toBe(before);
     g.stock.wheat = 40;
     workFold(g, t.id);
-    tick(g, 1);
+    tick(g, 1, calm);
     expect(foldCalls(g, t)).toBeNull();
     expect(a.left).toBeLessThan(before!);
   });

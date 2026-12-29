@@ -1,6 +1,6 @@
 import { Application, Container, Graphics, Sprite, Texture } from 'pixi.js';
-import { ANIMALS, APPLES, GOODS, GRAZING, MILL, OVEN, WORLD, homeOf, isWild, onPath } from '../data/balance';
-import { applesReady, calendar, foldCalls, grazerOf, hasDrill, hasMilker, hearts, homeCalls, houseStep, isShorn, mealsLeft, millCalls, oneRound, ovenCalls, roundsLeft, specialDays, stallCalls, troughCalls, troughOf, wishReady } from '../core/rules';
+import { ANIMALS, APPLES, GOODS, GRAZING, MILL, OVEN, SPRINKLER, WORLD, homeOf, isWild, onPath } from '../data/balance';
+import { applesReady, calendar, has, thirsty, withered, foldCalls, grazerOf, hasDrill, hasMilker, hearts, homeCalls, houseStep, isShorn, mealsLeft, millCalls, oneRound, ovenCalls, roundsLeft, specialDays, stallCalls, troughCalls, troughOf, wishReady } from '../core/rules';
 import { inYard, placeProblem, sizeOf, thingAt, type Point } from '../core/grid';
 import type { Animal, GameState, Thing } from '../core/state';
 import { ageOf, animalPicture, pictureOf, shadowOf, type Anim, type Art, type Pic } from './art';
@@ -15,6 +15,8 @@ const MAX_ZOOM = 10;
 const TROUGH = ['trough', 'trough.1', 'trough.2', 'trough.3', 'trough.full'];
 /** Seconds that a hen stands at the trough. */
 const EATS = 6;
+/** Seconds until one can see that a plant is thirsty. */
+const DROOPS = 4;
 /** Where the hens stand, seen from the middle of the front of the trough. Those on the left half look to the right. */
 const AT_TROUGH = [[-29, -2], [29, -2], [-13, 6], [13, 6], [-24, 7], [24, 7], [-10, -14], [10, -14], [-24, -13], [24, -13]];
 
@@ -292,14 +294,17 @@ export class Scene {
       l.body.zIndex = y - (t.kind === 'plot' ? 10 : 1);
       l.body.alpha = lifted ? 0.25 : 1;
       if (t.kind === 'plot') {
-        put(l.soil!, this.art.pic(t.crop?.watered ? 'soil.wet' : 'soil.dry', this.season));
+        const own = this.drawSprinkler(l, t, dt), dry = !!t.crop?.dry && t.crop.dry > DROOPS;
+        put(l.soil!, this.art.pic(t.crop?.watered || own ? 'soil.wet' : dry ? 'soil.cracked' : 'soil.dry', this.season));
         // Ground tiles are anchored in their top left corner.
         l.soil!.pivot.set(0); l.soil!.position.set(t.x * TILE, t.y * TILE);
         l.body.visible = !!t.crop;
         if (t.crop) {
           const c = t.crop, stage = c.left <= 0 ? 4 : Math.min(3, Math.floor((1 - c.left / c.total) * 4));
           const crop = `crop.${c.kind}.${stage}`;
-          put(l.body, this.art.has(`${crop}.sway`) ? this.frame(this.art.anim(`${crop}.sway`), this.clock + t.x * 0.23) : this.art.pic(crop));
+          const poor = dry ? `${crop}.${withered(c) ? 'withered' : 'thirsty'}` : '';
+          if (poor && this.art.has(poor)) put(l.body, this.art.pic(poor));
+          else put(l.body, this.art.has(`${crop}.sway`) ? this.frame(this.art.anim(`${crop}.sway`), this.clock + t.x * 0.23) : this.art.pic(crop));
         }
       } else {
         if (t.kind === 'cart') { this.drawCart(l, t); continue; }
@@ -315,6 +320,22 @@ export class Scene {
       }
     }
     for (const [id, l] of this.looks) if (!alive.has(id)) { l.body.destroy(); l.soil?.destroy(); l.shadow?.destroy(); l.wares?.forEach((w) => w.destroy()); this.looks.delete(id); }
+  }
+
+  /** In a dry spell the sprinklers turn on the fields. True when there is one here. */
+  private drawSprinkler(l: Look, t: Thing, dt: number): boolean {
+    const on = !!t.crop && t.crop.left > 0 && has(this.g, SPRINKLER) && specialDays(this.g) === 'dry';
+    if (on && !l.wares) { l.wares = [new Sprite()]; this.things.addChild(l.wares[0]); }
+    const s = l.wares?.[0];
+    if (!s) return on;
+    s.visible = on;
+    if (!on) return false;
+    put(s, this.frame(this.art.anim('sprinkler.turn'), this.clock + t.x * 0.13));
+    s.position.set((t.x + 1) * TILE, (t.y + 2) * TILE - 12);
+    s.zIndex = (t.y + 2) * TILE - 9;
+    s.alpha = l.body.alpha;
+    if (Math.random() < dt * 2) this.drops((t.x + 0.4 + Math.random() * 1.2) * TILE, (t.y + 1.6) * TILE, 0x9fd4ec);
+    return on;
   }
 
   /** What lies on the counter now, and the coins in the box. */
@@ -572,7 +593,7 @@ export class Scene {
     const friends: Friend[] = [], mothers = new Set(this.g.animals.filter((a) => ageOf(a) === 'chick').map((a) => a.mother));
     for (const a of this.g.animals) {
       const bird = this.hens.get(a.id), home = this.g.things.find((t) => t.kind === homeOf(a.kind));
-      if (!ANIMALS[a.kind] || !bird || !home || ageOf(a) === 'chick') continue;
+      if (!ANIMALS[a.kind] || !bird || !home || ageOf(a) === 'chick' || a.ill) continue;
       const nesting = !!a.brood && bird.act !== 'sit';
       if (!nesting) friends.push({ id: a.id, hearts: hearts(a), bird, home, stays: !!a.brood || a.broody || mothers.has(a.id), wide: a.kind === 'cow' });
     }
@@ -584,7 +605,7 @@ export class Scene {
       const chick = ageOf(a) === 'chick', proud = a.kind === 'cock', grazes = onMeadow(a.kind), long = a.kind === 'cow' && !chick;
       let h = this.hens.get(a.id);
       if (!h) {
-        const door = { x: (home.x + s.w / 2) * TILE, y: (home.y + s.h) * TILE + 8 };
+        const door = { x: (home.x + s.w / 2) * TILE, y: (home.y + s.h) * TILE + (a.ill ? 26 : 8) };
         const { x, y } = a.brood ? this.nestSpot(home) : chick && mother ? { x: mother.x + Math.random() * 16 - 8, y: mother.y + Math.random() * 6 } : door;
         h = { body: new Sprite(), shadow: new Sprite(), x, y, tx: x, ty: y, wait: 0, left: false, act: 'idle', t: Math.random(), young: chick, kind: a.kind, shorn: isShorn(a), was: { x, y } };
         // The flock is out on the meadow already when the game starts.
@@ -607,7 +628,7 @@ export class Scene {
       const busy = this.bond.busy(a.id);
       if (busy) { if (!a.brood) { h.tx = h.x; h.ty = h.y; h.wait = 1; } if (h.act === 'walk') h.t += dt * 0.6; }
       const trough = h.eats && troughOf(this.g);
-      if (busy || a.brood || !trough) h.eats = undefined;
+      if (busy || a.brood || a.ill || !trough) h.eats = undefined;
       else if (h.eats) {
         const [px, py] = AT_TROUGH[h.eats.place];
         h.tx = (trough.x + 1) * TILE + px; h.ty = (trough.y + 1) * TILE + py;
@@ -615,6 +636,7 @@ export class Scene {
       if (h.joy && (h.joy -= dt) <= 0) h.joy = undefined;
       const dx = h.tx - h.x, dy = h.ty - h.y, d = Math.hypot(dx, dy);
       if (busy) { /* She is with the girls, see bond.ts. */ }
+      else if (a.ill) { h.act = 'sleep'; h.joy = undefined; h.tx = h.x; h.ty = h.y; h.wait = 2; }
       else if (d > 1) {
         const v = Math.min(d, (h.joy ? 62 : d > 120 && !long ? 90 : h.eats ? 34 : chick ? 26 : proud ? 13 : 16) * dt);
         h.x += (dx / d) * v; h.y += (dy / d) * v;
@@ -756,7 +778,10 @@ export class Scene {
   }
 
   private syncBubbles() {
+    // One bubble is enough for all the thirsty fields.
+    const dry = this.g.things.find((t) => t.crop && t.crop.left > 0 && (t.crop.dry ?? 0) > DROOPS && thirsty(this.g, t.crop) && !this.crew.ids.includes(t.id));
     for (const t of this.g.things) {
+      if (t.kind === 'plot') { this.bubble(t.id, t === dry ? 'icon.water' : null, (t.x + 1) * TILE, t.y * TILE + 22); continue; }
       if (t.kind === 'appletree') { this.bubble(t.id, applesReady(this.g, t) ? 'icon.apple' : null, (t.x + 0.5) * TILE, (t.y + 1) * TILE - 52); continue; }
       if (t.shop) {
         // Only when it is worth going there. The coins wait as long as it takes.
@@ -771,7 +796,7 @@ export class Scene {
     }
     for (const a of this.g.animals) {
       const h = this.hens.get(a.id);
-      if (h) this.bubble(a.id, a.broody ? 'icon.nest' : null, h.body.x, h.body.y - 20);
+      if (h) this.bubble(a.id, a.ill && !a.ill.cared ? 'icon.medicine' : a.broody ? 'icon.nest' : null, h.body.x, h.body.y - (a.kind === 'cow' ? 30 : a.kind === 'sheep' ? 24 : 20));
     }
   }
 

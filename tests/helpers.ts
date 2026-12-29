@@ -16,3 +16,5 @@ export function care(g: GameState): GameEvent[] {
 }
 /** What was done, without the notes for the screen about where goods went, see stock.test.ts. */
 export const deeds = (ev: GameEvent[]) => ev.filter((e) => e.type !== 'stock');
+/** Dice for seasons without a setback, see TROUBLE. */
+export const calm = () => 0.999;

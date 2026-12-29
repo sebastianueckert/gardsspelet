@@ -2,10 +2,10 @@ import '@fontsource/pixelify-sans/latin-500.css';
 import '@fontsource/pixelify-sans/latin-600.css';
 import './ui/style.css';
 import { Application } from 'pixi.js';
-import { ANIMALS, APPLES, BUILDINGS, CROPS, GOODS, MILL, RECIPES, SHOP } from './data/balance';
+import { ANIMALS, APPLES, BUILDINGS, CROPS, GOODS, MILL, RECIPES, SHOP, SPRINKLER } from './data/balance';
 import { sv } from './data/sv';
 import { actionsAt, hasRing, suggested, type Action } from './core/actions';
-import { buy, chooseGood, chooseRecipe, grantWish, grazerOf, nextStep, houseStep, improve, freePlaces, improvements, letSit, move, pet, mangerFill, mangerNeed, rename, seedFrom, sell, sellAnimal, shear, shopStatus, stallJob, tick, toFetch, troughCalls, winterRests, type GameEvent } from './core/rules';
+import { buy, chooseGood, chooseRecipe, grantWish, grazerOf, has, nurse, nextStep, houseStep, improve, freePlaces, improvements, letSit, move, pet, mangerFill, mangerNeed, rename, seedFrom, sell, sellAnimal, shear, shopStatus, stallJob, tick, toFetch, troughCalls, winterRests, type GameEvent } from './core/rules';
 import { toggleSaving } from './core/catalogue';
 import { growSpot, placeProblem, sizeOf, suggestSpot } from './core/grid';
 import { newGame, type Animal, type GameState, type Thing } from './core/state';
@@ -96,6 +96,7 @@ async function start() {
   /** What is said at the sheepfold or the cowshed. */
   const foldWords = (t: Thing): Record<string, string> => (t.kind === 'cowshed' ? sv.shed : sv.fold);
   const nameOfHen = (id: number) => g.animals.find((a) => a.id === id)?.name || sv.aHen;
+  const calledBy = (id: number) => { const a = g.animals.find((q) => q.id === id)!; return a.name || sv.animals[a.kind].sale.The; };
   function onEvents(events: GameEvent[]) {
     sounds.heard(events);
     for (const e of events) {
@@ -124,7 +125,9 @@ async function start() {
       else if (e.type === 'ate') scene.eat(e.animals);
       else if (e.type === 'hungry') ui!.toast(sv.hungry);
       else if (e.type === 'season') { ui!.toast(sv.newSeason(sv.seasons[e.season], e.year)); ui!.toast(ui!.seasonNews(e.season)[0]); if (e.season === 'autumn' && winterRests(g)) ui!.toast(sv.beforeWinter); if (e.season === 'spring' && g.animals.some((a) => a.kind === 'ram') && !freePlaces(g, 'sheepfold')) ui!.toast(sv.noLambRoom); if (e.season === 'spring' && g.animals.some((a) => a.kind === 'cow')) ui!.toast(sv.cowsOut); if (e.season === 'spring' && g.things.some((t) => t.kind === 'cowshed' && nextStep(t) && !t.building) && !freePlaces(g, 'cowshed')) ui!.toast(sv.noCalfRoom); }
-      else if (e.type === 'days') { if (e.days) ui!.toast(sv.days[e.days][1]); }
+      else if (e.type === 'days') { if (e.days) ui!.toast(e.days === 'dry' && has(g, SPRINKLER) ? sv.sprinkling : sv.days[e.days][1]); }
+      else if (e.type === 'ill') { ui!.toast(sv.ill.now(calledBy(e.animal))); save(); }
+      else if (e.type === 'well') { scene.hearts(e.animal); ui!.toast(sv.ill.well(calledBy(e.animal))); save(); }
       else if (e.type === 'broody') ui!.toast(sv.broody(nameOfHen(e.animal)));
       else if (e.type === 'hatched') { scene.hearts(e.animal); ui!.toast(sv.hatched(e.chicks.length)); save(); }
       else if (e.type === 'lambs') { for (const id of e.lambs) scene.hearts(g.animals.find((a) => a.id === id)!.mother!); ui!.toast(sv.lambs(e.lambs.length)); save(); }
@@ -206,6 +209,7 @@ async function start() {
     grant(id) { const got = grantWish(g, id); if (got.length) onEvents(got); },
     pet(id) { const ok = pet(g, id); if (ok) { const a = g.animals.find((q) => q.id === id)!; sounds.stroked(a.kind, a.grow !== null); save(); } return ok; },
     shear(id) { const got = shear(g, id); onEvents(got); if (got.length) save(); return got.some((e) => e.type === 'gain'); },
+    nurse(id) { const ok = nurse(g, id); if (ok) { sounds.stroked(g.animals.find((q) => q.id === id)!.kind, false); save(); } return ok; },
     letSit(id, yes) { if (letSit(g, id, yes)) { if (yes) ui!.toast(sv.sits); save(); } },
     sellAnimal(id) {
       const a = g.animals.find((q) => q.id === id), got = a && sellAnimal(g, id);

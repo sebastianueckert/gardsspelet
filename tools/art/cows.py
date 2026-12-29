@@ -64,19 +64,25 @@ def eye(s, x, y, dark, k, open_):
             s.px(x - 0.6 + i * 0.45, y + 0.3 + q, "#e6d2c0" if dark else "#4a2a28", 0.46, 0.3)
 
 
-def cow(look, k=1, graze=0.0, step=(0, 0, 0, 0), open_=1, call=False, nod=(0, 0), tail=0.0, udder=True, bell=True):
+def cow(look, k=1, graze=0.0, step=(0, 0, 0, 0), open_=1, call=False, nod=(0, 0), tail=0.0, udder=True, bell=True, lie=False):
     R, P, where, F, blaze, E, horns = LOOKS[look]
     s, near = Sp(60, 44, k), k > 1.5
     tex = [(P, where)] if P is not None else None
     u = 3.5
     feet = u + 37
+    if lie:  # the body rests on the ground, with the legs folded beside it
+        u += 11
+        graze, nod = 0.0, (nod[0] + 0.5, nod[1] + 4)
     # legs, far ones first: x at the top, x of the foot
-    for i, (x, q) in enumerate(((14, -0.6), (35, 0.6), (8.5, -0.8), (33.5, 0.4))):
+    for i, (x, q) in enumerate(((14, -0.6), (35, 0.6), (8.5, -0.8), (33.5, 0.4)) if not lie else ()):
         front, dx = i > 1, step[i]
         z, C, r = (5, np.array(R), 1.0) if front else (-6, np.array(R) * 0.72, 0.9)
         lift = max(0, dx) * 0.35
         s.cap([(x, u + 21, z, 4.0 * r), (x + q + dx * 0.5, u + 29, z, 2.2 * r), (x + q + dx, feet - 1 - lift, z, 1.75 * r)], C, g=50 + i, tex=tex if front and look != "belted" else None)
         s.e(x + q + dx + 0.4, feet - 0.4 - lift, z + 0.6, 2.2 * r, 1.3, 1.8, SOOT, g=60 + i)
+    if lie:
+        s.cap([(34, feet - 5, 6, 3.6), (40.5, feet - 3, 7, 2.3), (45, feet - 1.4, 7, 1.8)], R, g=53).e(46.6, feet - 1.1, 7.4, 2.0, 1.3, 1.6, SOOT, g=63)
+        s.e(11, feet - 6, 7, 6.5, 5.4, 3, R, tex=tex, g=52).cap([(12, feet - 2.4, 8, 2.1), (20, feet - 1.4, 8, 1.7)], R, g=54).e(21.8, feet - 1.1, 8.4, 1.9, 1.2, 1.6, SOOT, g=62)
     # the tail with its tuft
     T = P if look in ("rust", "black") else R
     s.cap([(3.6, u + 11, -2, 1.1), (2.0 - tail, u + 18, -2, 0.85), (1.8 - tail * 2.6, u + 25 - abs(tail), -2, 0.8)], T)
@@ -84,7 +90,7 @@ def cow(look, k=1, graze=0.0, step=(0, 0, 0, 0), open_=1, call=False, nod=(0, 0)
     # the body: hips, belly and shoulders
     s.e(21, u + 17, 0, 18, 9.0, 9, R, tex=tex, g=1).e(9.6, u + 15.6, 0, 7.4, 9.0, 8, R, tex=tex, g=1).e(33, u + 16.6, 0, 8, 9.2, 8, R, tex=tex, g=1)
     s.e(21, u + 18.6, 0.6, 14, 8.6, 8.8, R, tex=tex, g=1)
-    if udder:
+    if udder and not lie:
         s.e(16.2, u + 25.6, 3.5, 4.6, 3.3, 3.4, PINK, g=90)
         for x in ((14.0, 18.0) if near else ()):
             s.cap([(x, u + 27.6, 6, 0.85), (x, u + 30.2, 6, 0.65)], PINK, g=91 + int(x))
@@ -236,6 +242,8 @@ def build():
         add(name + ".walk", [q(step=w, nod=(0, 0.6 * (i % 2)), tail=0.4 * (i % 2)) for i, w in enumerate(WALKS)], foot, k, 190)
         add(name + ".peck", [q(graze=1), q(graze=1, nod=(0.9, -0.6)), q(graze=1, tail=0.8)], foot, k, 420, (0, 1, 0, 1, 0, 2))
         add(name + ".cluck", [q(nod=(0, -1)), q(nod=(0.6, -2), call=True)], foot, k, 260, (0, 1, 1, 1, 0, 0))
+        if k == 1:
+            add(name + ".sleep", [q(lie=True, open_=0), q(lie=True, open_=0, nod=(0.3, 0.9))], foot, k, 1100)
 
     def large(name, k, foot, q):
         at.add(name + ".close", q().out(), int(foot[0] * k) + 1, int(foot[1] * k) + 1, trim=False)

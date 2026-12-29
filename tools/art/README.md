@@ -28,6 +28,8 @@ at `bakery.wares`. The smoke comes from `bakery.smoke`. The plain `bakery` has a
 
 `trough`, `trough.1`-`trough.3` and `trough.full` show how many rounds of food are left (`FEED_ROUNDS` in `balance.ts`).
 
+`crop.<kind>.<stage>.thirsty` and `.withered` are made from the healthy crop by `droop` in `ground.py`. Poorly animals use `.sleep`.
+
 `scene.py` puts sprites from all sheets on the meadow, to check a change by eye.
 
 The game puts `churns` by the door of `cowshed`, or `milktank` when the farm has a milking machine.

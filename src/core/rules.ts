@@ -1,5 +1,5 @@
 import {
-  ANIMALS, ANIMAL_PRICES, APPLES, BROOD, CALF_MIX, CALVES, CART_SECONDS, CROPS, DRY, FEED_ROUNDS, FIELD_JOIN, FIRST_CROP_SECONDS, FIRST_EGGS, FULL_TRUST_BONUS_EVERY, FULL_WINTER_FROM_YEAR, GOODS, GRAZING, GROWTH, HAND_MILK,
+  ANIMALS, ANIMAL_PRICES, APPLES, BROOD, CALF_MIX, CALVES, CART_SECONDS, CROPS, DRY, FEED_ROUNDS, FIELD_JOIN, FIRST_CROP_SECONDS, FIRST_EGGS, FULL_TRUST_BONUS_EVERY, FULL_WINTER_FROM_YEAR, GOODS, GRAZING, GROWTH, HAND_MILK, ILL, MEDICINE, SPRINKLER, TROUBLE,
   HARVEST_EXTRA, homeOf, HOUSES, INDOOR_WORK, KEEP_FEED_ROUNDS, LAMB_MIX, LAMBS, LOOKS, MARKETS, MAX_TRUST, MILKER, MILL, MIX, NEARLY_FULL, NEST_ROUNDS, NEW_FLEECE, OVEN, PET_REST, RECIPES, ROUND_JOIN,
   SALES, SEASONS, SEASON_SECONDS, SEED_DRILL, SEED_KEPT, SHEAR_CALLS, SHOP, STALL_CALLS, STORAGE_BASE, TRUST_FEED, TRUST_PER_HEART, TRUST_PET, WATER_BONUS, WINTER_PET, WISHES,
   type HouseStep, type Sales, type Season,
@@ -52,6 +52,8 @@ export type GameEvent =
   | { type: 'calves'; calves: number[] }
   /** Chicks have become hens, lambs have become sheep, or calves have become cows. */
   | { type: 'grown'; kind: string; animals: number[] }
+  /** An animal is poorly, or well again. */
+  | { type: 'ill' | 'well'; animal: number }
   /** Good days at the market or dry weather begin, null = they are over. */
   | { type: 'days'; days: string | null };
 
@@ -77,8 +79,9 @@ export function specialDays(g: GameState): string | null {
   const c = calendar(g);
   const now = (d: { season: Season; from: number; to: number }) => d.season === c.season && c.part >= d.from && c.part < d.to;
   for (const id in MARKETS) if (now(MARKETS[id])) return id;
-  return now(DRY) && c.year % DRY.everyYears === 0 ? 'dry' : null;
+  return now(DRY) && drySummer(g) && !g.trouble.busy ? 'dry' : null;
 }
+const drySummer = (g: GameState) => { const c = calendar(g); return c.season === DRY.season && c.year % DRY.everyYears === 0; };
 /** What the village pays for a good today. */
 export const price = (g: GameState, good: string): number => MARKETS[specialDays(g) ?? '']?.prices[good] ?? GOODS[good]?.price ?? 0;
 
@@ -91,11 +94,18 @@ export function winterRests(g: GameState): boolean {
 export const fieldsRest = (g: GameState) => calendar(g).season === 'winter' && winterRests(g);
 
 /** How fast a plot grows now. 1 is the usual speed, 0 is waiting for spring. */
-export function growth(g: GameState, crop: { kind: string; watered: boolean }): number {
+export function growth(g: GameState, crop: Pick<Crop, 'kind' | 'watered'>): number {
   if (fieldsRest(g)) return 0;
   const speed = GROWTH[calendar(g).season];
-  return (speed[crop.kind] ?? speed.all) * (specialDays(g) === 'dry' && !crop.watered ? DRY.growth : 1);
+  return (speed[crop.kind] ?? speed.all) * (thirsty(g, crop) ? DRY.growth : 1);
 }
+type Crop = NonNullable<Thing['crop']>;
+/** Does it need water now? Only in a dry spell. */
+export const thirsty = (g: GameState, crop: Pick<Crop, 'watered'>) => specialDays(g) === 'dry' && !crop.watered && !has(g, SPRINKLER);
+/** It has been without water for too long, and gives less. Water still helps until it is ripe. */
+export const withered = (crop: Crop) => (crop.dry ?? 0) >= DRY.patience;
+/** What a field gives when it is harvested now. */
+export const harvestOf = (g: GameState, crop: Crop) => CROPS[crop.kind].yield + (HARVEST_EXTRA[calendar(g).season]?.[crop.kind] ?? 0) - (withered(crop) ? DRY.loses : 0);
 
 /** What lies in the trough. */
 const TROUGH_GOOD = ANIMALS.hen.feed;
@@ -111,8 +121,8 @@ export const living = (g: GameState, home: string) =>
   g.animals.reduce((n, a) => n + (ANIMALS[a.kind]?.home === home ? 1 + (a.brood?.eggs ?? 0) : 0), 0);
 export const freePlaces = (g: GameState, home: string) => Math.max(0, places(g, home) - living(g, home));
 
-/** Full grown, gives goods and does not sit on eggs: an animal that is fed and collected from. */
-export const works = (a: Animal) => !!ANIMALS[a.kind] && a.grow === null && !a.brood;
+/** Full grown, healthy, gives goods and does not sit on eggs: an animal that is fed and collected from. */
+export const works = (a: Animal) => !!ANIMALS[a.kind] && a.grow === null && !a.brood && !a.ill;
 /** Is there something to fetch in the house? Also from a hen who has begun to sit in the meantime. */
 export const toFetch = (g: GameState, home: string) => g.animals.some((a) => a.waiting > 0 && ANIMALS[a.kind]?.home === home && ANIMALS[a.kind].keepsIn !== calendar(g).season);
 /** An animal that eats from the trough. The others graze, see GRAZING. */
@@ -172,10 +182,15 @@ export function tick(g: GameState, dt: number, dice: () => number = Math.random)
     const c = calendar(g);
     if (c.season === 'winter') g.flags.fullWinter = restsNext;
     ev.push({ type: 'season', season: c.season, year: c.year });
+    planTrouble(g, dice);
   }
   const days = specialDays(g);
   if (days !== daysBefore) ev.push({ type: 'days', days });
-  for (const t of g.things) if (t.crop && t.crop.left > 0) t.crop.left = Math.max(0, t.crop.left - dt * growth(g, t.crop));
+  if (days !== 'dry') for (const t of g.things) if (t.wet) delete t.wet;
+  for (const { crop } of g.things) if (crop && crop.left > 0) {
+    if (thirsty(g, crop)) crop.dry = (crop.dry ?? 0) + dt; else if (crop.dry && (days === 'dry' || !withered(crop))) crop.dry = 0;
+    crop.left = Math.max(0, crop.left - dt * growth(g, crop));
+  }
   const fed = graze(g, dt, ev);
   for (const a of g.animals) {
     if (works(a) && ANIMALS[a.kind].grazes) {
@@ -185,7 +200,7 @@ export function tick(g: GameState, dt: number, dice: () => number = Math.random)
     } else if (a.left !== null && a.left > 0 && works(a) && !(a.left = Math.max(0, a.left - dt))) a.waiting++;
     if (a.petRest > 0) a.petRest = Math.max(0, a.petRest - dt);
   }
-  ev.push(...family(g, dt), ...lambing(g, dt), ...calving(g, dt), ...eat(g));
+  ev.push(...trouble(g, dt, dice), ...family(g, dt), ...lambing(g, dt), ...calving(g, dt), ...eat(g));
   for (const t of g.things) if (t.building) {
     t.building = Math.max(0, t.building - dt) || null;
     if (!t.building) ev.push({ type: 'built', thing: t.id });
@@ -218,6 +233,39 @@ export function tick(g: GameState, dt: number, dice: () => number = Math.random)
     }
   }
   return ev;
+}
+
+// --- small setbacks ---------------------------------------------------------------
+/** Settles what will go wrong in the season that begins now, if anything. */
+function planTrouble(g: GameState, dice: () => number): void {
+  const c = calendar(g), busy = g.animals.some((a) => a.ill);
+  const comes = c.year >= TROUBLE.fromYear && TROUBLE.seasons.includes(c.season) && !busy && !drySummer(g) && dice() < TROUBLE.chance;
+  g.trouble = { kind: comes ? 'ill' : null, wait: comes ? SEASON_SECONDS * (TROUBLE.from + dice() * (TROUBLE.to - TROUBLE.from)) : 0, busy };
+}
+function trouble(g: GameState, dt: number, dice: () => number): GameEvent[] {
+  const ev: GameEvent[] = [], plan = g.trouble;
+  for (const a of g.animals) if (a.ill?.cared && (a.ill.left -= dt) <= 0) {
+    a.ill = null;
+    a.trust += ILL.trust;
+    // From now on she eats and gives together with the others again.
+    if (a.left) a.left = roundLeft(g, a) ?? a.left;
+    ev.push({ type: 'well', animal: a.id });
+  }
+  if (!plan.kind || (plan.wait -= dt) > 0) return ev;
+  if (plan.kind === 'ill') {
+    const all = g.animals.filter((a) => works(a) && !a.broody), a = all[Math.min(all.length - 1, Math.floor(dice() * all.length))];
+    if (a) { a.ill = { cared: false, left: ILL.rest * (has(g, MEDICINE.item) ? MEDICINE.rest : 1) }; ev.push({ type: 'ill', animal: a.id }); }
+  }
+  g.trouble = { ...plan, kind: null, wait: 0 };
+  return ev;
+}
+/** The girls give a poorly animal its medicine. Then it rests, and stroking it helps. */
+export function nurse(g: GameState, id: number): boolean {
+  const a = g.animals.find((x) => x.id === id);
+  if (!a?.ill || a.ill.cared) return false;
+  a.ill.cared = true;
+  a.petRest = 0;
+  return true;
 }
 
 const cock = (g: GameState) => g.animals.some((a) => a.kind === 'cock');
@@ -298,8 +346,8 @@ export function seedFrom(g: GameState, crop: string): SeedFrom | null {
 export const seedReserve = (g: GameState) => Math.min(g.things.filter((t) => t.kind === 'plot').length, Math.floor(capacity(g) * SEED_KEPT));
 
 /** How long a crop that is sown now needs. It follows the field that is ready at nearly the same time. */
-function ripeTogether(g: GameState, crop: string): number {
-  const { seconds } = CROPS[crop], speed = growth(g, { kind: crop, watered: false });
+function ripeTogether(g: GameState, crop: string, watered: boolean): number {
+  const { seconds } = CROPS[crop], speed = growth(g, { kind: crop, watered });
   if (!speed) return seconds;
   let best = seconds, d = FIELD_JOIN;
   for (const { crop: c } of g.things) {
@@ -317,8 +365,8 @@ function sow(g: GameState, plot: Thing, crop: string, drill: boolean): GameEvent
   if (seed === 'bought') g.coins -= CROPS[crop].seedCost;
   g.flags.sown = true;
   if (!first) g.flags.resown = true;
-  const total = first ? FIRST_CROP_SECONDS : ripeTogether(g, crop);
-  plot.crop = { kind: crop, left: total, total, watered: false };
+  const watered = !!plot.wet, total = first ? FIRST_CROP_SECONDS : ripeTogether(g, crop, watered);
+  plot.crop = { kind: crop, left: total, total, watered };
   return [{ type: 'sown', thing: plot.id, crop, seed, drill }, ...ev];
 }
 
@@ -335,10 +383,13 @@ export function workPlot(g: GameState, id: number, seed: string | null): GameEve
   if (c.left > 0) {
     if (c.watered || fieldsRest(g)) return [];
     c.watered = true;
+    c.dry = 0;
+    // Once is enough for the whole dry spell.
+    if (specialDays(g) === 'dry') plot.wet = true;
     c.left *= 1 - WATER_BONUS;
     return [{ type: 'watered', thing: id }];
   }
-  const amount = CROPS[c.kind].yield + (HARVEST_EXTRA[calendar(g).season]?.[c.kind] ?? 0);
+  const amount = harvestOf(g, c);
   if (room(g, c.kind) < amount) return [{ type: 'full', good: c.kind }];
   add(g.made, c.kind, amount);
   const ev: GameEvent[] = [{ type: 'gain', good: c.kind, amount, thing: id }, store(g, c.kind, amount, id)];
@@ -526,7 +577,7 @@ export function workFold(g: GameState, id: number): GameEvent[] {
   return ev;
 }
 /** Shorn not long ago, so she has only short wool. */
-export const isShorn = (a: Animal) => a.kind === 'sheep' && works(a) && !a.waiting && a.left! > ANIMALS[a.kind].seconds / 2;
+export const isShorn = (a: Animal) => a.kind === 'sheep' && a.grow === null && !a.waiting && a.left! > ANIMALS[a.kind].seconds / 2;
 /** Can this sheep be shorn now, or this cow be milked? */
 export const shearable = (g: GameState, a: Animal) => !!ANIMALS[a.kind]?.grazes && a.waiting > 0 && ANIMALS[a.kind].keepsIn !== calendar(g).season;
 /** The girls shear one sheep or milk one cow themselves, from near. Milking by hand gives a little more. */
@@ -600,6 +651,7 @@ export function pet(g: GameState, id: number): boolean {
   if (!a || !ANIMALS[a.kind] || a.petRest > 0) return false;
   a.trust += TRUST_PET * (calendar(g).season === 'winter' ? WINTER_PET : 1);
   a.petRest = PET_REST;
+  if (a.ill?.cared) a.ill.left *= ILL.stroke;
   return true;
 }
 
@@ -610,8 +662,9 @@ export function rename(g: GameState, id: number, name: string): void {
 
 /** A chick that still follows its mother. */
 export const isSmall = (a: Animal) => a.grow !== null && a.grow > BROOD.growing * (1 - BROOD.chick);
-/** Can this animal move to the neighbour? 'young' is not full grown, 'family' has eggs or small chicks to look after. */
-export function sale(g: GameState, a: Animal): 'ok' | 'young' | 'family' {
+/** Can this animal move to the neighbour? 'ill' has to get well first, 'young' is not full grown, 'family' has eggs or small chicks to look after. */
+export function sale(g: GameState, a: Animal): 'ok' | 'ill' | 'young' | 'family' {
+  if (a.ill) return 'ill';
   if (a.grow !== null) return 'young';
   return a.brood || g.animals.some((c) => c.mother === a.id && isSmall(c)) ? 'family' : 'ok';
 }

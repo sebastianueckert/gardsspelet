@@ -549,6 +549,37 @@ def water():
     return c
 
 
+def medicine():
+    """A brown bottle with a red heart on its label, and a spoon."""
+    c = Ic()
+    c.box(6, 0, 5, 3, SAND).box(6, 3, 5, 3, EGG).poly([(4, 6), (12, 6), (14, 9), (14, 21), (2, 21), (2, 9)], EGG)
+    c.r(4, 9, 1, 3, EGG[4]).r(3, 11, 11, 8, SAND[4]).r(3, 18, 11, 1, SAND[2])
+    c.t(5, 12, heart(7, 6, RED).a, heart(7, 6, RED).a[..., 3] > 0)
+    return c.oval(16, 2, 20, 8, STEEL).r(18, 9, 1, 12, STEEL[3]).r(19, 9, 1, 12, STEEL[1])
+
+
+def cabinet():
+    """The medicine cabinet on the wall, with one door open."""
+    c = Cv(34, 36)
+    c.r(1, 2, 32, 33, WOOD[1]).r(2, 3, 30, 31, SAND[4]).r(0, 0, 34, 3, WOOD[3]).r(0, 2, 34, 1, WOOD[1])
+    c.r(16, 5, 15, 27, WOOD[1]).r(17, 6, 13, 12, SAND[1]).r(17, 20, 13, 11, SAND[1]).r(16, 18, 15, 2, WOOD[3])
+    for x, y, h, R in ((18, 11, 7, EGG), (23, 9, 9, GREEN), (18, 24, 7, BLUE), (24, 26, 5, ROSE)):
+        c.r(x, y, 4, h, R[2]).r(x, y, 1, h, R[4]).r(x + 1, y - 2, 2, 2, SAND[3]).r(x, y + 3, 4, 2, SAND[4])
+    c.r(3, 5, 12, 27, SAND[3]).r(4, 6, 10, 25, SAND[4]).r(13, 6, 1, 25, SAND[2]).r(12, 18, 2, 3, STEEL[1])
+    q = heart(8, 8, RED).a
+    c.t(4, 9, q, q[..., 3] > 0)
+    return c
+
+
+def sprinkler(f=0):
+    """It stands on the field and turns."""
+    c = Cv(16, 20)
+    c.l(7, 10, 2, 19, STEEL[1], 1, 1).l(8, 10, 13, 19, STEEL[1], 1, 1).r(7, 6, 2, 13, STEEL[2]).r(7, 6, 1, 13, STEEL[4])
+    n = (7, 4, 1, 4)[f]
+    c.r(8 - n, 4, 2 * n, 2, RED[2]).r(8 - n, 4, 2 * n, 1, RED[4]).r(6, 3, 4, 4, GOLD[2]).r(6, 3, 2, 2, GOLD[4])
+    return c
+
+
 def sickle():
     c = Ic()
     c.oval(2, 0, 20, 17, STEEL[[1, 1, 3, 4, 4]])
@@ -767,7 +798,7 @@ ICONS = {
     "wool": wool, "shears": shears, "sheep": sheep,
     "hen": hen_icon, "cow": cow, "henhouse": henhouse, "barn": barn, "stall": stall, "cart": cart, "house": house, "mill": mill,
     "seeds.wheat": seeds_wheat, "seeds.carrot": seeds_carrot, "seeds.flower": seeds_flower,
-    "basket": basket, "water": water, "sickle": sickle, "feed": feed, "hand": hand,
+    "basket": basket, "water": water, "medicine": medicine, "sickle": sickle, "feed": feed, "hand": hand,
     "storage": storage, "market": market, "catalogue": catalogue, "lock": lock,
     "check": check, "cross": cross, "arrow": arrow, "move": move, "plus": plus,
     "settings": settings, "sound": sound, "sound.off": sound_off, "star": star,
@@ -963,6 +994,13 @@ def build():
         for f in range(frames):
             at.add(f"fx.{name}.{f}", globals()["fx_" + name](f))
         at.anim("fx." + name, [f"fx.{name}.{f}" for f in range(frames)], ms, loop)
+    im = cabinet().im()
+    at.add("medicine", im, im.width // 2, im.height - 1)
+    for f in range(4):
+        im = sprinkler(f).im()
+        at.add(f"sprinkler.{f}", im, im.width // 2, im.height - 1)
+    at.add("sprinkler", sprinkler().im(), 9, 21)
+    at.anim("sprinkler.turn", [f"sprinkler.{f}" for f in range(4)], 120)
     for f in range(4):
         at.add(f"fx.leaf.{f}", particle(LEAF[f], o=CARROT[2], y=GOLD[3], r=RED[1]))
         at.add(f"fx.petal.{f}", particle(PETAL[f], p=ROSE[4], l=ROSE[3]))

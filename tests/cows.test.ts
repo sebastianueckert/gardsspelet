@@ -7,7 +7,7 @@ import { growSpot, suggestSpot } from '../src/core/grid';
 import { ANIMALS, BROOD, CALF_COLOURS, CALF_MIX, CALVES, COW_COLOURS, GRAZING, HAND_MILK, HOUSES, MILKER, SEASON_SECONDS as S, SHOP, TRUST_PER_HEART } from '../src/data/balance';
 import { sv } from '../src/data/sv';
 import { decode, encode } from '../src/save/store';
-import { deeds } from './helpers';
+import { calm, deeds } from './helpers';
 
 const { seconds, yield: YIELD, feedAmount } = ANIMALS.cow;
 /** A farm in the given season, counted from the first spring, without hens. */
@@ -21,7 +21,7 @@ function farm(cows: number, { season = 9, level = 1 } = {}): GameState {
 }
 const shed = (g: GameState) => g.things.find((t) => t.kind === 'cowshed')!;
 const herd = (g: GameState) => g.animals.filter((a) => a.kind === 'cow');
-const run = (g: GameState, time: number): GameEvent[] => { const ev: GameEvent[] = []; for (let i = 0; i < time; i++) ev.push(...tick(g, 1)); return ev; };
+const run = (g: GameState, time: number): GameEvent[] => { const ev: GameEvent[] = []; for (let i = 0; i < time; i++) ev.push(...tick(g, 1, calm)); return ev; };
 
 it('the cowshed comes in the third year, before the cows, and has room for more with every step', () => {
   const g = Object.assign(newGame(), { coins: 9999, time: S * 7, made: { wheat: 999 } });
@@ -97,7 +97,7 @@ it('one visit in the autumn is enough food for the winter, and hungry cows only 
   const calls: unknown[] = [];
   run(g, S);
   expect(calendar(g).season).toBe('winter');
-  for (let i = 0; i < S - 1; i++) { tick(g, 1); calls.push(foldCalls(g, t)); }
+  for (let i = 0; i < S - 1; i++) { tick(g, 1, calm); calls.push(foldCalls(g, t)); }
   expect(calls).not.toContain('feed');
 
   const poor = farm(1, { season: 11 }), [a] = herd(poor), { left } = a;

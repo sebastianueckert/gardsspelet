@@ -1,5 +1,5 @@
-import { ANIMALS, APPLES, CROPS, FEED_ROUNDS, GOODS, GRAZING, HARVEST_EXTRA, MILL, RECIPES } from '../data/balance';
-import { applesReady, calendar, cropUnlocked, fieldsRest, forBaking, grazerOf, hasDrill, houseStep, mangerFill, mangerNeed, millFill, ovenFill, ovenRoom, plotJob, recipes, room, roundsLeft, seedFrom, stallJob, stallRefill, toFetch, troughCalls, troughFill, troughOf, wishReady, works, type SeedFrom } from './rules';
+import { ANIMALS, APPLES, CROPS, FEED_ROUNDS, GOODS, GRAZING, MILL, RECIPES } from '../data/balance';
+import { applesReady, calendar, cropUnlocked, fieldsRest, forBaking, grazerOf, harvestOf, hasDrill, houseStep, mangerFill, mangerNeed, millFill, ovenFill, ovenRoom, plotJob, recipes, room, roundsLeft, seedFrom, stallJob, stallRefill, toFetch, troughCalls, troughFill, troughOf, wishReady, type SeedFrom } from './rules';
 import type { GameState, Thing } from './state';
 
 /** Why something can not be done now. The texts are in sv.ring. */
@@ -38,7 +38,7 @@ function plotActions(g: GameState, t: Thing, queued: string[]): Action[] {
   if (queued.length && !drill && queued.every((q) => q === 'harvest')) return seeds('sow');
   if (!t.crop) return busy(seeds('sow'));
   if (plotJob(g, t) === 'harvest') {
-    const { kind } = t.crop, amount = CROPS[kind].yield + (HARVEST_EXTRA[calendar(g).season]?.[kind] ?? 0);
+    const { kind } = t.crop, amount = harvestOf(g, t.crop);
     const full = room(g, kind) < amount ? { no: 'full' as const } : {};
     // The seed drill sows the same again, unless the girls choose something else.
     return busy([{ id: 'harvest', target: t.id, ...full }, ...(drill ? seeds('swap', kind).map((a) => ({ ...a, ...full })) : [])]);
@@ -90,7 +90,7 @@ function millActions(g: GameState, t: Thing, queued: string[]): Action[] {
 
 /** Shearing or milking, and winter food. Whichever is chosen, one visit does both. */
 function foldActions(g: GameState, t: Thing, queued: string[]): Action[] {
-  const { good, yield: n, keepsIn, feed } = grazerOf(t), cows = good === 'milk', { season } = calendar(g), flock = g.animals.some((a) => ANIMALS[a.kind]?.home === t.kind && works(a));
+  const { good, yield: n, keepsIn, feed } = grazerOf(t), cows = good === 'milk', { season } = calendar(g), flock = g.animals.some((a) => ANIMALS[a.kind]?.home === t.kind && a.grow === null);
   const fetch = toFetch(g, t.kind), more = mangerFill(g, t);
   const none = cows ? 'noCows' : 'noSheep';
   const noWool: Why | null = !flock ? none : season === keepsIn ? 'keepsWool' : !fetch ? (cows ? 'noMilk' : 'noWool') : queued.length ? 'busy' : room(g, good) < n ? 'full' : null;
