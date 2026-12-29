@@ -6,7 +6,7 @@ import type { FarmerState, GameState, Thing } from '../core/state';
 const SPEED = 7; // squares per second
 const LONGEST_WALK = 1.8; // seconds, so walking never slows the farm down
 const STROLL = 1.7; // squares per second when there is nothing to do
-const WORK_SECONDS: Record<string, number> = { sow: 0.35, water: 0.35, harvest: 0.45, feed: 0.7, stock: 0.9 };
+const WORK_SECONDS: Record<string, number> = { sow: 0.35, water: 0.35, harvest: 0.45, collect: 0.6, feed: 0.7, stock: 0.9 };
 /** Seconds after "send" when the driver has to sit on the cart. */
 const ON_BOARD = 0.9;
 /** Where they stroll: between the house and the road, out of the way of the horse and the cart. */

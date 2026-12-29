@@ -1,7 +1,7 @@
 import { ANIMALS, BROOD, CROPS, DRY, GOODS, HOUSES, MARKETS, SHOP, SEASONS, MAX_TRUST } from '../data/balance';
 import { sv } from '../data/sv';
 import { canWish, entries, isNew, isSecret, news, savingFor, sections, type Entry } from '../core/catalogue';
-import { calendar, capacity, clutch, cropUnlocked, hasDrill, hearts, houseStatus, houseStep, living, loadValue, nextColour, places, price, salesOf, seedFrom, seedReserve, specialDays, stallPrice, winterRests, wishReady, works } from '../core/rules';
+import { calendar, capacity, clutch, cropUnlocked, feedNeeded, hasDrill, hearts, houseStatus, houseStep, living, loadValue, nextColour, places, price, salesOf, seedFrom, seedReserve, specialDays, stallPrice, winterRests, wishReady } from '../core/rules';
 import type { Animal, GameState, Thing } from '../core/state';
 import { ageOf, animalPicture, pictureOf, type Art } from '../view/art';
 import { Book, type Card } from './book';
@@ -248,7 +248,7 @@ export class UI {
     }, sv.send) as HTMLButtonElement;
     const feed = h('p', { class: 'dim' }, sv.keepFeed);
     const draws: (() => void)[] = [];
-    const eaten = this.g.animals.reduce((n, a) => n + (works(a) ? ANIMALS[a.kind].feedAmount : 0), 0);
+    const eaten = feedNeeded(this.g, 'wheat', 1);
     /** "Allt" leaves some wheat to sow. The girls can still send that too, with the plus button. */
     const kept = (k: string) => (CROPS[k]?.ownSeed ? Math.min(this.g.stock[k] ?? 0, seedReserve(this.g)) : 0);
     const sum = () => {
@@ -257,7 +257,7 @@ export class UI {
       send.disabled = v <= 0;
       const left = (this.g.stock.wheat ?? 0) - (load.wheat ?? 0), seed = kept('wheat');
       feed.style.visibility = (load.wheat ?? 0) > 0 && left < eaten + seed ? 'visible' : 'hidden';
-      feed.textContent = left >= seed ? sv.keepFeed : eaten ? sv.keepBoth : sv.keepSeed;
+      feed.textContent = left >= seed && eaten ? sv.keepFeed : eaten ? sv.keepBoth : sv.keepSeed;
       draws.forEach((d) => d());
     };
     const set = (k: string, n: number) => { load[k] = Math.max(0, Math.min(this.g.stock[k] ?? 0, n)); sum(); };

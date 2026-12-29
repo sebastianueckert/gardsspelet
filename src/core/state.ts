@@ -14,6 +14,8 @@ export interface Thing {
   level?: number;
   /** Only houses that can be improved: seconds until the new step is ready, null = nothing is being built. */
   building?: number | null;
+  /** Only the trough: how much wheat lies in it. */
+  feed?: number;
   /** Only the stall. */
   shop?: Shop;
 }
@@ -38,8 +40,10 @@ export interface Animal {
   trust: number;
   /** Seconds until petting counts again. */
   petRest: number;
-  /** Seconds left until the product is ready, 0 = ready, null = hungry. */
+  /** Seconds left until the next product is ready, 0 = no room for more until it is fetched, null = hungry. */
   left: number | null;
+  /** Rounds of the product that are ready and wait to be fetched. */
+  waiting: number;
   collected: number;
   /** She would like to sit on her eggs, and waits for an answer. */
   broody: boolean;
@@ -82,13 +86,14 @@ export function newThing(id: number, kind: string, x: number, y: number): Thing 
   if (kind === 'plot') t.crop = null;
   if (kind === 'appletree') t.picked = null;
   if (HOUSES[kind]) { t.level = 1; t.building = null; }
+  if (kind === 'trough') t.feed = 0;
   if (kind === 'stall') t.shop = { shelves: [], goods: {}, box: 0, next: FIRST_NEIGHBOUR, wish: null };
   return t;
 }
 
 export function newAnimal(id: number, kind: string, colour: string): Animal {
   return {
-    id, kind, colour, name: '', trust: 0, petRest: 0, left: null, collected: 0,
+    id, kind, colour, name: '', trust: 0, petRest: 0, left: null, waiting: 0, collected: 0,
     broody: false, brood: null, hatched: 0, grow: null, mother: null,
   };
 }

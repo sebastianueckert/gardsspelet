@@ -1,3 +1,5 @@
+import { fillTrough, workHome, type GameEvent } from '../src/core/rules';
+import type { GameState } from '../src/core/state';
 import type { Box } from '../src/save/store';
 export class MemoryBox implements Box {
   map = new Map<string, string>();
@@ -6,4 +8,9 @@ export class MemoryBox implements Box {
   removeItem(k: string) { this.map.delete(k); }
   key(i: number) { return [...this.map.keys()][i] ?? null; }
   get length() { return this.map.size; }
+}
+
+/** One round in the hen yard: fetches the eggs and fills the trough. */
+export function care(g: GameState): GameEvent[] {
+  return [...workHome(g, g.things.find((t) => t.kind === 'henhouse')!.id), ...fillTrough(g)];
 }

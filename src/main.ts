@@ -2,9 +2,9 @@ import '@fontsource/pixelify-sans/latin-500.css';
 import '@fontsource/pixelify-sans/latin-600.css';
 import './ui/style.css';
 import { Application } from 'pixi.js';
-import { APPLES, BUILDINGS, CROPS, GOODS, SHOP } from './data/balance';
+import { APPLES, BUILDINGS, CROPS, FEED_ROUNDS, GOODS, SHOP } from './data/balance';
 import { sv } from './data/sv';
-import { applesReady, buy, calendar, chooseGood, fieldsRest, grantWish, houseStep, improve, improvements, letSit, move, needsCare, pet, rename, seedFrom, sell, shopStatus, stallJob, tick, wishReady, type GameEvent } from './core/rules';
+import { applesReady, buy, calendar, chooseGood, fieldsRest, grantWish, houseStep, improve, improvements, jobAt, letSit, move, pet, rename, roundsLeft, seedFrom, sell, shopStatus, stallJob, tick, toFetch, troughCalls, troughFill, wishReady, type GameEvent } from './core/rules';
 import { toggleSaving } from './core/catalogue';
 import { growSpot, placeProblem, sizeOf, suggestSpot } from './core/grid';
 import { newGame, type Animal, type GameState, type Thing } from './core/state';
@@ -96,6 +96,8 @@ async function start() {
       else if (e.type === 'golden') { scene.goldenEgg(e.animal); if (e.first) ui!.toast(sv.goldenEgg(nameOfHen(e.animal))); }
       else if (e.type === 'heart') scene.hearts(e.animal);
       else if (e.type === 'full') ui!.toast(sv.full(sv.goods[e.good]));
+      else if (e.type === 'fed') { const c = scene.center(e.thing); scene.burst('icon.wheat', 4, c.x, c.y); }
+      else if (e.type === 'ate') scene.eat(e.animals);
       else if (e.type === 'hungry') ui!.toast(sv.hungry);
       else if (e.type === 'season') { ui!.toast(sv.newSeason(sv.seasons[e.season], e.year)); ui!.toast(ui!.seasonNews(e.season)[0]); }
       else if (e.type === 'days') { if (e.days) ui!.toast(sv.days[e.days][1]); }
@@ -229,6 +231,12 @@ async function start() {
     swipeJob = job;
     task = crew.send(t.id, task);
   }
+  function tapTrough(t: Thing) {
+    if (troughFill(g)) crew.send(t.id);
+    else if (!g.animals.some((a) => a.kind === 'hen')) ui!.toast(sv.noHens);
+    else if (troughCalls(g)) ui!.toast(sv.hungry);
+    else ui!.toast(roundsLeft(g, t.feed!) < FEED_ROUNDS && g.stock.wheat ? sv.troughSaves : sv.troughFull);
+  }
   const moveGhost = (sx: number, sy: number) => {
     const p = scene.toWorld(sx, sy), q = scene.ghost!;
     const x = Math.round(p.x / TILE - grab.x), y = Math.round(p.y / TILE - grab.y);
@@ -238,7 +246,8 @@ async function start() {
     down(x, y) {
       const q = scene.ghost;
       task = null;
-      hen = q ? undefined : scene.henAt(scene.toWorld(x, y));
+      // Hens crowd round the trough, but when it needs wheat a finger on it means the trough.
+      hen = q || (scene.troughAt(scene.toWorld(x, y)) && troughCalls(g)) ? undefined : scene.henAt(scene.toWorld(x, y));
       if (q) {
         const p = scene.toWorld(x, y), s = sizeOf(q.kind, q.level);
         grab = { x: p.x / TILE - q.x, y: p.y / TILE - q.y };
@@ -268,9 +277,11 @@ async function start() {
       }
       else if (t.kind === 'henhouse') {
         if (!g.animals.some((a) => a.kind === 'hen')) ui!.toast(sv.noHens);
-        else if (needsCare(g, t.kind)) crew.send(t.id);
+        else if (jobAt(g, t)) crew.send(t.id);
+        else if (troughCalls(g)) ui!.toast(sv.hungry);
         else ui!.toast(sv.henHappy);
-      } else if (t.shop) {
+      } else if (t.kind === 'trough') tapTrough(t);
+      else if (t.shop) {
         // One tap fetches the coins and fills the counter. The panel opens when there is something to choose.
         const job = stallJob(g, t);
         if (job) crew.send(t.id);
@@ -306,7 +317,8 @@ async function start() {
     }
     if (again) return again;
     if (!g.bought.plot && !g.bought.hen && (shopStatus(g, 'plot') === 'ready' || shopStatus(g, 'hen') === 'ready')) return sv.hints.shop;
-    if (!g.made.egg && needsCare(g, 'henhouse')) return sv.hints.hen;
+    if (!g.flags.troughFilled && troughCalls(g)) return sv.hints.trough;
+    if (!g.made.egg && toFetch(g, 'henhouse')) return sv.hints.hen;
     return null;
   }
 

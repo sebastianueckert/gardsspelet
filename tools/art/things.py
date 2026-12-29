@@ -1591,9 +1591,12 @@ def add_fences(at):
 
 
 # ---- decorations ----
-def trough(full):
+def trough(rounds):
+    """`rounds` is how much food is left: 0 is empty, 4 is full."""
     c = Cv(42, 18)
-    if full:
+    if rounds < 4:
+        c.r(1, 3, 40, 5, WOOD[1]).r(1, 3, 40, 1, WOOD[3]).r(3, 6, 36, 1, WOOD[0])
+    if rounds == 4:
         r = RNG(3)
         for x in range(2, 40):
             h = int(3 + 2.2 * np.sin(x * 0.3) + r.integers(0, 3))
@@ -1601,8 +1604,12 @@ def trough(full):
                 c.r(x, 7 - j, 1, 1, GOLD[int(np.clip(1.5 + j * 0.6 + r.normal(0, 0.6), 1, 4))] if x % 7 else "#8cb858")
         for x in (8, 17, 29):
             c.r(x, 3, 2, 3, "#ee8434").r(x, 3, 1, 1, "#ffb062")
-    else:
-        c.r(1, 3, 40, 5, WOOD[1]).r(1, 3, 40, 1, WOOD[3]).r(3, 6, 36, 1, WOOD[0])
+    elif rounds:  # it sinks, and lies in the middle at last
+        r, half = RNG(3), {3: 19, 2: 17, 1: 11}[rounds]
+        for x in range(21 - half, 21 + half):
+            h = min({3: 4, 2: 3, 1: 2}[rounds], 1 + min(x - 21 + half, 20 + half - x)) - int(r.integers(0, 4) == 0)
+            for j in range(max(h, 1)):
+                c.r(x, 6 - j, 1, 1, GOLD[int(np.clip(1.5 + j * 0.8 + r.normal(0, 0.6), 1, 4))])
     c.t(1, 7, planks(40, 7, WOOD, 13, 4, 1)).r(0, 6, 42, 2, WOOD[4]).r(0, 6, 42, 1, "#d0ab78").r(1, 13, 40, 1, WOOD[0])
     for x in (4, 34):
         c.r(x, 5, 4, 13, WOOD[2]).r(x, 5, 1, 13, WOOD[4]).r(x + 3, 5, 1, 13, WOOD[0])
@@ -1858,7 +1865,7 @@ def building_site():
 def add_decorations(at):
     """Every plain picture, and a copy with snow for the things that stand outdoors."""
     outdoors = {
-        "trough": trough(False), "trough.full": trough(True), "bales": bales(), "wheelbarrow": wheelbarrow(),
+        "trough": trough(0), "trough.full": trough(4), **{f"trough.{i}": trough(i) for i in (1, 2, 3)}, "bales": bales(), "wheelbarrow": wheelbarrow(),
         "churns": milk_churns(), "bench": bench(), "well": kit.well(), "letterbox": letterbox(), "beehive": kit.hive(),
         "scarecrow": scarecrow(), "sign": sign(), "woodpile": woodpile(), "bucket": bucket(), "birdhouse": birdhouse(),
         "lantern": lamp_post(), "build.0": building_site(),
