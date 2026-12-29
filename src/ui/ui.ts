@@ -41,6 +41,8 @@ export interface Actions {
   importSave(text: string): void;
   readonly muted: boolean;
   mute(off: boolean): void;
+  readonly music: boolean;
+  playMusic(on: boolean): void;
   readonly canUpdate: boolean;
   update(): void;
 }
@@ -530,7 +532,10 @@ export class UI {
       this.open('menu', sv.importSave, h('p', {}, sv.importAsk), h('div', { class: 'choices' },
         h('button', { class: 'box green', onclick: () => { this.close(); this.act.importSave(text); } }, sv.yes), h('button', { class: 'box', onclick: () => this.close() }, sv.no)));
     });
-    this.open('menu', sv.menu, h('div', { class: 'choices' },
+    const music = h('button', { class: 'box', onclick: () => { this.act.playMusic(!this.act.music); drawMusic(); } });
+    const drawMusic = () => { music.textContent = this.act.music ? sv.musicOff : sv.musicOn; };
+    drawMusic();
+    this.open('menu', sv.menu, h('div', { class: 'choices' }, music,
       h('button', { class: 'box', onclick: () => this.act.exportSave() }, sv.exportSave),
       h('button', { class: 'box', onclick: () => file.click() }, sv.importSave),
       this.act.canUpdate && h('button', { class: 'box green', onclick: () => this.askUpdate() }, sv.update), file),

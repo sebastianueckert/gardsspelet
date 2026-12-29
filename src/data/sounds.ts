@@ -33,3 +33,10 @@ export const BIRDSONG: Record<string, { every: Span; birds: readonly number[]; l
 export const ANIMAL_CALLS = { cluck: [8, 18], peep: [7, 16], crow: [240, 420], hammer: [3, 7] } as const;
 /** Seconds after the start or a new season until the cock greets the morning. */
 export const MORNING: Span = [3, 6];
+
+/** The background music: `public/music/<id>.mp3`. The pieces take turns. */
+export const MUSIC = ['mountain-idyll'] as const;
+/** Soft, so that the farm is heard through it. All pieces are equally loud. */
+export const MUSIC_LOUD = 0.28;
+/** Seconds until the first piece, and between two pieces. */
+export const MUSIC_START = 6, MUSIC_PAUSE: Span = [30, 60];

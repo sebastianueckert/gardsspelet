@@ -1,5 +1,5 @@
-The sounds of "Liv på ängen"
-============================
+The sounds and the music of "Liv på ängen"
+==========================================
 
 1. By Wildfire Games (http://www.wildfiregames.com/), from the game 0 A.D.
    Licence: Creative Commons Attribution-ShareAlike 3.0
@@ -9,6 +9,7 @@ The sounds of "Liv på ängen"
 
      bird.8  bird.9  cluck.1  cluck.2  cluck.3
      hoof.1  hoof.2  hoof.3  hoof.4  snort.1  snort.2  gust.1  gust.2
+     music/mountain-idyll ("Mountain Idyll")
 
 2. Free of rights: CC0 1.0 (http://creativecommons.org/publicdomain/zero/1.0/)
    Collected in the package "game-sound-effects" 0.2.6 (https://www.npmjs.com/package/game-sound-effects).
