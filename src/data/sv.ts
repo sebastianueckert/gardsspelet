@@ -40,7 +40,7 @@ export const sv = {
   tight: 'Här är det för trångt. Välj en ny plats för huset.',
   place: (name: string) => `Ställ ${name.toLowerCase()} här?`,
   placeProblem: {
-    wild: 'Här går det inte att bygga', taken: 'Här står redan något', farmer: 'Bonden står i vägen', stuck: 'Då kommer man inte fram',
+    wild: 'Här går det inte att bygga', taken: 'Här står redan något', stuck: 'Då kommer man inte fram',
   } as Record<string, string>,
   seedSame: 'Samma',
   full: (good: string) => `Förrådet är fullt: ${good.toLowerCase()}. Dags att sälja!`,
@@ -80,7 +80,6 @@ export const sv = {
     shop: 'Nu räcker mynten till något nytt. Öppna katalogen!',
     hen: 'Tryck på hönshuset för att mata hönorna och hämta ägg.',
   },
-  farmer: 'Byt bonde',
   exportSave: 'Spara en säkerhetskopia', importSave: 'Öppna en säkerhetskopia',
   importAsk: 'Gården på surfplattan byts ut mot den i filen. Den gamla sparas som reserv. Vill du fortsätta?',
   yes: 'Ja', no: 'Nej', imported: 'Gården är hämtad.', importBad: 'Filen gick inte att läsa. Inget har ändrats.',

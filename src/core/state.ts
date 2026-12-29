@@ -28,6 +28,8 @@ export interface Animal {
   left: number | null;
   collected: number;
 }
+/** One of the two girls: the square she stands on, and her pictures (`farmer.<look>`). */
+export interface FarmerState { x: number; y: number; look: string }
 export interface GameState {
   time: number;
   coins: number;
@@ -42,7 +44,7 @@ export interface GameState {
   /** Shop items the girls have already seen, so new ones can be marked. */
   seen: string[];
   cart: { left: number; coins: number } | null;
-  farmer: { x: number; y: number; look: string };
+  farmers: FarmerState[];
   flags: Record<string, boolean>;
 }
 
@@ -64,7 +66,7 @@ export function newGame(): GameState {
     animals: [],
     stock: {}, made: {}, bought: {}, earned: 0, seen: [],
     cart: null,
-    farmer: { ...START.farmer, look: 'a' },
+    farmers: START.farmers.map((f) => ({ ...f })),
     flags: {},
     nextId,
   };

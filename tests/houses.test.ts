@@ -79,7 +79,7 @@ describe('growing', () => {
       expect([t.x, t.y + sizeOf(t.kind, t.level).h]).toEqual([6, front]);
     }
     expect(thingAt(g, 11, 10)).toBe(t);
-    for (const q of g.things) expect(findPath(g.things, g.farmer, workSpots(q)), q.kind).not.toBeNull();
+    for (const q of g.things) expect(findPath(g.things, g.farmers[0], workSpots(q)), q.kind).not.toBeNull();
   });
   it('goes to the other side when something stands in the way', () => {
     const g = rich(), t = home(g);

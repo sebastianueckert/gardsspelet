@@ -28,6 +28,8 @@ function walkMap(things: Thing[]): Uint8Array {
   return open;
 }
 
+export const isOpen = (things: Thing[], p: Point) => walkMap(things)[Math.round(p.y) * WORLD.w + Math.round(p.x)] > 0;
+
 /** Squares the farmer can stand on to work with a thing. In front of it comes first. */
 export function workSpots(t: Thing): Point[] {
   const s = sizeOf(t.kind, t.level);
@@ -87,7 +89,28 @@ function reachable(things: Thing[], from: Point): Set<number> {
 
 const levelOf = (g: GameState, id?: number) => g.things.find((t) => t.id === id)?.level ?? 1;
 
-export type PlaceProblem = 'wild' | 'taken' | 'farmer' | 'stuck' | null;
+/**
+ * Where a farmer stands once the farm looks like this: on her square, or beside a building that has just been
+ * put there. Null when something would be out of her reach.
+ */
+export function standing(things: Thing[], from: Point): Point | null {
+  const open = walkMap(things);
+  const all = (reach: Set<number>) => things.every((t) => workSpots(t).some((p) => reach.has(p.y * WORLD.w + p.x)));
+  if (open[from.y * WORLD.w + from.x]) return all(reachable(things, from)) ? { x: from.x, y: from.y } : null;
+  const squares: Point[] = [];
+  for (let y = 0; y < WORLD.h; y++) for (let x = 0; x < WORLD.w; x++) if (open[y * WORLD.w + x]) squares.push({ x, y });
+  squares.sort((a, b) => Math.hypot(a.x - from.x, a.y - from.y) - Math.hypot(b.x - from.x, b.y - from.y));
+  const closed = new Set<number>();
+  for (const p of squares) {
+    if (closed.has(p.y * WORLD.w + p.x)) continue;
+    const reach = reachable(things, p);
+    if (all(reach)) return p;
+    for (const n of reach) closed.add(n);
+  }
+  return null;
+}
+
+export type PlaceProblem = 'wild' | 'taken' | 'stuck' | null;
 
 /** Can `kind` stand with its top left corner on x,y? `ignore` is the thing being moved. It keeps its size, unless `level` says otherwise. */
 export function placeProblem(g: GameState, kind: string, x: number, y: number, ignore?: number, level = levelOf(g, ignore)): PlaceProblem {
@@ -96,12 +119,10 @@ export function placeProblem(g: GameState, kind: string, x: number, y: number, i
   for (let yy = y; yy < y + s.h; yy++) for (let xx = x; xx < x + s.w; xx++) {
     if (isWild(xx, yy)) return 'wild';
     if (others.some((t) => covers(t, xx, yy))) return 'taken';
-    if (s.solid && g.farmer.x === xx && g.farmer.y === yy) return 'farmer';
   }
-  // Everything must stay reachable, so the farmer never gets stuck.
+  // Everything must stay reachable, so nobody gets stuck. A girl who stands in the way steps aside.
   const after = [...others, { id: ignore ?? -1, kind, x, y, level }];
-  const reach = reachable(after, g.farmer);
-  return after.every((t) => workSpots(t).some((p) => reach.has(p.y * WORLD.w + p.x))) ? null : 'stuck';
+  return g.farmers.every((f) => standing(after, f)) ? null : 'stuck';
 }
 
 /** A free spot near a point, to start the placing from. */
