@@ -118,6 +118,11 @@ export const BROOD = {
   /** The part of that time in which it is a small chick that follows its mother. After that it is a young hen. */
   chick: 0.5,
 };
+/**
+ * What the neighbour pays for a grown animal, one price for each heart. Always less than a new one costs in SHOP, so
+ * buying and selling is no way to earn coins. Animals without hearts have one price.
+ */
+export const ANIMAL_PRICES: Record<string, number[]> = { hen: [30, 34, 38, 42, 46], cock: [60] };
 export const MAX_TRUST = 5;
 /** Trust points needed for each heart. One stroke session or one feeding gives points. */
 export const TRUST_PER_HEART = 10;

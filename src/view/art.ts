@@ -1,5 +1,5 @@
 import { Rectangle, Texture } from 'pixi.js';
-import { BROOD } from '../data/balance';
+import { isSmall } from '../core/rules';
 import type { Animal } from '../core/state';
 
 /** One picture cut out of a sheet. ax,ay is the point that stands on the ground. */
@@ -17,7 +17,7 @@ const DOWN: Record<string, string> = {
   brown: 'brown', flowery: 'brown', chestnut: 'brown', speckled: 'brown',
 };
 export type Age = 'chick' | 'young' | 'hen';
-export const ageOf = (a: Animal): Age => (a.grow === null ? 'hen' : a.grow > BROOD.growing * (1 - BROOD.chick) ? 'chick' : 'young');
+export const ageOf = (a: Animal): Age => (a.grow === null ? 'hen' : isSmall(a) ? 'chick' : 'young');
 /** The first part of the names of an animal's pictures. `close` is for the large ones; a young hen looks like a hen there. */
 export function animalPicture(a: Animal, close = false): string {
   if (a.kind !== 'hen') return a.kind;

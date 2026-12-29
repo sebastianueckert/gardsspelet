@@ -1,7 +1,7 @@
-import { ANIMALS, BROOD, CROPS, DRY, GOODS, HOUSES, MARKETS, SHOP, SEASONS, MAX_TRUST } from '../data/balance';
+import { ANIMALS, BROOD, CROPS, DRY, GOODS, HATCH_COLOURS, HOUSES, MARKETS, SHOP, SEASONS, MAX_TRUST } from '../data/balance';
 import { sv } from '../data/sv';
 import { canWish, entries, isNew, isSecret, news, savingFor, sections, type Entry } from '../core/catalogue';
-import { calendar, capacity, clutch, cropUnlocked, hasDrill, hearts, houseStatus, houseStep, living, loadValue, nextColour, places, price, salesOf, seedFrom, seedReserve, specialDays, stallPrice, winterRests, wishReady, works } from '../core/rules';
+import { animalPrice, calendar, capacity, clutch, cropUnlocked, hasDrill, hearts, houseStatus, houseStep, living, loadValue, nextColour, places, price, sale, salesOf, seedFrom, seedReserve, specialDays, stallPrice, winterRests, wishReady, works } from '../core/rules';
 import type { Animal, GameState, Thing } from '../core/state';
 import { ageOf, animalPicture, pictureOf, type Art } from '../view/art';
 import { Book, type Card } from './book';
@@ -16,6 +16,9 @@ const speaker = (on: boolean) => {
   return `<svg viewBox="0 0 14 14" width="28" height="28" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="${body}"/><path fill="${on ? 'currentColor' : 'var(--red)'}" d="${more}"/></svg>`;
 };
 
+/** How long a button that can not be undone has to be held. */
+const HOLD_MS = 1200;
+
 export interface Actions {
   buy(item: string): void;
   improve(id: number): void;
@@ -28,6 +31,8 @@ export interface Actions {
   /** The answer to a hen who would like to sit on her eggs. */
   letSit(id: number, yes: boolean): void;
   rename(id: number, name: string): void;
+  /** To the neighbour, who comes and fetches it. */
+  sellAnimal(id: number): void;
   changed(): unknown;
   confirmPlace(): void;
   cancelPlace(): void;
@@ -470,7 +475,33 @@ export class UI {
       drawHearts();
     });
     this.open('animal', naming ? (cock ? sv.nameCock : sv.nameHen) : a.name || noName, h('div', { class: 'two' }, stage,
-      h('div', { class: 'col' }, h('div', { class: 'naming' }, input, suggest), heartRow, does, say, this.familyNews(a), !(a.broody && clutch(this.g)) && h('button', { class: 'box green', onclick: () => this.close() }, sv.done))));
+      h('div', { class: 'col' }, h('div', { class: 'naming' }, input, suggest), heartRow, does, say, this.familyNews(a), h('div', { class: 'ends' },
+        !(a.broody && clutch(this.g)) && h('button', { class: 'box green', onclick: () => this.close() }, sv.done),
+        !naming && a.grow === null && h('button', { class: 'box', onclick: () => this.sellAnimal(a) }, sv.sale.open)))));
+  }
+  /** Asks before an animal is sold. A quick tap is not enough for yes, because it can not be undone. */
+  private sellAnimal(a: Animal) {
+    const words = sv.sale, kind = a.kind === 'cock' ? 'cock' : 'hen', can = sale(this.g, a), title = words.ask(a.name || words[kind]);
+    const pic = this.icon(`${animalPicture(a, true)}.close`, `closeup ${kind === 'cock' ? 'cock' : ''}`);
+    const ask = (...body: Child[]) => this.open('sale', title, h('div', { class: 'two' }, h('div', { class: 'stage' }, pic), h('div', { class: 'col' }, ...body)));
+    if (can !== 'ok') return ask(h('p', {}, a.brood ? words.eggs : words.chicks), h('button', { class: 'box green', onclick: () => this.close() }, sv.done));
+    ask(h('p', {}, words.home[kind]), (HATCH_COLOURS as readonly string[]).includes(a.colour) && h('p', {}, words.rare),
+      h('p', { class: 'pays' }, this.icon('icon.coin'), ` ${words.pays(animalPrice(a))}`), kind === 'hen' && hearts(a) < MAX_TRUST && h('p', { class: 'dim' }, words.hearts),
+      h('button', { class: 'box green', onclick: () => this.close() }, words.keep[kind]),
+      this.holdButton(words.hold, () => { this.close(); this.act.sellAnimal(a.id); }));
+  }
+  /** A button that has to be held down until it is full. */
+  private holdButton(text: string, done: () => void) {
+    const b = h('button', { class: 'box holds' }, h('i'), h('span', {}, text));
+    let timer = 0;
+    const stop = () => { clearTimeout(timer); b.classList.remove('held'); };
+    const start = () => { stop(); b.classList.add('held'); timer = window.setTimeout(() => { if (b.isConnected) done(); }, HOLD_MS); };
+    b.style.setProperty('--hold', `${HOLD_MS}ms`);
+    b.addEventListener('pointerdown', start);
+    for (const type of ['pointerup', 'pointerleave', 'pointercancel', 'keyup', 'blur']) b.addEventListener(type, stop);
+    b.addEventListener('keydown', (e) => { if (!e.repeat && (e.key === 'Enter' || e.key === ' ')) start(); });
+    b.addEventListener('contextmenu', (e) => e.preventDefault());
+    return b;
   }
   /** What goes on with eggs and chicks. */
   private familyNews(a: Animal): Child {

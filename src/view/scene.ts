@@ -36,6 +36,8 @@ export class Scene {
   private hens = new Map<number, HenLook>();
   /** One for each hen that sits on eggs: the straw behind her and in front of her. */
   private nests = new Map<number, { back: Sprite; front: Sprite }>();
+  /** Sold animals that walk home with the neighbour. */
+  private leaving = new Map<number, { look: HenLook; picture: string }>();
   private bubbleOf = new Map<number, Container & { key?: string }>();
   /** Maypole, harvest or Christmas tree on the meadow. Only for looks: the farmer walks past and it moves out of the way. */
   private decor = { body: new Sprite(), shadow: new Sprite() };
@@ -272,7 +274,7 @@ export class Scene {
   private syncNeighbours(dt: number) {
     if (!this.art.has('neighbour.farmor.idle.down')) return;
     this.neighbours.update(dt);
-    const { all } = this.neighbours;
+    const all = [...this.neighbours.all, ...this.neighbours.moves.map((m) => m.who)];
     while (this.visitors.length < all.length) {
       const q = { body: new Sprite(), shadow: new Sprite(), bike: new Sprite(), bikeShadow: new Sprite() };
       this.shadows.addChild(q.shadow, q.bikeShadow); this.things.addChild(q.body, q.bike);
@@ -491,6 +493,28 @@ export class Scene {
     for (const [id, h] of this.hens) if (!this.g.animals.some((a) => a.id === id)) { h.body.destroy(); h.shadow.destroy(); this.hens.delete(id); this.bubble(id, null, 0, 0); }
   }
 
+  /** An animal has been sold: a neighbour comes and takes it home. */
+  farewell(a: Animal) {
+    const look = this.hens.get(a.id);
+    if (!look) return;
+    this.hens.delete(a.id);
+    this.bubble(a.id, null, 0, 0);
+    this.leaving.set(a.id, { look, picture: animalPicture(a) });
+    this.neighbours.fetch(a.id, { x: look.x / TILE - 0.5, y: look.y / TILE - 0.8 });
+  }
+  private syncLeaving(dt: number) {
+    for (const [id, { look: h, picture }] of this.leaving) {
+      const m = this.neighbours.moves.find((q) => q.id === id);
+      if (!m) { h.body.destroy(); h.shadow.destroy(); this.leaving.delete(id); continue; }
+      h.t += dt * 1.3;
+      put(h.body, this.frame(this.art.anim(`${picture}.${m.walks ? 'walk' : 'idle'}`), h.t));
+      h.body.scale.x = m.left ? -1 : 1;
+      h.body.position.set(Math.round((m.animal.x + 0.5) * TILE), Math.round((m.animal.y + 0.8) * TILE));
+      h.body.zIndex = h.body.y;
+      h.shadow.position.copyFrom(h.body.position);
+    }
+  }
+
   private syncNest(a: Animal, home: Thing, h: HenLook) {
     let n = this.nests.get(a.id);
     if (!a.brood) {
@@ -687,6 +711,7 @@ export class Scene {
     this.syncGirls();
     this.syncCat();
     this.syncNeighbours(dt);
+    this.syncLeaving(dt);
     this.syncBubbles();
     this.drawMarks();
     this.drawGhost();
