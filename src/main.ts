@@ -2,7 +2,6 @@ import '@fontsource/pixelify-sans/latin-500.css';
 import '@fontsource/pixelify-sans/latin-600.css';
 import './ui/style.css';
 import { Application } from 'pixi.js';
-import { registerSW } from 'virtual:pwa-register';
 import { APPLES, BUILDINGS, GOODS, SHOP } from './data/balance';
 import { sv } from './data/sv';
 import { applesReady, buy, calendar, fieldsRest, houseStep, improve, move, pet, plotJob, rename, sell, shopStatus, tick, type GameEvent } from './core/rules';
@@ -14,9 +13,10 @@ import { Crew, type Task } from './view/farmer';
 import { Scene, TILE } from './view/scene';
 import { touch } from './view/touch';
 import { UI, h } from './ui/ui';
+import { watchUpdates, type Updates } from './updates';
 
 const store = new Store(localStorage, __APP_VERSION__);
-let applyUpdate: (() => void) | null = null;
+let updates: Updates | null = null;
 
 /** Two open windows would overwrite each other's farm, so only one may run. */
 async function onlyOne(): Promise<boolean> {
@@ -36,8 +36,8 @@ function download(text: string) {
 }
 
 async function start() {
-  // Changes nothing while playing: a new version waits until the game is closed or the button is pressed.
-  const updateSW = registerSW({ onNeedRefresh: () => { applyUpdate = () => { save(); void updateSW(true); }; if (ui) ui.toast(sv.update); } });
+  // Changes nothing while playing: a new version waits until the game is closed or the girls say yes.
+  if (import.meta.env.PROD) updates = watchUpdates(() => ui?.updateReady());
   if (!(await onlyOne())) return UI.stop(sv.blocked.twice);
 
   const loaded = store.load();
@@ -61,12 +61,13 @@ async function start() {
   document.body.prepend(app.canvas);
 
   let saveFailed = false, replaced = false;
-  function save() {
-    if (replaced) return;
-    try { store.save(g); saveFailed = false; } catch (e) {
+  function save(): boolean {
+    if (replaced) return true;
+    try { store.save(g); saveFailed = false; return true; } catch (e) {
       console.error(e);
       if (!saveFailed) ui?.toast(sv.saveFailed);
       saveFailed = true;
+      return false;
     }
   }
 
@@ -163,9 +164,15 @@ async function start() {
     importSave(text) {
       try { save(); store.import(text); replaced = true; location.reload(); } catch { ui!.toast(sv.importBad); }
     },
-    get update() { return applyUpdate; },
+    get canUpdate() { return !!updates?.ready; },
+    update() {
+      // Without a fresh save the old version keeps running.
+      if (save()) updates!.apply();
+      else ui!.toast(sv.saveFailed);
+    },
   });
   if (loaded.kind === 'ok' && loaded.rescued) ui.toast(sv.rescued);
+  if (updates?.ready) ui.updateReady();
 
   // --- fingers ----------------------------------------------------------------------
   let swipeJob: string | null = null;

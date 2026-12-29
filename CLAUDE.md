@@ -13,6 +13,7 @@ A calm farming game in Swedish for two children, 8 and 11, on a Pixel Tablet. Of
 ## Saves: the children must never lose progress
 - Never rename or remove an id in `balance.ts`. Never change the web address, the manifest id or the `lpa.` storage keys.
 - A changed save shape needs a higher `SAVE_VERSION`, a step in `src/save/migrations.ts` and a new example in `tests/saves/`. Never edit or delete old steps or examples.
+- `src/updates.ts` looks for new versions while the game is open. Nothing may reload without a tap, and only after a successful save.
 - Raise `version` in `package.json` for every release. A new version makes a backup before it touches the save.
 
 ## Rules of the game
