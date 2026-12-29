@@ -1,9 +1,10 @@
 import { Application, Container, Graphics, Sprite, Texture } from 'pixi.js';
 import { APPLES, WORLD, homeOf } from '../data/balance';
-import { applesReady, calendar, houseStep, needsCare, specialDays, stallCalls, wishReady, works } from '../core/rules';
+import { applesReady, calendar, hearts, houseStep, needsCare, specialDays, stallCalls, wishReady, works } from '../core/rules';
 import { placeProblem, sizeOf, thingAt, type Point } from '../core/grid';
 import type { Animal, GameState, Thing } from '../core/state';
 import { ageOf, animalPicture, pictureOf, type Anim, type Art, type Pic } from './art';
+import { Bond, type Friend } from './bond';
 import type { Crew } from './farmer';
 import { Neighbours } from './neighbours';
 import { Outfit, parkSpot, type Pose } from './outfit';
@@ -12,7 +13,7 @@ export const TILE = 24;
 const MAX_ZOOM = 10;
 
 interface Look { body: Sprite; shadow?: Sprite; soil?: Sprite; /** Goods on the stall, and its box. */ wares?: Sprite[] }
-interface HenLook { body: Sprite; shadow: Sprite; x: number; y: number; tx: number; ty: number; wait: number; left: boolean; act: string; t: number; young: boolean }
+interface HenLook { body: Sprite; shadow: Sprite; x: number; y: number; tx: number; ty: number; wait: number; left: boolean; act: string; t: number; young: boolean; /** Where she was a moment ago, for fingers that come a little late. */ was: Point }
 interface Fly { node: Container; x: number; y: number; t: number; life: number; rise: number; along: number; anim?: Anim }
 
 function put(s: Sprite, p: Pic): void {
@@ -44,6 +45,9 @@ export class Scene {
   private bits: { body: Sprite; x: number; y: number; vx: number; vy: number; t: number; kind: string }[] = [];
   readonly outfit: Outfit;
   readonly neighbours: Neighbours;
+  readonly bond: Bond;
+  /** Called once each time a hen clucks at a girl, with her place in the world. */
+  cluck: ((id: number, x: number, y: number) => void) | null = null;
   private visitors: { body: Sprite; shadow: Sprite; bike: Sprite; bikeShadow: Sprite }[] = [];
   /** The girls are loading the cart, so the horse may come. */
   loading = false;
@@ -71,6 +75,7 @@ export class Scene {
     this.things.addChild(this.decor.body);
     this.outfit = new Outfit(g);
     this.neighbours = new Neighbours(g);
+    this.bond = new Bond(g, (p) => !this.thingAt({ x: (p.x + 0.5) * TILE, y: (p.y + 0.5) * TILE }), (id) => this.says(id), (id) => { const h = this.hens.get(id)!; this.burst('icon.heart', 1, h.x, h.y - 14); });
     this.shadows.addChild(this.horse.shadow);
     this.things.addChild(this.horse.hay, this.horse.body, this.horse.driver, this.horse.reins);
     const dpr = window.devicePixelRatio || 1;
@@ -120,7 +125,8 @@ export class Scene {
     for (const a of this.g.animals) {
       const h = this.hens.get(a.id);
       if (!h) continue;
-      const q = Math.hypot(h.x - p.x, h.y - (a.kind === 'cock' ? 12 : h.young ? 4 : 7) - p.y);
+      const up = p.y + (a.kind === 'cock' ? 12 : h.young ? 4 : 7);
+      const q = Math.min(Math.hypot(h.x - p.x, h.y - up), this.bond.busy(a.id) ? Math.hypot(h.was.x - p.x, h.was.y - up) : Infinity);
       if (q < d) { d = q; best = a; }
     }
     return best;
@@ -416,6 +422,14 @@ export class Scene {
 
   /** Hens, chicks and the cock. */
   private syncHens(dt: number) {
+    const friends: Friend[] = [], mothers = new Set(this.g.animals.filter((a) => ageOf(a) === 'chick').map((a) => a.mother));
+    for (const a of this.g.animals) {
+      const bird = this.hens.get(a.id), home = this.g.things.find((t) => t.kind === homeOf(a.kind));
+      if (a.kind !== 'hen' || !bird || !home || ageOf(a) === 'chick') continue;
+      const nesting = !!a.brood && bird.act !== 'sit';
+      if (!nesting) friends.push({ id: a.id, hearts: hearts(a), bird, home, stays: !!a.brood || a.broody || mothers.has(a.id) });
+    }
+    this.bond.update(dt, friends, this.crew.girls.map((q) => (q === this.crew.driver && this.crew.aboard ? null : { x: q.x, y: q.y })));
     for (const a of this.g.animals) {
       const home = this.g.things.find((t) => t.kind === homeOf(a.kind));
       if (!home) continue;
@@ -425,12 +439,13 @@ export class Scene {
       if (!h) {
         const door = { x: (home.x + s.w / 2) * TILE, y: (home.y + s.h) * TILE + 8 };
         const { x, y } = a.brood ? this.nestSpot(home) : chick && mother ? { x: mother.x + Math.random() * 16 - 8, y: mother.y + Math.random() * 6 } : door;
-        h = { body: new Sprite(), shadow: new Sprite(), x, y, tx: x, ty: y, wait: 0, left: false, act: 'idle', t: Math.random(), young: chick };
+        h = { body: new Sprite(), shadow: new Sprite(), x, y, tx: x, ty: y, wait: 0, left: false, act: 'idle', t: Math.random(), young: chick, was: { x, y } };
         this.shadows.addChild(h.shadow);
         this.things.addChild(h.body);
         this.hens.set(a.id, h);
       }
       h.t += dt;
+      h.was.x += (h.x - h.was.x) * Math.min(1, dt * 5); h.was.y += (h.y - h.was.y) * Math.min(1, dt * 5);
       h.young = chick;
       if (a.brood) { const p = this.nestSpot(home); h.tx = p.x; h.ty = p.y; }
       // Chicks run after their mother.
@@ -438,8 +453,11 @@ export class Scene {
       if (lost && Math.hypot(mother.x - h.tx, mother.y - h.ty) > 20) {
         h.tx = mother.x + (mother.left ? 1 : -1) * (6 + Math.random() * 8); h.ty = mother.y + Math.random() * 10 - 4;
       }
+      const busy = this.bond.busy(a.id);
+      if (busy) { if (!a.brood) { h.tx = h.x; h.ty = h.y; h.wait = 1; } if (h.act === 'walk') h.t += dt * 0.6; }
       const dx = h.tx - h.x, dy = h.ty - h.y, d = Math.hypot(dx, dy);
-      if (d > 1) {
+      if (busy) { /* She is with the girls, see bond.ts. */ }
+      else if (d > 1) {
         const v = Math.min(d, (d > 120 ? 90 : chick ? 26 : proud ? 13 : 16) * dt);
         h.x += (dx / d) * v; h.y += (dy / d) * v;
         if (Math.abs(dx) > 1) h.left = dx < 0;
@@ -618,6 +636,29 @@ export class Scene {
   }
   /** Hearts over a hen, for example when her chicks have hatched. */
   hearts(id: number) { const h = this.hens.get(id); if (h) this.burst('icon.heart', 3, h.x, h.y - 14); }
+  /** A small speech bubble at her beak. */
+  private says(id: number) {
+    const h = this.hens.get(id);
+    if (!h) return;
+    const s = new Sprite(this.art.pic('cluck').tex), up = h.young ? 13 : 18;
+    // The tip of the bubble is at its left end, so it is moved over when she looks to the left.
+    s.pivot.set(this.art.pic('cluck').ax, this.art.pic('cluck').ay);
+    this.fly(s, Math.round(h.x + (h.left ? -8 : 7)), Math.round(h.y - up), 1.6, 3);
+    this.cluck?.(id, h.x, h.y);
+  }
+  /** The extra egg of a hen with five hearts: she flaps with joy, and it rises in a ring of sparks. */
+  goldenEgg(id: number) {
+    const h = this.hens.get(id);
+    if (!h) return;
+    if (!this.bond.busy(id) && h.act !== 'sit') { h.act = 'flap'; h.t = 0; h.wait = 1.14; h.tx = h.x; h.ty = h.y; }
+    const egg = new Sprite(this.art.pic('icon.egg.golden').tex);
+    egg.anchor.set(0.5);
+    this.fly(egg, h.x, h.y - 24, 2.4, 20);
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2, r = 15 + (i % 2) * 7;
+      this.fly(new Sprite(), h.x + Math.cos(a) * r - 4, h.y - 28 + Math.sin(a) * r - 4, 0.6 + (i % 5) * 0.3, 12, this.art.anim('fx.sparkle'));
+    }
+  }
   /** Where the hens, the chicks and the cock are, for their voices. */
   flock() {
     return this.g.animals.flatMap((a) => { const h = this.hens.get(a.id); return h ? [{ kind: a.kind, young: h.young, x: h.x, y: h.y }] : []; });

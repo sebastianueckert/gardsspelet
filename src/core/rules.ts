@@ -17,6 +17,10 @@ export type GameEvent =
   | { type: 'noseed'; crop: string }
   | { type: 'fed'; thing: number; amount: number }
   | { type: 'full'; good: string }
+  /** A hen with five hearts has laid her extra egg. `first` is the very first one on the farm. */
+  | { type: 'golden'; animal: number; thing: number; first: boolean }
+  /** Feeding has given her one more heart. */
+  | { type: 'heart'; animal: number }
   | { type: 'hungry' }
   /** `thing` is where they come from: the cart or the stall. */
   | { type: 'coins'; amount: number; thing: number }
@@ -315,6 +319,7 @@ export function workHome(g: GameState, id: number): GameEvent[] {
   if (!home) return [];
   const ev: GameEvent[] = [];
   const got: Record<string, number> = {};
+  const golden: number[] = [], closer: number[] = [];
   let fed = 0, hungry = false, full = '';
   for (const a of g.animals) {
     const k = ANIMALS[a.kind];
@@ -326,6 +331,7 @@ export function workHome(g: GameState, id: number): GameEvent[] {
       add(g.stock, k.good, n);
       add(g.made, k.good, n);
       add(got, k.good, n);
+      if (n > k.yield) golden.push(a.id);
       a.collected++;
       a.left = null;
     }
@@ -333,7 +339,9 @@ export function workHome(g: GameState, id: number): GameEvent[] {
       if ((g.stock[k.feed] ?? 0) >= k.feedAmount) {
         g.stock[k.feed] -= k.feedAmount;
         a.left = joinRound(g, a.kind);
+        const before = hearts(a);
         a.trust += TRUST_FEED;
+        if (hearts(a) > before) closer.push(a.id);
         fed++;
       } else hungry = true;
     }
@@ -342,6 +350,8 @@ export function workHome(g: GameState, id: number): GameEvent[] {
   if (fed) ev.push({ type: 'fed', thing: id, amount: fed });
   if (full) ev.push({ type: 'full', good: full });
   if (hungry) ev.push({ type: 'hungry' });
+  for (const animal of golden) { ev.push({ type: 'golden', animal, thing: id, first: !g.flags.golden }); g.flags.golden = true; }
+  for (const animal of closer) ev.push({ type: 'heart', animal });
   return ev;
 }
 

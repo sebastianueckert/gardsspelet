@@ -47,6 +47,7 @@ export class FarmSounds {
   sent(): void { const { x, y } = this.stage.outfit.horse; this.at(this.dice() < 0.4 ? 'neigh' : 'snort', x, y); }
 
   heard(events: GameEvent[]): void {
+    let golden = false;
     for (const e of events) {
       if (!('thing' in e)) { if (e.type === 'season') this.wait.crow = this.between(MORNING); else if (e.type === 'hatched') this.wait.peep = 0; continue; }
       const { x, y } = this.stage.center(e.thing), at = (name: SoundName, o?: PlayOptions) => this.at(name, x, y, o);
@@ -54,6 +55,8 @@ export class FarmSounds {
       else if (e.type === 'watered') at('water');
       else if (e.type === 'sown') at('sow');
       else if (e.type === 'fed') { at('sow', { loud: 0.7 }); at('cluck', { later: 0.6 }); }
+      // A small ring after the cackle, once also when several hens have a golden egg.
+      else if (e.type === 'golden') { if (!golden) at('coin', { later: 0.7, loud: 0.7 }); golden = true; }
       else if (e.type === 'coins') at('coin');
       else if (e.type === 'bought') at('coin', { loud: 0.45 });
       else if (e.type === 'built') this.knock(x, y);

@@ -604,8 +604,8 @@ def pattern(colour, x, y):
 LEG, LEG2, RED, BEAK, INK = "#d9912f", "#a86c2a", "#d8453a", "#f0b040", "#160d12"
 
 
-def hen(colour, head=(0, 0), down=0, up=0, feet=((7, 0), (9, 0)), eye=1, wing=None, sit=False, puff=0.0, tail=0, k=1):
-    """head: how far it moves, down: 0 upright to 2 beak in the grass, up: height of the body,
+def hen(colour, head=(0, 0), down=0, up=0, feet=((7, 0), (9, 0)), eye=1, wing=None, sit=False, puff=0.0, tail=0, k=1, call=False):
+    """head: how far it moves, down: 0 upright to 2 beak in the grass, up: height of the body, call: the beak is open,
     feet: (x, lift) of the far and the near foot, wing: 0 half open, 1 raised, 2 beating down."""
     R, T, N = SMALL[colour]
     s = Sp(28, 26, k)
@@ -630,8 +630,10 @@ def hen(colour, head=(0, 0), down=0, up=0, feet=((7, 0), (9, 0)), eye=1, wing=No
     hx, hy = int(round(x + hx - 11.6)), int(round(y + hy - 4.4))  # the pixels of the face move in whole steps
     if down < 2:
         s.px(hx + 11, hy + 1, RED, 2, 1).px(hx + 10, hy + 2, RED, 2, 1).px(hx + 12, hy + 1, "#ec6a50")
-        s.px(hx + 13, hy + 4 + down, BEAK, 2, 1)
-        s.px(hx + 13 - min(down, 1), hy + 5 + down, RED, 1, 2 if eye and not down else 1)
+        s.px(hx + 13, hy + 4 + down - call, BEAK, 2, 1)
+        if call:
+            s.px(hx + 13, hy + 4, INK).px(hx + 13, hy + 5, BEAK, 2, 1)
+        s.px(hx + 13 - min(down, 1), hy + 5 + down + call, RED, 1, 2 if eye and not down else 1)
     else:
         s.px(hx + 12, hy + 2, RED, 2, 1).px(hx + 13, hy + 3, RED, 1, 2).px(hx + 13, hy + 2, "#ec6a50")
         s.px(hx + 12, hy + 6, BEAK, 1, 2).px(hx + 11, hy + 6, RED, 1, 1)
@@ -959,6 +961,24 @@ BEE = [["  ww  ", " wwW  ", "ykykk ", "YkYkK ", "      "],
        ["      ", "wwW   ", "ykykk ", "YkYkK ", "      "]]
 
 
+# what a hen says, as a small speech bubble whose tip is at her beak
+KLUCK = [
+    " kkkkkkkkkkkkkkkkkkkkkkkkkkk ",
+    "k...........................k",
+    "k..x....x...........x.....x.k",
+    "k..x....x...........x.....x.k",
+    "k..x..x.x..x..x..xx.x..x..x.k",
+    "k..x.x..x..x..x.x...x.x...x.k",
+    "k..xx...x..x..x.x...xx......k",
+    "k..x.x..x..x..x.x...x.x...x.k",
+    "k..x..x..x..xxx..xx.x..x....k",
+    "k...........................k",
+    " kkkkk..kkkkkkkkkkkkkkkkkkkk ",
+    "    k..k                     ",
+    "    k.k                      ",
+    "    kk                       "]
+
+
 def build():
     at = Atlas("animals")
 
@@ -979,6 +999,8 @@ def build():
         add(n + ".flap", [hen(c, wing=0), hen(c, up=2, wing=1, feet=((7, 1), (9, 2))),
                           hen(c, up=3, wing=2, feet=((7, 2), (9, 3))), hen(c, up=1, wing=1)], HEN_AT, 95)
         add(n + ".sleep", [hen(c, (-1, 3), sit=True, puff=0.5, eye=0), hen(c, (-1, 3), sit=True, puff=0.95, eye=0)], HEN_AT, 1100)
+        for young, k, foot in (("", 1, HEN_AT), (".young", YOUNG, YOUNG_AT)):  # she looks up and clucks
+            add(n + young + ".cluck", [hen(c, (0, -2), k=k), hen(c, (0, -2), k=k, call=True)], foot, 150, order=(0, 1, 0, 1, 0, 0, 0, 0))
         rest = close_hen(c)
         at.add(n + ".close", rest, *FOOT)
         add(n + ".close.idle", [rest, close_hen(c, breath=1), close_hen(c, breath=1, eye=0.0), close_hen(c, tilt=9, nod=(1, 0))], FOOT, 180,
@@ -1003,6 +1025,7 @@ def build():
         order=(0, 0, 0, 1, 1, 2, 1, 0, 0, 0, 3, 3, 3, 3, 0, 1, 1, 0, 4, 4, 4))
     add("cock.close.flap", [close_cock(fluff=1, wings="up", nod=(0, -2), call=True), close_cock(fluff=1, wings="down", nod=(1, 0), call=True)], COCK_FOOT, 130)
     at.add("cock.shadow", *ground_shadow(17, 5))
+    at.add("cluck", pixels(KLUCK, dict(zip("k.x", ("#3b2430", "#fbf0d9", "#8a3b32"))), line=False), 6, 15)
     at.add("nest", nest(False), 15, 9)
     at.add("nest.eggs", nest(False, 3), 15, 9)
     at.add("icon.nest", nest(False, 3, 0.8))

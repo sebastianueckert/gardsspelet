@@ -77,6 +77,7 @@ async function start() {
   const crew = new Crew(g, () => ui!.seed, onEvents, () => ui!.toast(sv.noWay));
   const scene = new Scene(app, art, g, crew);
   const player = new Player(localStorage), sounds = new FarmSounds(player, g, scene, crew);
+  scene.cluck = (_id, x, y) => sounds.cluck(x, y);
 
   const nameOfHen = (id: number) => g.animals.find((a) => a.id === id)?.name || sv.aHen;
   function onEvents(events: GameEvent[]) {
@@ -92,6 +93,8 @@ async function start() {
         else if (e.seed === 'bought' && CROPS[e.crop].ownSeed) ui!.toast(sv.seedBought(CROPS[e.crop].seedCost));
       }
       else if (e.type === 'noseed') ui!.toast(sv.seedPoor(sv.seeds[e.crop], CROPS[e.crop].seedCost));
+      else if (e.type === 'golden') { scene.goldenEgg(e.animal); if (e.first) ui!.toast(sv.goldenEgg(nameOfHen(e.animal))); }
+      else if (e.type === 'heart') scene.hearts(e.animal);
       else if (e.type === 'full') ui!.toast(sv.full(sv.goods[e.good]));
       else if (e.type === 'hungry') ui!.toast(sv.hungry);
       else if (e.type === 'season') { ui!.toast(sv.newSeason(sv.seasons[e.season], e.year)); ui!.toast(ui!.seasonNews(e.season)[0]); }

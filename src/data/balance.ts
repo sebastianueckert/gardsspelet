@@ -125,7 +125,10 @@ export const TRUST_FEED = 2;
 export const TRUST_PET = 5;
 /** Seconds before petting the same animal raises trust again. */
 export const PET_REST = 60;
-/** An animal with full trust gives one extra product every this many times. */
+/**
+ * An animal with full trust gives one extra product every this many times. A hen lays two eggs each time, so this is
+ * one golden brown egg to six others. It is only a special look: it goes into the storage with the rest.
+ */
 export const FULL_TRUST_BONUS_EVERY = 3;
 
 export interface Building { w: number; h: number; solid: boolean; fixed?: boolean }

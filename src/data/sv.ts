@@ -105,6 +105,10 @@ export const sv = {
   } as Record<string, [string, string]>,
   nameHen: 'Vad ska hönan heta?', nameLabel: 'Namn', suggest: 'Föreslå', done: 'Klar', noName: 'Höna utan namn',
   petHint: 'Stryk hönan med fingret.', petHappy: 'Hon kluckar nöjt!', petRest: 'Hon är nöjd just nu.',
+  /** What she does with this many hearts. */
+  heartDoes: { 2: 'Hon tittar upp och kluckar när vi kommer.', 3: 'Hon springer fram och hälsar på oss.', 4: 'Hon följer med oss en stund.', 5: 'Ibland värper hon ett extra ägg som är guldbrunt.' } as Record<number, string>,
+  nextHeart: 'Nästa hjärta:', newHeart: 'Hon har fått ett nytt hjärta!',
+  goldenEgg: (name: string) => `${name} tycker så mycket om er att hon har värpt ett extra ägg, alldeles guldbrunt!`,
   henNames: ['Pärla', 'Majros', 'Saffran', 'Kanel', 'Lakrits', 'Doris', 'Snöflinga', 'Kackelina', 'Blenda', 'Sigrid', 'Tuva', 'Dagny'],
   nameChick: 'Kyckling utan namn', petChickHint: 'Stryk kycklingen försiktigt med fingret.', petChickHappy: 'Pip, pip! Den myser.', petChickRest: 'Den är nöjd just nu.',
   growing: 'Växer upp till en höna',

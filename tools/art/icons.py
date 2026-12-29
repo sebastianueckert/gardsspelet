@@ -133,6 +133,13 @@ def egg(R, w=6.6, h=8.4):
     return s.e(11, 10.6, 0, w * 0.84, h, 6, R, g=1)
 
 
+def golden_egg():
+    """The extra egg of a hen with five hearts: golden brown, with a gleam."""
+    c = Ic().ball(egg(ramp("#7d4218", "#a9611f", "#d0862f", "#e9aa46", "#fcd680")))
+    c.r(7, 8, 2, 3, "#fff3c4").r(8, 7, 2, 1, "#fff3c4")
+    return c.r(17, 2, 1, 5, "#fff3c4").r(15, 4, 5, 1, "#fff3c4")
+
+
 def heart(w, h, R):
     c = Ic(w, h)
     y, x = np.mgrid[0:h, 0:w]
@@ -674,7 +681,7 @@ def centred(c):
 
 ICONS = {
     "wheat": wheat, "carrot": carrot, "flower": flower, "apple": apple,
-    "egg": lambda: Ic().ball(egg(CREAM)), "egg.brown": lambda: Ic().ball(egg(EGG)),
+    "egg": lambda: Ic().ball(egg(CREAM)), "egg.brown": lambda: Ic().ball(egg(EGG)), "egg.golden": golden_egg,
     "coin": coin, "coins": coins, "plot": plot,
     "heart": lambda: centred(heart(20, 18, RED).r(4, 4, 3, 1, RED[4]).r(3, 5, 2, 2, RED[4])),
     "heart.empty": lambda: centred(heart(20, 18, SAND[[1, 2, 3, 3, 4]])),
