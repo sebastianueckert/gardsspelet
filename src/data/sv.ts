@@ -142,6 +142,8 @@ export const sv = {
   newVersion: 'Ny version!', updateReady: 'Det finns en ny version av spelet.',
   updateAsk: 'Gården sparas först. Sedan startar spelet om, och allt finns kvar.', updateNow: 'Uppdatera nu', later: 'Senare',
   update: 'Uppdatera spelet', version: (v: string) => `Version ${v}`,
+  sound: 'Ljud', soundOn: 'Ljudet är på.', soundOff: 'Ljudet är av.',
+  soundsBy: 'Ljud: Wildfire Games (0 A.D., CC BY-SA 3.0), Kenney, OpenGameArt och Freesound',
   rescued: 'Den senaste sparningen var skadad, så reservkopian används.',
   saveFailed: 'Det gick inte att spara. Säkerhetskopiera gården i menyn!',
   blocked: {

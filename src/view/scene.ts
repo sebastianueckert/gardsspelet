@@ -659,6 +659,12 @@ export class Scene {
       this.fly(new Sprite(), h.x + Math.cos(a) * r - 4, h.y - 28 + Math.sin(a) * r - 4, 0.6 + (i % 5) * 0.3, 12, this.art.anim('fx.sparkle'));
     }
   }
+  /** Where the hens, the chicks and the cock are, for their voices. */
+  flock() {
+    return this.g.animals.flatMap((a) => { const h = this.hens.get(a.id); return h ? [{ kind: a.kind, young: h.young, x: h.x, y: h.y }] : []; });
+  }
+  /** On the screen, from 0 to 1. Outside the picture it is less or more. */
+  onScreen(x: number, y: number): Point { const p = this.toScreen(x, y); return { x: p.x / innerWidth, y: p.y / innerHeight }; }
   center(id: number): Point {
     const t = this.g.things.find((q) => q.id === id);
     if (!t) return { x: 0, y: 0 };
