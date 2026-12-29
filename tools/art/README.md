@@ -14,6 +14,7 @@ Its measures are repeated at the top of `src/view/outfit.ts`.
 Improved houses are called `henhouse.2`, `henhouse.3` and so on, with `.build` for the picture while they are
 being built. The footprints and what each step gives are in `HOUSES` in `src/data/balance.ts`.
 
-The looks of the hens are in `PLUMAGE` (close up) and `SMALL` in `animals.py`, with the same names as `HEN_COLOURS`.
+The looks of the hens are in `PLUMAGE` (close up) and `SMALL` in `animals.py`, with the same names as `HEN_COLOURS`
+and `HATCH_COLOURS`. Chicks have one of four kinds of down (`DOWN`); a young hen is the small hen at 3/4 of the size.
 
 `scene.py` puts sprites from all sheets on the meadow, to check a change by eye.

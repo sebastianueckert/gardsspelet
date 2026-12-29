@@ -654,9 +654,9 @@ YOUNG = 0.76
 YOUNG_AT = tuple(int(round((v - 1) * YOUNG)) + 1 for v in HEN_AT)
 
 
-def nest(front, eggs=0):
+def nest(front, eggs=0, k=1):
     """Straw in a ring. The hen sits between the back, which holds the eggs, and the front."""
-    s, r = Sp(30, 15), np.random.default_rng(5)
+    s, r = Sp(30, 15, k), np.random.default_rng(5)
     S = ramp("#6e4a28", "#a07434", "#cc9f48", "#e8c468", "#f8e29a")
     if not front:
         s.e(14.5, 8.4, 0, 12.6, 4.6, 2, S).e(14.5, 8.2, 2, 9.4, 3.0, 1, ramp("#4a3024", "#5e3e28", "#745030", "#8a6238"))
@@ -1005,6 +1005,7 @@ def build():
     at.add("cock.shadow", *ground_shadow(17, 5))
     at.add("nest", nest(False), 15, 9)
     at.add("nest.eggs", nest(False, 3), 15, 9)
+    at.add("icon.nest", nest(False, 3, 0.8))
     at.add("nest.front", nest(True), 15, 9)
     at.add("hen.shadow", *ground_shadow(13, 5))
     at.add("chick.shadow", *ground_shadow(8, 3))

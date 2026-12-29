@@ -5,7 +5,7 @@ A calm farming game in Swedish for two children, 8 and 11, on a Pixel Tablet. Of
 - `src/data/` prices, times, unlocks (`balance.ts`) and every text (`sv.ts`)
 - `src/core/` the rules, no graphics, no browser. `tick()` moves time, the other functions are what the farmer does.
 - `src/save/` versioned saves, spare copies, backups, export
-- `src/view/` drawing (PixiJS), the two girls who share the work (`farmer.ts`), fingers. `src/ui/` menus (plain HTML)
+- `src/view/` drawing (PixiJS), the animals, the two girls who share the work (`farmer.ts`), fingers. `src/ui/` menus (plain HTML)
 - `public/art/` finished sprites, made by `tools/art/`. Import new ones with `node scripts/import-art.mjs <folder>`. A missing picture is drawn as a coloured box.
 
 `npm run dev`, `npm test`, `npm run build`. In dev mode `window.game` gives access to the running farm.

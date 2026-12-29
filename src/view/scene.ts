@@ -405,7 +405,8 @@ export class Scene {
           // Hens keep to the yard in front of their house.
           const px = home.x - 1 + Math.random() * (s.w + 3), py = home.y + s.h + 0.3 + Math.random() * 3;
           const on = thingAt(this.g, Math.floor(px), Math.floor(py));
-          if (!on) { h.tx = px * TILE; h.ty = py * TILE; }
+          const inNest = [...this.nests.values()].some((n) => Math.hypot(n.back.x - px * TILE, n.back.y - py * TILE) < 26);
+          if (!on && !inNest) { h.tx = px * TILE; h.ty = py * TILE; }
         }
       }
       put(h.body, this.frame(this.art.anim(`${animalPicture(a)}.${h.act}`), h.t));
@@ -500,7 +501,7 @@ export class Scene {
     }
     for (const a of this.g.animals) {
       const h = this.hens.get(a.id);
-      if (h) this.bubble(a.id, a.broody ? 'nest.eggs' : null, h.body.x, h.body.y - 20);
+      if (h) this.bubble(a.id, a.broody ? 'icon.nest' : null, h.body.x, h.body.y - 20);
     }
   }
 
