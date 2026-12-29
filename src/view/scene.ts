@@ -13,7 +13,7 @@ const MAX_ZOOM = 10;
 
 interface Look { body: Sprite; shadow?: Sprite; soil?: Sprite; /** Goods on the stall, and its box. */ wares?: Sprite[] }
 interface HenLook { body: Sprite; shadow: Sprite; x: number; y: number; tx: number; ty: number; wait: number; left: boolean; act: string; t: number; young: boolean }
-interface Fly { node: Container; x: number; y: number; t: number; life: number; rise: number; anim?: Anim }
+interface Fly { node: Container; x: number; y: number; t: number; life: number; rise: number; along: number; anim?: Anim }
 
 function put(s: Sprite, p: Pic): void {
   s.texture = p.tex;
@@ -603,9 +603,18 @@ export class Scene {
   drops(x: number, y: number, colour: number) {
     for (let i = 0; i < 10; i++) this.fly(new Graphics().rect(0, 0, 2, 3).fill(colour), x + (Math.random() - 0.5) * 40, y - 24 + Math.random() * 10, 0.3 + Math.random() * 0.3, -18);
   }
-  private fly(node: Container, x: number, y: number, life: number, rise: number, anim?: Anim) {
+  /** The seed drill rolls over a field that has just been harvested. */
+  drill(id: number) {
+    const t = this.g.things.find((q) => q.id === id);
+    if (!t || !this.art.has('seeddrill')) return;
+    const w = sizeOf(t.kind).w * TILE, y = (t.y + sizeOf(t.kind).h - 0.5) * TILE;
+    this.fly(new Sprite(), t.x * TILE + 2, y, 0.9, 0, this.art.anim('seeddrill.roll'), w - 4);
+    for (let i = 0; i < 4; i++) this.drops(t.x * TILE + (w * (i + 0.5)) / 4, y + 16, i % 2 ? 0xf0d58a : 0x8d6849);
+  }
+  /** `along` is how far it moves to the right. */
+  private fly(node: Container, x: number, y: number, life: number, rise: number, anim?: Anim, along = 0) {
     this.fx.addChild(node); node.position.set(x, y);
-    this.flies.push({ node, x, y, t: 0, life, rise, anim });
+    this.flies.push({ node, x, y, t: 0, life, rise, anim, along });
   }
   /** Hearts over a hen, for example when her chicks have hatched. */
   hearts(id: number) { const h = this.hens.get(id); if (h) this.burst('icon.heart', 3, h.x, h.y - 14); }
@@ -639,7 +648,7 @@ export class Scene {
       const k = f.t / f.life;
       if (k >= 1) { f.node.destroy(); return false; }
       if (f.anim) put(f.node as Sprite, f.anim.pics[Math.min(f.anim.pics.length - 1, Math.floor(k * f.anim.pics.length))]);
-      f.node.y = f.y - f.rise * k; f.node.alpha = Math.min(1, (1 - k) * 2.5);
+      f.node.y = f.y - f.rise * k; if (f.along) f.node.x = Math.round(f.x + f.along * k); f.node.alpha = Math.min(1, (1 - k) * 2.5);
       return true;
     });
   }

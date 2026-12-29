@@ -1,7 +1,7 @@
 import {
-  ANIMALS, APPLES, BROOD, CART_SECONDS, CROPS, DRY, FIRST_CROP_SECONDS, FULL_TRUST_BONUS_EVERY, FULL_WINTER_FROM_YEAR, GOODS, GROWTH,
+  ANIMALS, APPLES, BROOD, CART_SECONDS, CROPS, DRY, FIELD_JOIN, FIRST_CROP_SECONDS, FULL_TRUST_BONUS_EVERY, FULL_WINTER_FROM_YEAR, GOODS, GROWTH,
   HARVEST_EXTRA, HEN_COLOURS, HOUSES, INDOOR_WORK, KEEP_FEED_ROUNDS, MARKETS, MAX_TRUST, MIX, PET_REST, ROUND_JOIN,
-  SALES, SEASONS, SEASON_SECONDS, SHOP, STALL_CALLS, STORAGE_BASE, TRUST_FEED, TRUST_PER_HEART, TRUST_PET, WATER_BONUS, WINTER_PET, WISHES,
+  SALES, SEASONS, SEASON_SECONDS, SEED_DRILL, SEED_KEPT, SHOP, STALL_CALLS, STORAGE_BASE, TRUST_FEED, TRUST_PER_HEART, TRUST_PET, WATER_BONUS, WINTER_PET, WISHES,
   type HouseStep, type Sales, type Season,
 } from '../data/balance';
 import { hasLand, placeProblem, sizeOf, standing } from './grid';
@@ -10,7 +10,11 @@ import { newAnimal, newThing, type Animal, type GameState, type Thing } from './
 /** Things worth showing on the screen. The rules never draw anything themselves. */
 export type GameEvent =
   | { type: 'gain'; good: string; amount: number; thing: number }
-  | { type: 'sown' | 'watered'; thing: number }
+  | { type: 'watered'; thing: number }
+  /** `seed` is where the seed came from, `drill` means that the seed drill did it. */
+  | { type: 'sown'; thing: number; crop: string; seed: SeedFrom; drill: boolean }
+  /** Not enough coins for the seed, so the field stays bare. */
+  | { type: 'noseed'; crop: string }
   | { type: 'fed'; thing: number; amount: number }
   | { type: 'full'; good: string }
   | { type: 'hungry' }
@@ -32,6 +36,9 @@ export type GameEvent =
   | { type: 'grown'; animals: number[] }
   /** Good days at the market or dry weather begin, null = they are over. */
   | { type: 'days'; days: string | null };
+
+/** Seed from the own harvest, bought, or given by the neighbour. */
+export type SeedFrom = 'own' | 'bought' | 'gift';
 
 const add = (r: Record<string, number>, k: string, n: number) => { r[k] = (r[k] ?? 0) + n; };
 
@@ -190,27 +197,58 @@ export function letSit(g: GameState, id: number, yes: boolean): boolean {
   return true;
 }
 
-function sow(g: GameState, plot: Thing, crop: string): void {
-  const first = !g.flags.sown;
+export const hasDrill = (g: GameState) => has(g, SEED_DRILL);
+/** The whole first round of plots is quick and its seed is a gift, not just the first square. */
+const firstRound = (g: GameState, crop: string) => !g.flags.sown || (crop === 'wheat' && !(g.made.wheat > 0));
+
+/**
+ * Where the seed for one more field would come from. Null means that it costs too much. That never happens with wheat:
+ * the neighbour gives some to a farm that has neither wheat nor coins, so nobody can get stuck.
+ */
+export function seedFrom(g: GameState, crop: string): SeedFrom | null {
+  const { ownSeed, seedCost, needs } = CROPS[crop];
+  if (firstRound(g, crop)) return 'gift';
+  if (ownSeed && (g.stock[crop] ?? 0) >= ownSeed) return 'own';
+  if (g.coins >= seedCost) return 'bought';
+  return needs ? null : 'gift';
+}
+/** The wheat to keep for sowing when everything is sold. */
+export const seedReserve = (g: GameState) => Math.min(g.things.filter((t) => t.kind === 'plot').length, Math.floor(capacity(g) * SEED_KEPT));
+
+/** How long a crop that is sown now needs. It follows the field that is ready at nearly the same time. */
+function ripeTogether(g: GameState, crop: string): number {
+  const { seconds } = CROPS[crop], speed = growth(g, { kind: crop, watered: false });
+  if (!speed) return seconds;
+  let best = seconds, d = FIELD_JOIN;
+  for (const { crop: c } of g.things) {
+    if (!c || c.left <= 0) continue;
+    const wait = c.left / growth(g, c), off = Math.abs(wait - seconds / speed);
+    if (off <= d) { d = off; best = wait * speed; }
+  }
+  return best;
+}
+
+function sow(g: GameState, plot: Thing, crop: string, drill: boolean): GameEvent {
+  const seed = seedFrom(g, crop), first = firstRound(g, crop);
+  if (!seed) return { type: 'noseed', crop };
+  if (seed === 'own') g.stock[crop] -= CROPS[crop].ownSeed!;
+  if (seed === 'bought') g.coins -= CROPS[crop].seedCost;
   g.flags.sown = true;
-  // The whole first round of plots is quick, not just the first square.
-  const quick = first || (crop === 'wheat' && !(g.made.wheat > 0));
-  const total = quick ? FIRST_CROP_SECONDS : CROPS[crop].seconds;
+  if (!first) g.flags.resown = true;
+  const total = first ? FIRST_CROP_SECONDS : ripeTogether(g, crop);
   plot.crop = { kind: crop, left: total, total, watered: false };
+  return { type: 'sown', thing: plot.id, crop, seed, drill };
 }
 
 /**
- * The farmer works on a plot: sows an empty one, waters a growing one, harvests and resows a ripe one.
- * `seed` is the seed chosen by the girls, or null for "the same as before".
+ * The farmer works on a plot: sows a bare one, waters a growing one, harvests a ripe one. After the harvest the soil is
+ * bare, but the seed drill sows it at once. `seed` is the seed chosen by the girls, or null for "the same as before".
  */
 export function workPlot(g: GameState, id: number, seed: string | null): GameEvent[] {
   const plot = g.things.find((t) => t.id === id && t.kind === 'plot');
   if (!plot) return [];
   const wish = seed && cropUnlocked(g, seed) ? seed : null;
-  if (!plot.crop) {
-    sow(g, plot, wish ?? 'wheat');
-    return [{ type: 'sown', thing: id }];
-  }
+  if (!plot.crop) return [sow(g, plot, wish ?? 'wheat', false)];
   const c = plot.crop;
   if (c.left > 0) {
     if (c.watered || fieldsRest(g)) return [];
@@ -223,8 +261,8 @@ export function workPlot(g: GameState, id: number, seed: string | null): GameEve
   add(g.stock, c.kind, amount);
   add(g.made, c.kind, amount);
   const ev: GameEvent[] = [{ type: 'gain', good: c.kind, amount, thing: id }];
-  sow(g, plot, wish ?? c.kind);
-  ev.push({ type: 'sown', thing: id });
+  plot.crop = null;
+  if (hasDrill(g)) ev.push(sow(g, plot, wish ?? c.kind, true));
   return ev;
 }
 
@@ -347,10 +385,10 @@ export function sell(g: GameState, load: Record<string, number>): boolean {
 export const salesOf = (t: Thing): Sales => SALES[(t.level ?? 1) - (t.building ? 2 : 1)];
 /** What a neighbour pays for one of these today. */
 export const stallPrice = (g: GameState, t: Thing, good: string) => Math.round(price(g, good) * salesOf(t).pays);
-/** How many of a good may leave the storage for the stall: the animals' feed stays at home. */
+/** How many of a good may leave the storage for the stall: the animals' feed and the wheat to sow stay at home. */
 function spare(g: GameState, good: string): number {
   const feed = g.animals.reduce((n, a) => n + (works(a) && ANIMALS[a.kind].feed === good ? ANIMALS[a.kind].feedAmount : 0), 0);
-  return Math.max(0, (g.stock[good] ?? 0) - feed * KEEP_FEED_ROUNDS);
+  return Math.max(0, (g.stock[good] ?? 0) - feed * KEEP_FEED_ROUNDS - (CROPS[good]?.ownSeed ? seedReserve(g) : 0));
 }
 const refill = (g: GameState, t: Thing, good: string) => Math.max(0, Math.min(houseStep(t)!.room - (t.shop!.goods[good] ?? 0), spare(g, good)));
 const unwanted = (t: Thing) => Object.keys(t.shop!.goods).filter((k) => t.shop!.goods[k] > 0 && !t.shop!.shelves.includes(k));

@@ -20,7 +20,7 @@ export interface BookContent {
 interface Spread { section: string; part: number; from: number; to: number }
 const FIRST = 4, NEXT = 8;
 
-const TABS: Record<string, string> = { news: 'icon.star', fields: 'icon.wheat', animals: 'icon.hen', houses: 'icon.house', machines: 'icon.cart', decor: 'icon.flower' };
+const TABS: Record<string, string> = { news: 'icon.star', fields: 'icon.wheat', animals: 'icon.hen', houses: 'icon.house', machines: 'seeddrill', decor: 'icon.flower' };
 
 /** The pictures of the sections, 300 x 345 pixels, from the back to the front. The title covers the top. */
 const SCENES: Record<string, { from: [number, number]; things: [string, number, number][] }> = {
@@ -42,7 +42,7 @@ const SCENES: Record<string, { from: [number, number]; things: [string, number, 
     ['spruce.0', 30, 176], ['spruce.1', 274, 180], ['barn', 104, 236], ['well', 190, 214], ['stall.2', 230, 270], ['bales', 40, 262], ['woodpile', 150, 256],
     ['farmer.b.walk.right.1', 160, 292], ['farmer.a.carry.down.0', 112, 288], ['churns', 52, 300]] },
   machines: { from: [200, 240], things: [
-    ['spruce.1', 36, 170], ['barn', 208, 230], ['bales', 60, 226], ['cart', 104, 272], ['wheelbarrow', 214, 268], ['farmer.a.idle.down.0', 160, 280], ['churns', 262, 262], ['cat.sit.0', 58, 292]] },
+    ['spruce.1', 36, 170], ['barn', 208, 230], ['bales', 60, 226], ['cart', 100, 272], ['seeddrill', 214, 272], ['farmer.a.idle.down.0', 160, 280], ['churns', 262, 262], ['cat.sit.0', 58, 292]] },
   decor: { from: [120, 260], things: [
     ['birch.0', 46, 180], ['bush.rose', 250, 190], ['maypole', 152, 226], ['beehive', 238, 236], ['bench', 72, 250], ['birdhouse', 208, 214], ['pot.red', 110, 278], ['pot.yellow', 134, 284], ['pot.blue', 158, 280],
     ['farmer.b.idle.down.0', 204, 284], ['cat.sleep.0', 72, 284]] },

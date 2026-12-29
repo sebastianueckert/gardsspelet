@@ -56,14 +56,27 @@ export const GOODS: Record<string, Good> = {
  * The pace is calm: a lot at a time, not often. The times of crops and animals are multiples of the shortest one, so that
  * things get ready together and one round over the farm is enough. tests/pace.test.ts counts how often there is work to do.
  */
-export interface Crop { seconds: number; yield: number; needs?: string }
+export interface Crop {
+  seconds: number; yield: number; needs?: string;
+  /** Coins for the seed of one field. */
+  seedCost: number;
+  /** Seed can be taken from the harvest: this many of the good itself. Then it is only bought when there is none left. */
+  ownSeed?: number;
+}
+/** One of the six is worth as much as the seed, so five are left to earn on. */
 export const CROPS: Record<string, Crop> = {
-  wheat: { seconds: 50, yield: 5 },
-  carrot: { seconds: 100, yield: 5, needs: 'carrots' },
-  flower: { seconds: 150, yield: 5, needs: 'flowers' },
+  wheat: { seconds: 50, yield: 6, seedCost: 3, ownSeed: 1 },
+  carrot: { seconds: 100, yield: 6, seedCost: 5, needs: 'carrots' },
+  flower: { seconds: 150, yield: 6, seedCost: 8, needs: 'flowers' },
 };
+/** The shop item that sows a field again as soon as it is harvested. */
+export const SEED_DRILL = 'seeddrill';
+/** "Allt" at the market leaves wheat for sowing every field, but not more than this share of the storage. */
+export const SEED_KEPT = 0.25;
 /** The very first sowing ripens faster, so the game starts moving at once. */
 export const FIRST_CROP_SECONDS = 10;
+/** A field that would be ready this many seconds before or after another one is ready together with it, for fewer rounds. */
+export const FIELD_JOIN = 15;
 /** Watering takes away this share of the time that is left. */
 export const WATER_BONUS = 0.25;
 
@@ -215,6 +228,7 @@ export interface ShopItem {
 export const SHOP: Record<string, ShopItem> = {
   plot: { section: 'fields', cost: 90, many: true, fromSeason: 0, needs: {}, gives: { kind: 'building', id: 'plot' }, icon: 'icon.plot' },
   hen: { section: 'animals', cost: 50, many: true, fromSeason: 0, needs: { wheat: 10 }, gives: { kind: 'animal', id: 'hen' }, icon: 'hen.white.idle' },
+  seeddrill: { section: 'machines', cost: 120, fromSeason: 1, needs: { wheat: 40 }, gives: { kind: 'upgrade' }, icon: 'seeddrill' },
   cock: { section: 'animals', cost: 80, fromSeason: 1, needs: { egg: 10 }, gives: { kind: 'animal', id: 'cock' }, icon: 'cock.idle' },
   carrots: { section: 'fields', cost: 80, fromSeason: 1, needs: { wheat: 30 }, gives: { kind: 'upgrade' }, icon: 'icon.carrot' },
   flowers: { section: 'fields', cost: 120, fromSeason: 1, needs: { egg: 5 }, gives: { kind: 'upgrade' }, icon: 'icon.flower' },

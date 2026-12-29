@@ -2,15 +2,15 @@ import '@fontsource/pixelify-sans/latin-500.css';
 import '@fontsource/pixelify-sans/latin-600.css';
 import './ui/style.css';
 import { Application } from 'pixi.js';
-import { APPLES, BUILDINGS, GOODS, SHOP } from './data/balance';
+import { APPLES, BUILDINGS, CROPS, GOODS, SHOP } from './data/balance';
 import { sv } from './data/sv';
-import { applesReady, buy, calendar, chooseGood, fieldsRest, grantWish, houseStep, improve, improvements, letSit, move, needsCare, pet, plotJob, rename, sell, shopStatus, stallJob, tick, wishReady, type GameEvent } from './core/rules';
+import { applesReady, buy, calendar, chooseGood, fieldsRest, grantWish, houseStep, improve, improvements, letSit, move, needsCare, pet, rename, seedFrom, sell, shopStatus, stallJob, tick, wishReady, type GameEvent } from './core/rules';
 import { toggleSaving } from './core/catalogue';
 import { growSpot, placeProblem, sizeOf, suggestSpot } from './core/grid';
 import { newGame, type Animal, type GameState, type Thing } from './core/state';
 import { Store } from './save/store';
 import { Art } from './view/art';
-import { Crew, type Task } from './view/farmer';
+import { Crew, type Job, type Task } from './view/farmer';
 import { Scene, TILE } from './view/scene';
 import { touch } from './view/touch';
 import { UI, h } from './ui/ui';
@@ -80,7 +80,14 @@ async function start() {
     for (const e of events) {
       if (e.type === 'gain') { const c = scene.center(e.thing); scene.burst(GOODS[e.good].icon, e.amount, c.x, c.y); }
       else if (e.type === 'watered') { const c = scene.center(e.thing); scene.drops(c.x, c.y, 0x7fc4e8); }
-      else if (e.type === 'sown') { const c = scene.center(e.thing); scene.drops(c.x, c.y, 0xf0d58a); }
+      else if (e.type === 'sown') {
+        const c = scene.center(e.thing);
+        if (e.drill) scene.drill(e.thing); else scene.drops(c.x, c.y, 0xf0d58a);
+        // The girls should know when the seed does not come from their own harvest.
+        if (e.seed === 'gift') ui!.toast(sv.seedGift);
+        else if (e.seed === 'bought' && CROPS[e.crop].ownSeed) ui!.toast(sv.seedBought(CROPS[e.crop].seedCost));
+      }
+      else if (e.type === 'noseed') ui!.toast(sv.seedPoor(sv.seeds[e.crop], CROPS[e.crop].seedCost));
       else if (e.type === 'full') ui!.toast(sv.full(sv.goods[e.good]));
       else if (e.type === 'hungry') ui!.toast(sv.hungry);
       else if (e.type === 'season') { ui!.toast(sv.newSeason(sv.seasons[e.season], e.year)); ui!.toast(ui!.seasonNews(e.season)[0]); }
@@ -142,7 +149,7 @@ async function start() {
       if (!got) return;
       save();
       if (gives.kind === 'animal') ui!.animal(got as Animal, true);
-      else ui!.toast(sv.shop[item][0]);
+      else ui!.toast(sv.bought[item] ?? sv.shop[item][0]);
     },
     improve(id) {
       const t = g.things.find((q) => q.id === id);
@@ -195,7 +202,7 @@ async function start() {
   if (updates?.ready) ui.updateReady();
 
   // --- fingers ----------------------------------------------------------------------
-  let swipeJob: string | null = null;
+  let swipeJob: Job | null = null;
   /** What the finger has given the girls since it landed. */
   let task: Task | null = null;
   let grab = { x: 0, y: 0 };
@@ -205,9 +212,13 @@ async function start() {
   function sendToPlot(sx: number, sy: number) {
     const t = plotAt(sx, sy);
     if (!t) return;
-    const job = plotJob(g, t);
-    // One swipe does one kind of work, so harvesting does not water the neighbours. Sowing goes with harvesting.
-    if (job && (job === swipeJob || (swipeJob !== 'water' && job !== 'water'))) task = crew.send(t.id, task);
+    const job = crew.wish(t);
+    // One swipe does one kind of work, so harvesting does not water the neighbours. Watering only starts where the finger lands.
+    if (!job || (swipeJob ? job !== swipeJob : job === 'water')) return;
+    const seed = ui!.seed ?? 'wheat';
+    if (job === 'sow' && !seedFrom(g, seed)) return ui!.toast(sv.seedPoor(sv.seeds[seed], CROPS[seed].seedCost));
+    swipeJob = job;
+    task = crew.send(t.id, task);
   }
   const moveGhost = (sx: number, sy: number) => {
     const p = scene.toWorld(sx, sy), q = scene.ghost!;
@@ -227,7 +238,7 @@ async function start() {
         return 'drag';
       }
       const plot = plotAt(x, y);
-      swipeJob = plot ? plotJob(g, plot) : null;
+      swipeJob = plot ? crew.wish(plot) : null;
       return plot ? 'swipe' : 'pan';
     },
     drag: (x, y) => { if (scene.ghost) moveGhost(x, y); },
@@ -273,14 +284,18 @@ async function start() {
   });
 
   function hint(): string | null {
-    const plots = g.things.filter((t) => t.kind === 'plot');
+    const plots = g.things.filter((t) => t.kind === 'plot'), bare = plots.some((p) => !p.crop);
+    // Also for farms from the time when the fields sowed themselves.
+    const again = bare && g.made.wheat > 0 && !g.flags.resown ? sv.hints.again : null;
     if (!g.earned) {
-      if (g.cart) return null;
+      if (g.cart) return again;
+      if (again && !plots.some((p) => p.crop?.left === 0)) return again;
       if ((g.stock.wheat ?? 0) >= 8) return sv.hints.sell;
       if (plots.some((p) => p.crop?.left === 0)) return sv.hints.harvest;
-      if (plots.some((p) => !p.crop)) return sv.hints.sow;
+      if (bare) return sv.hints.sow;
       return sv.hints.wait;
     }
+    if (again) return again;
     if (!g.bought.plot && !g.bought.hen && (shopStatus(g, 'plot') === 'ready' || shopStatus(g, 'hen') === 'ready')) return sv.hints.shop;
     if (!g.made.egg && needsCare(g, 'henhouse')) return sv.hints.hen;
     return null;
