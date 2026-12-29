@@ -32,8 +32,6 @@ export interface Thing {
   shop?: Shop;
   /** Only the mill: the wheat that is not ground yet, the flour that is ready, and seconds until the next flour. */
   mill?: { wheat: number; flour: number; left: number };
-  /** Only the mill and the bakehouse: how much a girl puts in on one visit, a place in `portions` of MILL and OVEN. Missing = the first, a lot. */
-  portion?: number;
   /** Only houses of animals that graze: the winter food in the manger, and seconds until the next meal, 0 = they are hungry. */
   manger?: { feed: number; left: number };
   /** Only the bakehouse: the recipe the girls have chosen, what is in the oven, how many wait to be baked, how many are ready, and seconds until the next one. */
@@ -87,8 +85,6 @@ export interface GameState {
   things: Thing[];
   animals: Animal[];
   stock: Record<string, number>;
-  /** How much of a good always stays at home, if the girls have chosen it. What the animals and the fields need stays anyway, see kept() in rules.ts. */
-  keep: Record<string, number>;
   /** Everything ever produced. Unlocks look at this. */
   made: Record<string, number>;
   bought: Record<string, number>;
@@ -138,7 +134,7 @@ export function newGame(): GameState {
     coins: START.coins,
     things: START.things.map((t) => newThing(nextId++, t.kind, t.x, t.y)),
     animals: [],
-    stock: {}, keep: {}, made: {}, bought: {}, earned: 0, seen: [], savingFor: null,
+    stock: {}, made: {}, bought: {}, earned: 0, seen: [], savingFor: null,
     cart: null,
     farmers: START.farmers.map((f) => ({ ...f })),
     broodIn: BROOD.first,

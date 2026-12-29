@@ -1,5 +1,5 @@
 import {
-  ANIMALS, ANIMAL_PRICES, APPLES, BROOD, CALF_MIX, CALVES, CART_SECONDS, CROPS, DRY, FEED_ROUNDS, FIELD_JOIN, FIRST_CROP_SECONDS, FIRST_EGGS, FULL_TRUST_BONUS_EVERY, FULL_WINTER_FROM_YEAR, GOODS, GRAZING, GROWTH, HAND_MILK, ILL, MEDICINE, SPRINKLER, FOX, PESTS, STORM, TROUBLE,
+  ANIMALS, ANIMAL_PRICES, APPLES, BROOD, CALF_MIX, CALVES, CART_SECONDS, CROPS, DRY, FEED_PORTION, FEED_ROUNDS, FIELD_JOIN, FIRST_CROP_SECONDS, FIRST_EGGS, FULL_TRUST_BONUS_EVERY, FULL_WINTER_FROM_YEAR, GOODS, GRAZING, GROWTH, HAND_MILK, ILL, MEDICINE, SPRINKLER, FOX, PESTS, STORM, TROUBLE,
   HARVEST_EXTRA, homeOf, HOUSES, INDOOR_WORK, KEEP_FEED_ROUNDS, LAMB_MIX, LAMBS, LOOKS, MARKETS, MAX_TRUST, MILKER, MILL, MIX, NEARLY_FULL, NEST_ROUNDS, NEW_FLEECE, OVEN, PET_REST, RECIPES, ROUND_JOIN,
   SALES, SEASONS, SEASON_SECONDS, SEED_DRILL, SEED_KEPT, SHEAR_CALLS, SHOP, STALL_CALLS, STORAGE_BASE, TRUST_FEED, TRUST_PER_HEART, TRUST_PET, WATER_BONUS, WINTER_PET, WISHES,
   type HouseStep, type Sales, type Season,
@@ -156,16 +156,25 @@ export function feedRounds(g: GameState): number {
 /** How many rounds of food are left, 0 to FEED_ROUNDS. */
 export const roundsLeft = (g: GameState, feed: number) => (feed <= 0 ? 0 : Math.min(FEED_ROUNDS, Math.ceil(feed / Math.max(1, oneRound(g)))));
 /** The next round would leave somebody hungry, so it is time to fill the trough. */
-export const troughCalls = (g: GameState) => oneRound(g) > 0 && (troughOf(g)?.feed ?? 0) < oneRound(g);
-/** How much a girl would put in now. The next round comes before everything else, the rest leaves the wheat to sow. */
-export function troughFill(g: GameState): number {
-  const round = oneRound(g), feed = troughOf(g)?.feed ?? 0, have = g.stock[TROUGH_GOOD] ?? 0;
-  return Math.max(troughGift(g), 0, Math.min(round * FEED_ROUNDS - feed, Math.max(Math.min(have, round - feed), have - seedReserve(g))));
+export const troughCalls = (g: GameState, feed = troughOf(g)?.feed ?? 0) => oneRound(g) > 0 && feed < oneRound(g);
+/** How much one tap on the trough puts in: never less than one round, so that no hen goes hungry after it. */
+export const feedPortion = (g: GameState) => Math.max(FEED_PORTION, oneRound(g));
+/** What the girl who fetches the eggs puts in on her way: enough until the nests are full again, so that nobody needs an extra trip. */
+export function feedOnTheWay(g: GameState): number {
+  // As soon as the nests are empty, those who had no more room eat again.
+  const eatNow = g.animals.reduce((n, a) => n + (eatsHere(a) && a.left === 0 && a.waiting > 0 ? ANIMALS[a.kind].feedAmount : 0), 0);
+  const feed = Math.max(0, (troughOf(g)?.feed ?? 0) - eatNow);
+  return troughCalls(g, feed) ? Math.min(troughFill(g, feed), Math.max(FEED_PORTION, oneRound(g) * NEST_ROUNDS)) : 0;
+}
+/** How much could be put in now. The next round comes before everything else, the rest leaves the wheat to sow. */
+export function troughFill(g: GameState, feed = troughOf(g)?.feed ?? 0): number {
+  const round = oneRound(g), have = g.stock[TROUGH_GOOD] ?? 0;
+  return Math.max(troughGift(g, feed), 0, Math.min(round * FEED_ROUNDS - feed, Math.max(Math.min(have, round - feed), have - seedReserve(g))));
 }
 /** In a winter when nothing grows, the neighbour gives what is missing for the next round, so that no hen goes hungry until spring. */
-const troughGift = (g: GameState) => {
-  const missing = oneRound(g) - (troughOf(g)?.feed ?? 0);
-  return fieldsRest(g) && troughCalls(g) && (g.stock[TROUGH_GOOD] ?? 0) < missing ? missing : 0;
+const troughGift = (g: GameState, feed: number) => {
+  const missing = oneRound(g) - feed;
+  return fieldsRest(g) && troughCalls(g, feed) && (g.stock[TROUGH_GOOD] ?? 0) < missing ? missing : 0;
 };
 
 export const capacity = (g: GameState) => places(g, 'barn') || STORAGE_BASE;
@@ -549,7 +558,7 @@ export function workHome(g: GameState, id: number, most = Infinity): GameEvent[]
   const ev: GameEvent[] = fetchGoods(g, home);
   ev.push(...eat(g));
   // She does not walk past an empty trough, so one tap is enough for the whole round.
-  if (troughCalls(g)) ev.push(...fillTrough(g, most));
+  if (troughCalls(g)) ev.push(...fillTrough(g, Math.min(most, feedOnTheWay(g))));
   return ev;
 }
 /** Everything that the animals of a house have ready goes into the storage, as far as there is room. */
@@ -776,26 +785,14 @@ export function sell(g: GameState, load: Record<string, number>): GameEvent[] | 
 export const salesOf = (t: Thing): Sales => SALES[(t.level ?? 1) - (t.building ? 2 : 1)];
 /** What a neighbour pays for one of these today. */
 export const stallPrice = (g: GameState, t: Thing, good: string) => Math.round(price(g, good) * salesOf(t).pays);
-export interface Kept { animals: number; seed: number; /** The girls have chosen to keep more than that. */ chosen: boolean; all: number }
+export interface Kept { animals: number; seed: number; all: number }
 /** How much of a good stays at home, and what for. The mill, the oven, the stall and "Allt" at the market all leave this much. */
 export function kept(g: GameState, good: string): Kept {
-  const animals = feedNeeded(g, good, feedRounds(g)) + winterFeed(g, good), seed = CROPS[good]?.ownSeed ? seedReserve(g) : 0, more = g.keep[good] ?? 0;
-  return { animals, seed, chosen: more > animals + seed, all: Math.max(animals + seed, more) };
-}
-/** Chooses how much of a good always stays at home. It is never less than the animals and the fields need. */
-export function setKeep(g: GameState, good: string, n: number): void {
-  const { animals, seed } = kept(g, good), least = animals + seed;
-  if (n <= least) delete g.keep[good]; else g.keep[good] = Math.max(least, Math.min(capacity(g), Math.floor(n)));
+  const animals = feedNeeded(g, good, feedRounds(g)) + winterFeed(g, good), seed = CROPS[good]?.ownSeed ? seedReserve(g) : 0;
+  return { animals, seed, all: animals + seed };
 }
 /** How many of a good may leave the storage for the stall, the mill or the oven. */
 export const spare = (g: GameState, good: string) => Math.max(0, (g.stock[good] ?? 0) - kept(g, good).all);
-/** The most a girl puts into the mill or the oven on one visit. */
-export const portionOf = (t: Thing): number => { const all = (t.mill ? MILL : OVEN).portions; return all[t.portion ?? 0] ?? all[0]; };
-/** A lot, half, a little, and a lot again. */
-export function nextPortion(t: Thing): void {
-  const next = ((t.portion ?? 0) + 1) % (t.mill ? MILL : OVEN).portions.length;
-  if (next) t.portion = next; else delete t.portion;
-}
 const refill = (g: GameState, t: Thing, good: string) => Math.max(0, Math.min(houseStep(t)!.room - (t.shop!.goods[good] ?? 0), spare(g, good)));
 const unwanted = (t: Thing) => Object.keys(t.shop!.goods).filter((k) => t.shop!.goods[k] > 0 && !t.shop!.shelves.includes(k));
 
@@ -849,14 +846,14 @@ export function chooseGood(t: Thing, good: string): boolean {
 }
 
 // --- the mill --------------------------------------------------------------------
-/** How much wheat a girl would pour in now. */
-export const millFill = (g: GameState, t: Thing) => Math.min(portionOf(t), MILL.holds - t.mill!.wheat, spare(g, MILL.from));
+/** How much wheat could be poured in now. */
+export const millFill = (g: GameState, t: Thing) => Math.min(MILL.holds - t.mill!.wheat, spare(g, MILL.from));
 /** Is there anything for a girl to do at the mill? */
 export const millJob = (g: GameState, t: Thing) => t.mill!.flour > 0 || millFill(g, t) > 0;
 /** Is a trip to the mill worth it? Only when it stands still: the flour of the whole batch is ready, or there is a good load of wheat. */
 export function millCalls(g: GameState, t: Thing): 'flour' | 'wheat' | null {
   if (t.mill!.wheat) return null;
-  return t.mill!.flour ? 'flour' : millFill(g, t) >= Math.min(MILL.calls, portionOf(t)) ? 'wheat' : null;
+  return t.mill!.flour ? 'flour' : millFill(g, t) >= MILL.calls ? 'wheat' : null;
 }
 
 /** One visit does it all: takes the flour home and pours in more wheat, but never more than `most`. */
@@ -888,16 +885,16 @@ export const forBaking = (g: GameState, good: string) =>
   Math.max(0, spare(g, good) - g.things.reduce((n, t) => n + (t.shop?.wish?.good === good ? t.shop.wish.amount : 0), 0));
 /** How many of a kind there is room for in the oven. Different kinds are never in it together. */
 export const ovenRoom = (t: Thing, good: string) => OVEN.holds - (!t.oven!.dough ? 0 : t.oven!.kind === good ? t.oven!.dough : OVEN.holds);
-/** How many of a kind a girl would put in now. */
+/** How many of a kind could be put in now. */
 export const ovenFill = (g: GameState, t: Thing, good = t.oven!.choice) =>
-  Math.min(portionOf(t), ovenRoom(t, good), ...Object.entries(RECIPES[good].uses).map(([k, n]) => Math.floor(forBaking(g, k) / n)));
+  Math.min(ovenRoom(t, good), ...Object.entries(RECIPES[good].uses).map(([k, n]) => Math.floor(forBaking(g, k) / n)));
 /** Is there anything for a girl to do at the bakehouse? */
 export const ovenJob = (g: GameState, t: Thing) => t.oven!.ready > 0 || ovenFill(g, t) > 0;
 /** Is a trip to the bakehouse worth it? Only when the oven is empty: everything is ready, or there is enough at home for a good batch. */
 export function ovenCalls(g: GameState, t: Thing): string | null {
   const { dough, ready, kind } = t.oven!;
   if (dough) return null;
-  return ready ? kind : recipes(g).some((k) => ovenFill(g, t, k) >= Math.min(OVEN.calls, portionOf(t))) ? 'flour' : null;
+  return ready ? kind : recipes(g).some((k) => ovenFill(g, t, k) >= OVEN.calls) ? 'flour' : null;
 }
 /** Chooses what to bake from now on. A girl fills the oven later, see workOven. */
 export function chooseRecipe(g: GameState, t: Thing, good: string): boolean {

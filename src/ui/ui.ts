@@ -1,4 +1,4 @@
-import { ANIMALS, BROOD, COMPANIONS, DRY, GOODS, GOODS_IN_ORDER, GROUPS, homeOf, HOUSES, ILL, KEEP_STEP, MARKETS, RARE, SHOP, SEASONS, MAX_TRUST } from '../data/balance';
+import { ANIMALS, BROOD, COMPANIONS, DRY, GOODS, GOODS_IN_ORDER, GROUPS, homeOf, HOUSES, ILL, MARKETS, RARE, SHOP, SEASONS, MAX_TRUST } from '../data/balance';
 import { sv, type AnimalWords } from '../data/sv';
 import { canWish, entries, isNew, isSecret, news, savingFor, sections, type Entry } from '../core/catalogue';
 import { animalPrice, calendar, capacity, clutch, feedNeeded, feedRounds, fieldsRest, hearts, houseStatus, houseStep, kept, lambRoom, living, loadValue, nextColour, places, price, room, sale, salesOf, seedReserve, shearable, specialDays, stallPrice, stockNote, winterFeed, winterRests, wishReady } from '../core/rules';
@@ -49,8 +49,6 @@ export interface Actions {
   saveFor(id: string): void;
   sell(load: Record<string, number>): boolean;
   choose(id: number, good: string): void;
-  /** How much of a good always stays at home. */
-  keep(good: string, n: number): void;
   grant(id: number): void;
   pet(id: number): boolean;
   /** The girls have shorn a sheep or milked a cow themselves. */
@@ -261,37 +259,18 @@ export class UI {
   /** What is said about the part of a good that stays at home. */
   private keptText(good: string) {
     const k = kept(this.g, good), n = Math.min(this.g.stock[good] ?? 0, k.all);
-    return n ? sv.kept(n, k.animals > 0, k.seed > 0, k.chosen) : '';
+    return n ? sv.kept(n, k.animals > 0, k.seed > 0) : '';
   }
-  /** The good that was tapped in the storage. */
-  private keeping: string | null = null;
 
-  /** Everything there is at home. A tap on a good opens the place where the girls choose how much always stays. */
   storage() {
     const goods = GOODS_IN_ORDER.filter((k) => (this.g.stock[k] ?? 0) > 0 || (this.g.made[k] ?? 0) > 0);
     const cap = capacity(this.g), part = (n: number) => `width:${Math.min(100, (n / cap) * 100)}%`;
     this.open('storage', sv.storage, goods.length ? this.grouped(goods, (k) => {
-      const n = this.g.stock[k] ?? 0, note = stockNote(this.g, k), open = this.keeping === k;
-      const stays = h('i', { class: 'stays' }), text = h('small', { class: 'dim' });
-      const draw = () => { stays.style.cssText = part(Math.min(n, kept(this.g, k).all)); text.textContent = this.keptText(k); };
-      const row = h('button', { class: 'row', 'data-note': note ?? undefined, 'aria-expanded': open ? 'true' : 'false', onclick: () => { this.keeping = open ? null : k; this.redraw(); } }, this.icon(GOODS[k].icon, 'big'),
-        h('span', { class: 'col' }, h('span', {}, sv.goods[k], note && h('small', {}, sv.stockNote[note])), h('span', { class: 'bar' }, h('i', { style: part(n) }), stays), text), h('b', {}, num(n)));
-      draw();
-      return open ? h('div', { class: 'keeping' }, row, this.keepRow(k, draw)) : row;
-    }) : h('p', {}, sv.empty), h('p', { class: 'dim' }, sv.storageHint(cap), goods.length > 0 && ` ${sv.keep.hint}`));
-  }
-  private keepRow(good: string, changed: () => void): HTMLElement {
-    const n = h('b', { class: 'count' }), { animals, seed } = kept(this.g, good), least = animals + seed;
-    const step = (sign: number) => (times: number) => {
-      const at = kept(this.g, good).all / KEEP_STEP;
-      this.act.keep(good, ((sign > 0 ? Math.floor(at) : Math.ceil(at)) + sign * Math.min(2, times)) * KEEP_STEP);
-      draw();
-    };
-    const button = (t: string, sign: number, label: string) => held(h('button', { class: 'box step', 'aria-label': `${sv.goods[good]} ${label}` }, t), step(sign)) as HTMLButtonElement;
-    const less = button('−', -1, sv.keep.less), more = button('+', 1, sv.keep.more);
-    const draw = () => { const { all } = kept(this.g, good); n.textContent = num(all); less.disabled = all <= least; more.disabled = all >= capacity(this.g); changed(); };
-    draw();
-    return h('div', { class: 'keep' }, h('span', {}, sv.keep.choose), h('div', {}, less, n, more), h('small', {}, least > 0 && `${sv.keep.need(animals, seed)} `, sv.keep.means));
+      const n = this.g.stock[k] ?? 0, note = stockNote(this.g, k), stays = Math.min(n, kept(this.g, k).all);
+      return h('div', { class: 'row', 'data-note': note ?? undefined }, this.icon(GOODS[k].icon, 'big'),
+        h('span', { class: 'col' }, h('span', {}, sv.goods[k], note && h('small', {}, sv.stockNote[note])), h('span', { class: 'bar' }, h('i', { style: part(n) }), stays > 0 && h('i', { class: 'stays', style: part(stays) })),
+          stays > 0 && h('small', { class: 'dim' }, this.keptText(k))), h('b', {}, num(n)));
+    }) : h('p', {}, sv.empty), h('p', { class: 'dim' }, sv.storageHint(cap)));
   }
 
   /** The goods under the heading of their group, side by side when there are many. The same everywhere, so that a good is easy to find. */

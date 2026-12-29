@@ -101,8 +101,6 @@ export const GOODS: Record<string, Good> = {
 };
 /** All goods, group by group. */
 export const GOODS_IN_ORDER: string[] = GROUPS.flatMap((g) => Object.keys(GOODS).filter((k) => GOODS[k].group === g));
-/** The girls choose in steps of this many how much of a good always stays at home. */
-export const KEEP_STEP = 5;
 /** So many goods are shown on the farm screen at the same time. */
 export const ROW_GOODS = 6;
 
@@ -156,6 +154,8 @@ export const homeOf = (kind: string): string | undefined => ANIMALS[kind]?.home 
  * food for this many rounds, for as many hens as there are, so that a single hen does not swallow the whole harvest.
  */
 export const FEED_ROUNDS = 4;
+/** So much wheat goes into the trough for each tap, or enough for one round when there are many hens. */
+export const FEED_PORTION = 20;
 /**
  * Animals that graze (`grazes` in ANIMALS). Their house has a manger, which the girls fill with sheaves of wheat for the
  * winter. It holds enough until spring, so that is one visit a year. The food is laid out in the autumn or when it is needed.
@@ -369,8 +369,8 @@ export const MILL = {
   seconds: 2.5,
   /** An empty mill asks for wheat when there is at least this much to pour in. */
   calls: 30,
-  /** The most a girl pours in on one visit: a lot, half or a little. The girls choose, and the first one is the usual. */
-  portions: [100, 50, 20],
+  /** So much wheat goes in for each tap. The mill works on it for as long as one round of wheat needs to grow. */
+  portion: 20,
 };
 
 /**
@@ -395,8 +395,8 @@ export const OVEN = {
   seconds: 10,
   /** An empty oven asks for a girl when there is enough at home for this many. */
   calls: 8,
-  /** The most a girl puts in on one visit, as for the mill. */
-  portions: [25, 12, 5],
+  /** So many loaves or cakes for each tap, which takes as long as at the mill. */
+  portion: 5,
 };
 
 /** The parts of the catalogue, in the order of the tabs. One without anything in it does not show. */

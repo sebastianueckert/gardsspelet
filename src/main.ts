@@ -5,7 +5,7 @@ import { Application } from 'pixi.js';
 import { ANIMALS, APPLES, BUILDINGS, CROPS, GOODS, MILL, RECIPES, SHOP, SPRINKLER } from './data/balance';
 import { sv } from './data/sv';
 import { actionsAt, hasRing, suggested, type Action } from './core/actions';
-import { buy, chooseGood, chooseRecipe, grantWish, grazerOf, has, nurse, nextStep, houseStep, improve, kept, nextPortion, setKeep, freePlaces, improvements, letSit, move, pet, mangerFill, mangerNeed, rename, seedFrom, sell, sellAnimal, shear, shopStatus, stallJob, tick, toFetch, troughCalls, winterRests, type GameEvent } from './core/rules';
+import { buy, chooseGood, chooseRecipe, grantWish, grazerOf, has, nurse, nextStep, houseStep, improve, kept, freePlaces, improvements, letSit, move, pet, mangerFill, mangerNeed, rename, seedFrom, sell, sellAnimal, shear, shopStatus, stallJob, tick, toFetch, troughCalls, winterRests, type GameEvent } from './core/rules';
 import { toggleSaving } from './core/catalogue';
 import { growSpot, placeProblem, sizeOf, suggestSpot } from './core/grid';
 import { newGame, type Animal, type GameState, type Thing } from './core/state';
@@ -222,7 +222,6 @@ async function start() {
       if (stallJob(g, t)) crew.send(id);
       ui!.redraw(); save();
     },
-    keep(good, n) { setKeep(g, good, n); save(); },
     grant(id) { const got = grantWish(g, id); if (got.length) onEvents(got); },
     pet(id) { const ok = pet(g, id); if (ok) { const a = g.animals.find((q) => q.id === id)!; sounds.stroked(a.kind, a.grow !== null); save(); } return ok; },
     shear(id) { const got = shear(g, id); onEvents(got); if (got.length) save(); return got.some((e) => e.type === 'gain'); },
@@ -303,19 +302,22 @@ async function start() {
     scene.picked = t.id;
     ui!.ring.open({
       thing: t.id, box: scene.boxOf(t.id), tap,
-      actions: () => (g.things.includes(t) ? actionsAt(g, t, (id) => crew.queued(id)) : null),
+      actions: () => (g.things.includes(t) ? actionsAt(g, t, (id) => crew.queued(id), (id) => crew.ordered(id)) : null),
       best: (all) => suggested(all, sowing),
       choose: (a, again) => { if (!a.no) { learnRing(again); return act(t, a); } ui!.toast(whyNot(a)); if (!ui!.ring.canRepeat) ui!.ring.close(); },
     });
     ui!.setHint(hint());
   }
   function act(t: Thing, a: Action) {
-    // The numbers on the other buttons change at once, so the ring stays open.
-    if (a.id === 'portion') { nextPortion(t); save(); return; }
+    // Each tap is one portion. The ring stays open for more, and the girl takes it all on one trip.
+    if (['flour', 'grind', 'take', 'bake', 'feed'].includes(a.id)) {
+      if (a.id === 'bake') chooseRecipe(g, t, a.good!);
+      ui!.ring.linger();
+      return crew.order(a.target, a.most ?? 0);
+    }
     ui!.ring.close();
     if (a.id === 'choose') return ui!.stall(t);
     if (a.id === 'grant') { onEvents(grantWish(g, t.id)); save(); return; }
-    if (a.id === 'bake') chooseRecipe(g, t, a.good!);
     if (a.id === 'sow' || a.id === 'swap') sowing = a.good!;
     if (a.id === 'swap') swap = { seed: a.good!, until: performance.now() + SWAP_MS };
     else if (a.id === 'harvest') swap = null;
