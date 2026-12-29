@@ -8,7 +8,6 @@ from pathlib import Path
 
 zeroad, out = map(Path, sys.argv[1:3])
 PIECES = {
-    'as-seasons-change': zeroad / 'music/As_Seasons_Change.ogg',
     'mountain-idyll': zeroad / 'music/Mountain_Idyll.ogg',
 }
 LOUD = -20  # LUFS
