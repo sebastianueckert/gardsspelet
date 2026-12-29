@@ -6,7 +6,7 @@ A calm farming game in Swedish for two children, 8 and 11, on a Pixel Tablet. Of
 - `src/core/` the rules, no graphics, no browser. `tick()` moves time, the other functions are what the farmer does.
   Animals that graze (`grazes` in `ANIMALS`, now the sheep and the cows) need no feed until winter; then they eat from the `manger` of their house. What is said about each kind is in `sv.animals`. Lambs and calves are born in spring (`LAMBS`, `CALVES`).
   Every change of `stock` needs a `stock` event (`store()` in `rules.ts`), so that the farm screen can show where goods go (`src/ui/stock.ts`).
-  The row there has room for `ROW_GOODS` goods, chosen by `rowGoods()`. A new good needs a `group`; panels that list goods use `GOODS_IN_ORDER` and `grouped()` in `ui.ts`.
+  That display shows every good, seven in a row, with room for 14 in two rows. A new good needs a `group`; it and the panels that list goods use `GOODS_IN_ORDER` and `grouped()` in `ui.ts`.
   How much stays at home: `kept()` in `rules.ts`, the same for the mill, the oven, the stall and "Allt" at the market. Each tap puts one `portion` into the mill or the oven, or `feedPortion()` into the trough; more taps are added to the same trip (`crew.order()`).
   Small setbacks: `TROUBLE`, `DRY`, `ILL`, `PESTS`, `STORM` and `FOX`. At most one in a season, from year 2, never in winter; what goes wrong waits until it is put right. Tests that let seasons pass need the dice `calm`.
 - `src/save/` versioned saves, spare copies, backups, export
