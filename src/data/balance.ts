@@ -101,8 +101,6 @@ export const GOODS: Record<string, Good> = {
 };
 /** All goods, group by group. */
 export const GOODS_IN_ORDER: string[] = GROUPS.flatMap((g) => Object.keys(GOODS).filter((k) => GOODS[k].group === g));
-/** So many goods are shown on the farm screen at the same time. */
-export const ROW_GOODS = 6;
 
 /**
  * The pace is calm: a lot at a time, not often. The times of crops and animals are multiples of the shortest one, so that
