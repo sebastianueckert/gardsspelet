@@ -76,21 +76,28 @@ export const MEDICINE = { item: 'medicine', rest: 0.5 };
 export const FULL_WINTER_FROM_YEAR = 2;
 export const INDOOR_WORK: string[] = ['mill', 'bakery'];
 
-export interface Good { price: number; icon: string }
+/** Where a good comes from. The storage, the market and the stall show them in these groups, always in this order. */
+export const GROUPS = ['harvest', 'animals', 'kitchen'] as const;
+export type Group = (typeof GROUPS)[number];
+export interface Good { group: Group; price: number; icon: string }
 export const GOODS: Record<string, Good> = {
-  wheat: { price: 2, icon: 'icon.wheat' },
-  carrot: { price: 5, icon: 'icon.carrot' },
-  flower: { price: 8, icon: 'icon.flower' },
-  egg: { price: 6, icon: 'icon.egg' },
-  apple: { price: 4, icon: 'icon.apple' },
-  flour: { price: 6, icon: 'icon.flour' },
-  bread: { price: 20, icon: 'icon.bread' },
-  carrotcake: { price: 40, icon: 'icon.carrotcake' },
-  applecake: { price: 38, icon: 'icon.applecake' },
-  wool: { price: 12, icon: 'icon.wool' },
-  milk: { price: 10, icon: 'icon.milk' },
-  cinnamonbun: { price: 45, icon: 'icon.cinnamonbun' },
+  wheat: { group: 'harvest', price: 2, icon: 'icon.wheat' },
+  carrot: { group: 'harvest', price: 5, icon: 'icon.carrot' },
+  flower: { group: 'harvest', price: 8, icon: 'icon.flower' },
+  egg: { group: 'animals', price: 6, icon: 'icon.egg' },
+  apple: { group: 'harvest', price: 4, icon: 'icon.apple' },
+  flour: { group: 'kitchen', price: 6, icon: 'icon.flour' },
+  bread: { group: 'kitchen', price: 20, icon: 'icon.bread' },
+  carrotcake: { group: 'kitchen', price: 40, icon: 'icon.carrotcake' },
+  applecake: { group: 'kitchen', price: 38, icon: 'icon.applecake' },
+  wool: { group: 'animals', price: 12, icon: 'icon.wool' },
+  milk: { group: 'animals', price: 10, icon: 'icon.milk' },
+  cinnamonbun: { group: 'kitchen', price: 45, icon: 'icon.cinnamonbun' },
 };
+/** All goods, group by group. */
+export const GOODS_IN_ORDER: string[] = GROUPS.flatMap((g) => Object.keys(GOODS).filter((k) => GOODS[k].group === g));
+/** So many goods are shown on the farm screen at the same time. */
+export const ROW_GOODS = 6;
 
 /**
  * The pace is calm: a lot at a time, not often. The times of crops and animals are multiples of the shortest one, so that
