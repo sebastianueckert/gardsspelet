@@ -1,7 +1,7 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { newGame, type GameState } from '../src/core/state';
 import { applesReady, buy, fieldsRest, growth, jobAt, pet, pickApples, plotJob, price, sell, specialDays, tick, workPlot, type GameEvent } from '../src/core/rules';
-import { APPLES, INDOOR_WORK, MARKETS, STORAGE_BASE, SEASON_SECONDS as S } from '../src/data/balance';
+import { APPLES, MARKETS, STORAGE_BASE, SEASON_SECONDS as S } from '../src/data/balance';
 import { sv } from '../src/data/sv';
 
 const SPRING = 0, SUMMER = S, AUTUMN = 2 * S, WINTER = 3 * S, YEAR = 4 * S;
@@ -33,21 +33,19 @@ describe('growing', () => {
 });
 
 describe('full winter', () => {
-  afterEach(() => { INDOOR_WORK.length = 0; });
-  const nearWinter = (year: number) => { const g = at((year - 1) * YEAR + WINTER - 1); g.bought.stall = 1; return g; };
+  const nearWinter = (year: number) => { const g = at((year - 1) * YEAR + WINTER - 1); return g; };
+  const withMill = (g: GameState) => { g.bought.mill = 1; return g; };
 
   it('does not come before there is work to do indoors, or in year 1', () => {
     let g = nearWinter(5);
     tick(g, 2);
     expect(fieldsRest(g)).toBe(false);
-    INDOOR_WORK.push('stall'); // stands in for the mill
-    g = nearWinter(1);
+    g = withMill(nearWinter(1));
     tick(g, 2);
     expect(fieldsRest(g)).toBe(false);
   });
   it('lets crops wait for spring, and ripe ones can still be harvested', () => {
-    INDOOR_WORK.push('stall');
-    const g = nearWinter(2), p = sown(g, 'carrot', 45);
+    const g = withMill(nearWinter(2)), p = sown(g, 'carrot', 45);
     tick(g, 1);
     const left = p.crop!.left;
     tick(g, S - 1);
@@ -61,10 +59,9 @@ describe('full winter', () => {
     expect(p.crop!.left).toBe(0);
   });
   it('does not start in the middle of a winter', () => {
-    INDOOR_WORK.push('stall');
     const g = at(YEAR + WINTER - 1);
     tick(g, 2);
-    g.bought.stall = 1;
+    withMill(g);
     expect(fieldsRest(g)).toBe(false);
   });
 });

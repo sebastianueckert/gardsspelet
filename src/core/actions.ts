@@ -1,13 +1,13 @@
-import { ANIMALS, APPLES, CROPS, FEED_ROUNDS, GOODS, HARVEST_EXTRA } from '../data/balance';
-import { applesReady, calendar, cropUnlocked, fieldsRest, hasDrill, houseStep, plotJob, room, roundsLeft, seedFrom, stallJob, stallRefill, toFetch, troughCalls, troughFill, troughOf, wishReady, type SeedFrom } from './rules';
+import { ANIMALS, APPLES, CROPS, FEED_ROUNDS, GOODS, HARVEST_EXTRA, MILL } from '../data/balance';
+import { applesReady, calendar, cropUnlocked, fieldsRest, hasDrill, houseStep, millFill, plotJob, room, roundsLeft, seedFrom, stallJob, stallRefill, toFetch, troughCalls, troughFill, troughOf, wishReady, type SeedFrom } from './rules';
 import type { GameState, Thing } from './state';
 
 /** Why something can not be done now. The texts are in sv.ring. */
-export type Why = 'busy' | 'poor' | 'unripe' | 'watered' | 'rests' | 'full' | 'noHens' | 'noEggs' | 'enough' | 'noWheat' | 'keepWheat' | 'later' | 'soon' | 'counterFull' | 'noGoods' | 'noShelves' | 'wishFew';
+export type Why = 'busy' | 'poor' | 'unripe' | 'watered' | 'rests' | 'full' | 'noHens' | 'noEggs' | 'enough' | 'noWheat' | 'keepWheat' | 'later' | 'soon' | 'counterFull' | 'noGoods' | 'noShelves' | 'wishFew' | 'noFlour' | 'grinding' | 'millFull' | 'millWheat' | 'millKeeps';
 
 /** One button of the ring that opens at a thing. */
 export interface Action {
-  id: 'sow' | 'swap' | 'water' | 'harvest' | 'eggs' | 'feed' | 'pick' | 'stock' | 'coins' | 'choose' | 'grant';
+  id: 'sow' | 'swap' | 'water' | 'harvest' | 'eggs' | 'feed' | 'pick' | 'stock' | 'coins' | 'choose' | 'grant' | 'flour' | 'grind';
   /** Where the girl goes. The henhouse also offers to fill the trough. */
   target: number;
   /** What is sown or given away. */
@@ -20,7 +20,7 @@ export interface Action {
 }
 
 /** These things have a ring. The house, the barn and the cart open their panel at once, because there is only one thing to do. */
-export const hasRing = (t: Thing) => ['plot', 'henhouse', 'trough', 'appletree'].includes(t.kind) || !!t.shop;
+export const hasRing = (t: Thing) => ['plot', 'henhouse', 'trough', 'appletree'].includes(t.kind) || !!t.shop || !!t.mill;
 
 /** Jobs that a finger has already asked for at a thing and that are not done yet. */
 export type Queued = (thing: number) => string[];
@@ -75,12 +75,24 @@ function stallActions(g: GameState, t: Thing, queued: string[]): Action[] {
   return out;
 }
 
+/** Whichever is chosen, one visit does both: fetches the flour and pours in more wheat. */
+function millActions(g: GameState, t: Thing, queued: string[]): Action[] {
+  const { wheat, flour } = t.mill!, more = millFill(g, t), full = room(g, MILL.to) < 1;
+  const noFlour: Why | null = !flour ? (wheat ? 'grinding' : 'noFlour') : queued.length ? 'busy' : full ? 'full' : null;
+  const noWheat: Why | null = wheat >= MILL.holds ? 'millFull' : more <= 0 ? (g.stock[MILL.from] ? 'millKeeps' : 'millWheat') : queued.length ? 'busy' : flour > room(g, MILL.to) ? 'full' : null;
+  return [
+    { id: 'flour', target: t.id, good: MILL.to, ...(flour ? { amount: flour } : {}), ...(noFlour && { no: noFlour }) },
+    { id: 'grind', target: t.id, good: MILL.from, ...(more > 0 ? { amount: more } : {}), ...(noWheat && { no: noWheat }) },
+  ];
+}
+
 /** What the girls can do at a thing now, and what they can not do yet. */
 export function actionsAt(g: GameState, t: Thing, queued: Queued = () => []): Action[] {
   if (t.kind === 'plot') return plotActions(g, t, queued(t.id));
   if (t.kind === 'henhouse') return henhouseActions(g, t, queued);
   if (t.kind === 'trough') return feed(g, queued);
   if (t.kind === 'appletree') return [treeAction(g, t, queued(t.id))];
+  if (t.mill) return millActions(g, t, queued(t.id));
   return t.shop ? stallActions(g, t, queued(t.id)) : [];
 }
 

@@ -1034,7 +1034,7 @@ def farm_shop(season, raw=False):
 WARES = {
     1: [(-23, -27), (3, -27), (26, -27)],
     2: [(-28, -17), (-7, -17), (14, -17), (32, -17)],
-    3: [(-56, -14), (-39, -14), (23, -14), (40, -14), (56, -14), (-22, -14)],
+    3: [(-56, -14), (-39, -14), (21, -14), (34, -14), (46, -14), (57, -14), (-22, -14)],
 }
 
 
@@ -1064,6 +1064,12 @@ def ware(good, n):
             c.r(x - 1, y, 3, 1, q).r(x, y - 1, 1, 3, q).r(x, y, 1, 1, "#b0702a" if i % 5 == 2 else "#ffd860")
         c.r(6, 15, 8, 8, "#8fb0c4").r(6, 15, 2, 8, "#dce8ee").r(13, 15, 1, 8, "#5f86a4").r(6, 14, 8, 1, "#eef4f6").r(8, 18, 4, 1, BLUE)
         return c.im()
+    if good == "flour":
+        c = Cv(20, 22)
+        small = sacks("flour", 1).crop((0, 6, 15, 23))
+        for x, y in (((3, 5),), ((0, 5), (6, 5)), ((3, 0), (0, 5), (6, 5)))[n - 1]:
+            paste(c, small, x, y)
+        return c.im(None)
     c = Cv(16, 15)  # eggs and apples in a basket
     paste(c, basket("none"), 0, 1)
     spots = ((2, 5), (7, 5), (11, 5), (4, 3), (9, 3), (6, 1), (12, 3), (1, 3))[:(2, 5, 8)[n - 1]]
@@ -1092,7 +1098,7 @@ def add_stalls(at):
         im = im.copy()
         *places, box = WARES[step]
         put = lambda q, x, y: im.alpha_composite(q, (ax + x - q.width // 2, ay + y - q.height + 1))
-        for (x, y), good in zip(places, ("egg", "carrot", "flower", "wheat", "apple")):
+        for (x, y), good in zip(places, ("egg", "carrot", "flower", "wheat", "apple", "flour")):
             put(ware(good, 3), x, y)
         put(honesty_box(1), *box)
         return im, ax, ay
@@ -1108,13 +1114,144 @@ def add_stalls(at):
         at.add(name + ".shadow", *shadow_of_building(W, high, depth))
     for step, places in WARES.items():
         at.spots["stall" + (f".{step}" if step > 1 else "") + ".wares"] = [list(p) for p in places]
-    for good in ("wheat", "carrot", "flower", "egg", "apple"):
+    for good in ("wheat", "carrot", "flower", "egg", "apple", "flour"):
         for n in (1, 2, 3):
             im = ware(good, n)
             at.add(f"ware.{good}.{n}", im, im.width // 2, im.height - 1)
     for n in range(4):
         im = honesty_box(n)
         at.add(f"honesty.{n}", im, im.width // 2, im.height - 1)
+
+
+# ---- the mill ----
+MILL_FOOT, MILL_WALL, MILL_CAP, SAIL = 22, 62, 24, 45  # heights, and how long a sail is
+MILL_HUB = MILL_FOOT + MILL_WALL + 6  # over the ground
+MILL_TURNS = 12  # pictures for a quarter of a turn, then the next sail is where the first one was
+
+
+def mill_sails(turn):
+    """Four sails with cloth on a wooden frame. `turn` is a part of a quarter. The anchor is the middle."""
+    n = SAIL + 3
+    y, x = np.mgrid[-n:n + 1, -n:n + 1].astype(float)
+    c = Cv(2 * n + 1, 2 * n + 1)
+    for k in range(4):
+        a = (k + turn) * np.pi / 2 - np.pi / 4
+        q, o = x * np.cos(a) + y * np.sin(a), -x * np.sin(a) + y * np.cos(a)  # along the sail and across it
+        cloth = (q > 11) & (q <= SAIL) & (o > 0.5) & (o < 11.5)
+        t = 3.4 - (o > 8) * 0.8 - (np.abs(q - 28) > 15) * 0.4 + bay(*x.shape) * 0.5
+        c.t(0, 0, tone(WHT, t), cloth)
+        c.t(0, 0, np.broadcast_to(H("#c83a40"), (*x.shape, 3)), cloth & (q > SAIL - 6))
+        c.t(0, 0, np.broadcast_to(H("#b49a7a"), (*x.shape, 3)), cloth & (((q - 11) % 8 < 1) | (np.abs(o - 6) < 0.5)))
+        c.t(0, 0, np.broadcast_to(WOOD[2], (*x.shape, 3)), cloth & (o > 10.5))
+        c.t(0, 0, np.broadcast_to(WOOD[3], (*x.shape, 3)), (q > 0) & (q <= SAIL + 1) & (np.abs(o) <= 1.1))
+        c.t(0, 0, np.broadcast_to(WOOD[1], (*x.shape, 3)), (q > 0) & (q <= SAIL + 1) & (o > 0.4) & (o <= 1.1))
+    disc(c, n, n, 4, 4, WOOD)
+    c.r(n - 1, n - 1, 2, 2, "#f3c95c")
+    return c.im(), n + 1, n + 1
+
+
+def mill(season):
+    """A red windmill on a stone foot, without its sails: the game turns them."""
+    W, winter = 60, season == "winter"
+    h = MILL_FOOT + MILL_WALL + MILL_CAP
+    c, m = Cv(W + 4, h), W // 2 + 2
+    wall, top = MILL_FOOT + MILL_WALL, MILL_CAP
+    boards = planks(W, MILL_WALL, seed=61, p=5)
+    for j in range(MILL_WALL):  # eight sides, three of them can be seen
+        half = 16 + j * 9 / MILL_WALL
+        for i in range(-int(half), int(half)):
+            u = i / half
+            side = 0 if u < -0.5 else 1 if u < 0.5 else 2
+            q = boards[j, int((u + 1) / 2 * (W - 1))] * (1.1, 1.0, 0.72)[side]
+            c.r(m + i, top + j, 1, 1, np.minimum(255, q))
+        for u in (-1, -0.5, 0.5, 1):  # white corners
+            x = m + int(round(u * half)) - (u > 0) * 2
+            c.r(x, top + j, 2, 1, WHT[3 if u < 0 else 2]).r(x + 1, top + j, 1, 1, WHT[2 if u < 0 else 1])
+    r = RNG(5)
+    for j in range(MILL_FOOT):  # field stones
+        half = 27 + j // 8
+        c.r(m - half, top + MILL_WALL + j, 2 * half, 1, STONE[1])
+    for row in range(4):
+        x = m - 27 - (row % 2) * 3
+        while x < m + 28:
+            w = int(r.integers(6, 10))
+            a, b = max(x, m - 27), min(x + w - 1, m + 28)
+            q = int(np.clip(3 + r.integers(-1, 2) - (x > m + 12), 1, 5))
+            if b - a > 1:
+                y = top + MILL_WALL + 1 + row * 5
+                c.r(a, y, b - a, 4, STONE[q]).r(a, y, b - a, 1, STONE[min(5, q + 1)]).r(a, y + 3, b - a, 1, STONE[q - 1])
+            x += w
+    c.r(m - 29, top + MILL_WALL - 2, 58, 3, WOOD[3]).r(m - 29, top + MILL_WALL - 2, 58, 1, WOOD[4]).r(m - 29, top + MILL_WALL + 1, 58, 1, WOOD[0])
+    for j in range(MILL_CAP):  # the cap, with shingles
+        half = 20 * np.sqrt(max(0.0, 1 - ((MILL_CAP - 1 - j) / MILL_CAP) ** 2))
+        for i in range(-int(half), int(half) + 1):
+            t = 3.4 - (i / 20) * 1.6 - (j % 4 == 3) * 1.2 - ((i + (j // 4) * 2) % 5 == 0) * 0.7 + bay(4, 4)[j % 4, i % 4] * 0.5
+            c.r(m + i, j, 1, 1, SNOW[int(np.clip(round(t + 0.6), 1, 4))] if winter and j < 15 + 2 * np.sin(i * 0.7) else TILE2[int(np.clip(round(t), 0, 5))])
+    c.r(m - 21, MILL_CAP - 1, 42, 2, WHT[3]).r(m - 21, MILL_CAP + 1, 42, 1, WHT[1])
+    kit.door(c, m - 7, h - 25, 14, 24, "#3f6b62", top=0)
+    for y in (top + 38,):
+        pane(c, m - 6, y, 11, 13, season, rows=2)
+    if winter:
+        c.r(m - 29, top + MILL_WALL - 4, 58, 2, SNOW[4]).r(m - 29, top + MILL_WALL - 2, 58, 1, SNOW[2])
+    elif season == "summer":
+        window_box(c, m - 7, top + 52, 14, season, 4)
+    if season == "autumn":
+        leaves_on_roof(c, m - 18, m + 18, 6, MILL_CAP - 2, 16, 7)
+    f = paste(Cv(c.w + 2 + 2 * PAD, c.h + 2 + 2 * PAD), soft_line(c.im()) if winter else c.im(), PAD, PAD)
+    X, base = PAD + 1 + m, PAD + 1 + c.h
+    wall_foot(f, X - 29, X + 29, base, season, 52, [(X - 10, X + 10)])
+    f.r(X - 10, base - 1, 20, 5, STONE[3]).r(X - 10, base - 1, 20, 1, STONE[5]).r(X - 10, base + 3, 20, 1, STONE[1])  # the old millstone is the step
+    return f.im(None), X + 1, base + 1
+
+
+def sacks(good, n):
+    """One to three sacks: wheat in brown ones that stand open, flour in white ones that are tied."""
+    c = Cv(26, 22)
+    R = ramp("#6b4a30", "#94694a", "#b98a5e", "#d3a878", "#e8c89c") if good == "wheat" else ramp("#8f8a92", "#bdb6b2", "#ddd6ca", "#f2ecde", "#fffdf4")
+    for x, y in ((1, 7), (13, 7), (7, 0))[:n] if n < 3 else ((7, 0), (1, 7), (13, 7)):
+        for j in range(13):
+            half = 5.5 if 3 < j < 11 else 4.6 if j > 2 else 3.4
+            for i in range(12):
+                if abs(i - 5.5) <= half:
+                    c.r(x + i, y + 1 + j, 1, 1, R[int(np.clip(round(3.5 - i * 0.22 - (j > 10) * 0.9), 0, 4))])
+        c.r(x, y + 13, 12, 1, "#3a2824")
+        if good == "wheat":
+            c.r(x + 2, y, 8, 3, GOLD[3]).r(x + 3, y - 1, 5, 1, GOLD[4]).r(x + 4, y + 1, 2, 1, GOLD[1]).r(x + 7, y, 1, 1, GOLD[1])
+        else:
+            c.r(x + 3, y + 3, 6, 1, RED).r(x + 2, y, 8, 2, R[3]).r(x + 5, y + 6, 1, 6, GOLD[1])
+            for k in range(3):  # an ear of wheat
+                c.r(x + 4, y + 5 + k * 2, 1, 1, GOLD[2]).r(x + 6, y + 5 + k * 2, 1, 1, GOLD[2])
+            c.r(x + 5, y + 5, 1, 1, GOLD[2])
+    return c.im()
+
+
+# Where the sacks stand, from the anchor of the mill: the wheat on the left of the door and the flour on the right.
+MILL_SACKS = [(-24, 5), (24, 5)]
+
+
+def add_mill(at):
+    """The game puts the sails and the sacks on `mill.body`. The plain names have them already and are used in the menus."""
+    for f in range(MILL_TURNS):
+        at.add(f"mill.sails.{f}", *mill_sails(f / MILL_TURNS))
+    at.anim("mill.sails", [f"mill.sails.{f}" for f in range(MILL_TURNS)], 120)
+    for good in ("wheat", "flour"):
+        for n in (1, 2, 3):
+            im = sacks(good, n)
+            at.add(f"mill.{good}.{n}", im, im.width // 2, im.height - 1)
+    for season in SEASONS:
+        im, ax, ay = mill(season)
+        at.add("mill.body" + end(season), im, ax, ay, shadow=season == "summer")
+        sails, sx, sy = mill_sails(0.25)
+        whole = Image.new("RGBA", (2 * sx + 40, ay + 60), (0, 0, 0, 0))
+        X, Y = whole.width // 2, ay + 45
+        whole.alpha_composite(im, (X - ax, Y - ay))
+        whole.alpha_composite(sails, (X - sx, Y - MILL_HUB - sy))
+        for (x, y), good in zip(MILL_SACKS, ("wheat", "flour")):
+            q = sacks(good, 3)
+            whole.alpha_composite(q, (X + x - q.width // 2, Y + y - q.height + 1))
+        at.add("mill" + end(season), whole, X, Y)
+    at.spots["mill.hub"] = [[0, -MILL_HUB]]
+    at.spots["mill.sacks"] = [list(p) for p in MILL_SACKS]
 
 
 def crate(c, x, y):
@@ -1915,6 +2052,7 @@ def build():
             at.add(f"henhouse.{step}{e}", *henhouse(season, step=step))
             at.add(f"barn.{step}{e}", *barn(season, step))
     add_stalls(at)
+    add_mill(at)
     for name, W, high, depth in (("house", 132, 56, 46), ("barn", 114, 96, 60), ("henhouse", 60, 44, 34)):
         at.add(name + ".shadow", *shadow_of_building(W, high, depth))
     for step in (2, 3):

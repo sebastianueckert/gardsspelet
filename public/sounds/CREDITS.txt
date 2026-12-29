@@ -16,7 +16,7 @@ The sounds and the music of "Liv på ängen"
    Cut, filtered and made equally loud for this game.
 
      by Kenney (https://kenney.nl):
-       grass.1-5  snow.1-5  coin.1  coin.2
+       grass.1-5  snow.1-5  coin.1  coin.2  creak.1-3  sack.1  sack.2
      by authors on OpenGameArt (https://opengameart.org):
        bird.1-7  neigh.1  meow.1  meow.2  sow.1  sow.2  water.1  water.2
        cut.1  cut.2  hammer.1  bell.1

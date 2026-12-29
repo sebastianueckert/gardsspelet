@@ -104,6 +104,24 @@ it('the stall is filled, emptied of coins, and grants wishes', () => {
   expect(suggested(actionsAt(g, t), 'wheat')?.id).toBe('grant');
 });
 
+it('the mill offers its flour and to grind more, and says why not', () => {
+  const g = farm(), t = newThing(99, 'mill', 20, 17), m = t.mill!;
+  g.things.push(t);
+  expect(short(actionsAt(g, t))).toEqual(['flour flour noFlour', 'grind wheat millWheat']);
+  g.stock.wheat = 3;
+  expect(short(actionsAt(g, t))[1]).toBe('grind wheat millKeeps');
+  g.stock.wheat = 30;
+  expect(actionsAt(g, t)[1]).toEqual({ id: 'grind', target: 99, good: 'wheat', amount: 26 });
+  expect(suggested(actionsAt(g, t), 'wheat')?.id).toBe('grind');
+  expect(short(actionsAt(g, t, () => ['stock']))[1]).toBe('grind wheat busy');
+  m.wheat = 100;
+  expect(short(actionsAt(g, t))).toEqual(['flour flour grinding', 'grind wheat millFull']);
+  m.flour = 8;
+  expect(suggested(actionsAt(g, t), 'wheat')).toMatchObject({ id: 'flour', amount: 8 });
+  g.stock.flour = capacity(g); m.wheat = 0;
+  expect(short(actionsAt(g, t))).toEqual(['flour flour full', 'grind wheat full']);
+});
+
 it('everything a girl can be sent to has a ring, and every reason has a text', () => {
   const kinds = START.things.map((t) => t.kind).filter((kind) => hasRing(newThing(1, kind, 0, 0)));
   expect([...new Set(kinds)].sort()).toEqual(['appletree', 'henhouse', 'plot', 'trough']);
