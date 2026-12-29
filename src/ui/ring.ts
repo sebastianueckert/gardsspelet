@@ -7,9 +7,9 @@ import { h, num, type Child } from './dom';
 export interface Spot { x: number; y: number }
 export interface Box { x0: number; y0: number; x1: number; y1: number }
 
-/** The same size as in style.css. */
-export const BUTTON = { w: 116, h: 124 };
-const GAP = 8, EDGE = 12, BEND = 16;
+/** Room for a small card and the words under it, the same size as in style.css. The card is much smaller than a field. */
+export const BUTTON = { w: 88, h: 100 };
+const GAP = 6, EDGE = 12, BEND = 16;
 /** Room that stays free round the place that was tapped, so that a second tap there hits the farm and not a button. */
 const FREE = 34;
 /** A second tap this near and this soon means the same thing, also when a hen has walked under the finger. */
@@ -123,15 +123,17 @@ export class Ring {
     const words = sv.ring, good = a.good ? sv.goods[a.good] : '';
     const icon = a.id === 'sow' || a.id === 'swap' ? `icon.seeds.${a.good}` : a.id === 'grant' ? GOODS[a.good!].icon : ICONS[a.id];
     const text = a.id === 'sow' || a.id === 'swap' ? words[a.id](good) : a.id === 'grant' ? words.grant(a.amount!, good) : words[a.id];
-    // What it costs or gives, or why it can not be done.
-    const note: Child[] = a.no ? [words.why[a.no]] : a.coins ? [this.icon('icon.coin'), ` ${a.id === 'sow' || a.id === 'swap' ? '' : '+'}${num(a.coins)}`] : a.seed === 'gift' ? [words.free] : a.seed === 'own' ? [this.icon(GOODS[a.good!].icon), ` ${a.amount}`] : [];
+    // What it costs or gives.
+    const note: Child[] = a.no && a.no !== 'poor' ? [] : a.coins ? [this.icon('icon.coin'), ` ${a.id === 'sow' || a.id === 'swap' ? '' : '+'}${num(a.coins)}`] : a.seed === 'gift' ? [words.free] : a.seed === 'own' ? [this.icon(GOODS[a.good!].icon), ` ${a.amount}`] : [];
     return h('button', {
-      class: `box ${best ? 'best' : ''}`, style: `left:${Math.round(at.x)}px;top:${Math.round(at.y)}px`, 'aria-disabled': a.no && 'true',
+      class: best ? 'best' : undefined, style: `left:${Math.round(at.x)}px;top:${Math.round(at.y)}px`, 'aria-disabled': a.no && 'true', 'aria-label': a.no ? `${text}: ${words.why[a.no]}` : text,
       onclick: (e: MouseEvent) => {
         // At the edge of the screen a button may lie where the finger already was.
         if (e.detail && performance.now() - this.since < BLIND_MS && this.again(e.clientX, e.clientY)) return this.repeat();
         this.now?.choose(a, false);
       },
-    }, this.icon(icon), h('span', {}, text), note.length > 0 && h('small', {}, ...note));
+    }, h('i', { class: 'box' }, this.icon(icon), note.length > 0 && h('small', {}, ...note)),
+    // The picture says what it is, so there is only room for why it can not be done.
+    h('span', {}, a.no ? words.why[a.no] : a.id === 'sow' ? good : text));
   }
 }
