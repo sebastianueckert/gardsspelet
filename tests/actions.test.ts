@@ -130,7 +130,7 @@ it('everything a girl can be sent to has a ring, and every reason has a text', (
 
 test('the buttons stay on the screen, apart from each other and away from the finger, wherever the thing is', () => {
   const view = { x0: 0, y0: 72, x1: 1280, y1: 800 };
-  for (let n = 1; n <= 4; n++) for (const [w, h] of [[96, 96], [48, 110], [150, 170], [290, 260]]) for (let x = -40; x < 1300; x += 60) for (let y = -40; y < 820; y += 40) {
+  for (let n = 1; n <= 6; n++) for (const [w, h] of [[96, 96], [48, 110], [150, 170], [290, 260]]) for (let x = -40; x < 1300; x += 60) for (let y = -40; y < 820; y += 40) {
     const thing = { x0: x, y0: y, x1: x + w, y1: y + h }, tap = { x: x + w / 2, y: y + h * 0.7 };
     if (tap.x < 0 || tap.x > 1280 || tap.y < 0 || tap.y > 800) continue;
     const spots = ringSpots(n, thing, tap, view), where = `${n} at ${x},${y} size ${w}x${h}`;
