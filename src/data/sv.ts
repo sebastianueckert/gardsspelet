@@ -4,7 +4,7 @@ export const sv = {
   seasons: { spring: 'Vår', summer: 'Sommar', autumn: 'Höst', winter: 'Vinter' } as Record<string, string>,
   year: (n: number) => `år ${n}`,
   storage: 'Förråd', market: 'Marknad', catalogue: 'Katalog', menu: 'Meny', close: 'Stäng',
-  goods: { wheat: 'Vete', carrot: 'Morötter', flower: 'Blommor', egg: 'Ägg' } as Record<string, string>,
+  goods: { wheat: 'Vete', carrot: 'Morötter', flower: 'Blommor', egg: 'Ägg', apple: 'Äpplen' } as Record<string, string>,
   shop: {
     plot: ['Åkerlapp', 'Plats för mer att odla'],
     hen: ['Höna', 'Äter vete och värper ägg'],
@@ -35,6 +35,25 @@ export const sv = {
   noWay: 'Dit kommer man inte just nu.',
   newInShop: (name: string) => `Nytt i katalogen: ${name.toLowerCase()}`,
   newSeason: (season: string, year: number) => `${season}, år ${year}`,
+  /** What is special about each season, the most important first. */
+  seasonNews: {
+    spring: ['Allt växer fortare.'],
+    summer: ['Blommorna växer fortare.'],
+    autumn: ['Skördetid! Du får mer vete och fler morötter.', 'Äpplena mognar. Tryck på träden.'],
+    winter: ['Det är kallt, så allt växer långsammare.', 'Djuren tycker extra mycket om att bli klappade.'],
+  } as Record<string, string[]>,
+  winterRest: 'Åkrarna vilar under snön till våren.',
+  summerDry: 'Ibland blir det torrt. Vattna åkrarna då.',
+  fieldRests: 'Åkern vilar under snön. I vår växer den igen.',
+  applesSoon: 'Det kommer snart fler äpplen.', applesLater: 'Äpplena blir mogna i höst.',
+  aboutSeasons: 'Årstiderna', betterPaid: 'bättre betalt för',
+  /** Name and message. */
+  days: {
+    midsummer: ['Midsommar', 'Glad midsommar! Alla vill köpa blommor.'],
+    harvest: ['Skördemarknad', 'Skördemarknad! Vete, morötter och äpplen ger mer betalt.'],
+    christmas: ['Julmarknad', 'Julmarknad! Vete, ägg och äpplen ger mer betalt.'],
+    dry: ['Torka', 'Det är torrt. Vattna åkrarna, så växer de bra.'],
+  } as Record<string, [string, string]>,
   nameHen: 'Vad ska hönan heta?', nameLabel: 'Namn', suggest: 'Föreslå', done: 'Klar', noName: 'Höna utan namn',
   petHint: 'Stryk hönan med fingret.', petHappy: 'Hon kluckar nöjt!', petRest: 'Hon är nöjd just nu.',
   henNames: ['Pärla', 'Majros', 'Saffran', 'Kanel', 'Lakrits', 'Doris', 'Snöflinga', 'Kackelina', 'Blenda', 'Sigrid', 'Tuva', 'Dagny'],

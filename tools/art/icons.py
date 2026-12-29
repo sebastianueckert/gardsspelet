@@ -156,6 +156,13 @@ def carrot():
     return carrot_shape(Ic(), 5, 7, 14, 12)
 
 
+def apple():
+    c = Ic().oval(2, 6, 14, 20, RED).oval(7, 6, 19, 20, RED).oval(4, 7, 17, 19, RED[[2, 2, 2, 2, 2]], False)
+    c.r(14, 9, 4, 8, RED[1]).r(12, 17, 5, 2, RED[1]).r(4, 9, 3, 5, RED[3]).r(5, 9, 2, 2, RED[4])
+    c.r(9, 6, 4, 1, RED[0]).l(11, 6, 12, 1, SOIL[2], 1)
+    return c.poly([(13, 4), (16, 1), (20, 1), (18, 4), (15, 5)], GREEN)
+
+
 def flower():
     c = Ic()
     for x in (6, 10, 14):
@@ -666,7 +673,7 @@ def centred(c):
 
 
 ICONS = {
-    "wheat": wheat, "carrot": carrot, "flower": flower,
+    "wheat": wheat, "carrot": carrot, "flower": flower, "apple": apple,
     "egg": lambda: Ic().ball(egg(CREAM)), "egg.brown": lambda: Ic().ball(egg(EGG)),
     "coin": coin, "coins": coins, "plot": plot,
     "heart": lambda: centred(heart(20, 18, RED).r(4, 4, 3, 1, RED[4]).r(3, 5, 2, 2, RED[4])),
