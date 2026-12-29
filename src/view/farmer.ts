@@ -1,5 +1,5 @@
 import { findPath, thingAt, workSpots, type Point } from '../core/grid';
-import { plotJob, workHome, workPlot, type GameEvent } from '../core/rules';
+import { jobAt, workAt, type GameEvent } from '../core/rules';
 import type { GameState } from '../core/state';
 
 const SPEED = 7; // squares per second
@@ -40,7 +40,7 @@ export class Farmer {
   private start(): void {
     while (this.queue.length) {
       const t = this.thing();
-      if (t && (t.kind !== 'plot' || plotJob(t))) {
+      if (t && jobAt(this.g, t)) {
         const path = findPath(this.g.things, this.g.farmer, workSpots(t));
         if (path) {
           this.path = path;
@@ -61,7 +61,7 @@ export class Farmer {
 
   private arrive(): void {
     const t = this.thing();
-    const job = !t ? null : t.kind === 'plot' ? plotJob(t) : 'feed';
+    const job = t ? jobAt(this.g, t) : null;
     if (!t || !job) { this.queue.shift(); this.start(); return; }
     const over = thingAt(this.g, this.g.farmer.x, this.g.farmer.y - 1) === t;
     if (over) this.facing = 'up';
@@ -79,7 +79,7 @@ export class Farmer {
       this.working = 0;
       const t = this.thing();
       this.queue.shift();
-      if (t) this.emit(t.kind === 'plot' ? workPlot(this.g, t.id, this.seed()) : workHome(this.g, t.id));
+      if (t) this.emit(workAt(this.g, t, this.seed()));
       this.start();
       return;
     }

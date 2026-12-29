@@ -1,6 +1,6 @@
 import { Application, Container, Graphics, Sprite, Texture } from 'pixi.js';
-import { ANIMALS, WORLD } from '../data/balance';
-import { calendar } from '../core/rules';
+import { ANIMALS, APPLES, WORLD } from '../data/balance';
+import { applesReady, calendar, specialDays } from '../core/rules';
 import { placeProblem, sizeOf, thingAt, type Point } from '../core/grid';
 import type { Animal, GameState, Thing } from '../core/state';
 import type { Anim, Art, Pic } from './art';
@@ -33,6 +33,8 @@ export class Scene {
   private looks = new Map<number, Look>();
   private hens = new Map<number, HenLook>();
   private bubbleOf = new Map<number, Container & { key?: string }>();
+  /** Maypole, harvest or Christmas tree on the meadow. Only for looks: the farmer walks past and it moves out of the way. */
+  private decor = { body: new Sprite(), shadow: new Sprite() };
   private farmerBody = new Sprite();
   private farmerShadow = new Sprite();
   private flies: Fly[] = [];
@@ -57,8 +59,8 @@ export class Scene {
     app.stage.addChild(this.world);
     this.overlay.addChild(this.ghostGrid, this.ghostSprite);
     this.world.addChild(this.oldGround, this.ground, this.flat, this.marks, this.shadows, this.things, this.overlay, this.bubbles, this.fx);
-    this.shadows.addChild(this.farmerShadow);
-    this.things.addChild(this.farmerBody);
+    this.shadows.addChild(this.farmerShadow, this.decor.shadow);
+    this.things.addChild(this.farmerBody, this.decor.body);
     this.outfit = new Outfit(g);
     this.shadows.addChild(this.horse.shadow);
     this.things.addChild(this.horse.hay, this.horse.body, this.horse.driver, this.horse.reins);
@@ -222,13 +224,28 @@ export class Scene {
         }
       } else {
         if (t.kind === 'cart') { this.drawCart(l, t); continue; }
+        const bare = t.kind === 'appletree' && this.season === APPLES.season && !applesReady(this.g, t);
         const moving = { laundry: 'laundry.sway', flagpole: 'flag.wave', appletree: 'appletree.wind' }[t.kind];
         const live = moving && (t.kind !== 'appletree' || this.season === 'summer') && this.art.has(moving);
-        put(l.body, live ? this.frame(this.art.anim(moving, this.season), this.clock + t.x) : this.art.pic(t.kind, this.season));
+        put(l.body, live ? this.frame(this.art.anim(moving, this.season), this.clock + t.x) : this.art.pic(bare ? 'appletree.picked' : t.kind, this.season));
         if (l.shadow) { put(l.shadow, this.art.pic(`${t.kind}.shadow`, this.season)); l.shadow.position.set(x, y); }
       }
     }
     for (const [id, l] of this.looks) if (!alive.has(id)) { l.body.destroy(); l.soil?.destroy(); l.shadow?.destroy(); this.looks.delete(id); }
+  }
+
+  private syncDecor() {
+    const { body, shadow } = this.decor;
+    const kind = ({ midsummer: 'maypole', harvest: 'bales', christmas: 'julgran' } as Record<string, string>)[specialDays(this.g) ?? ''];
+    const free = (x: number, y: number) => [0, 1].every((dx) => [0, 1].every((dy) => !thingAt(this.g, x + dx, y - dy)));
+    const at = kind && [[9, 14], [11, 12], [9, 17], [24, 18], [28, 9]].find(([x, y]) => free(x, y));
+    body.visible = shadow.visible = !!at;
+    if (!at) return;
+    put(body, kind === 'julgran' ? this.frame(this.art.anim('julgran.twinkle'), this.clock) : this.art.pic(kind, this.season));
+    body.position.set((at[0] + 1) * TILE, (at[1] + 1) * TILE);
+    body.zIndex = body.y;
+    put(shadow, this.art.pic(`${kind}.shadow`, this.season));
+    shadow.position.copyFrom(body.position);
   }
 
   /** Heading 0-15 clockwise from up the screen. Pictures exist for 0-8, the others are mirrored. */
@@ -390,6 +407,7 @@ export class Scene {
 
   private syncBubbles() {
     for (const t of this.g.things) {
+      if (t.kind === 'appletree') { this.bubble(t.id, applesReady(this.g, t) ? 'icon.apple' : null, (t.x + 0.5) * TILE, (t.y + 1) * TILE - 52); continue; }
       if (t.kind !== 'henhouse') continue;
       const mine = this.g.animals.filter((a) => ANIMALS[a.kind]?.home === t.kind);
       const egg = mine.some((a) => a.left === 0), hungry = mine.some((a) => a.left === null);
@@ -458,6 +476,7 @@ export class Scene {
     this.weather(dt);
     this.syncHorse(dt);
     this.syncThings();
+    this.syncDecor();
     this.syncHens(dt);
     this.syncFarmer();
     this.syncBubbles();

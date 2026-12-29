@@ -120,8 +120,9 @@ it('year 1 keeps a relaxed player buying', () => {
     }
     if (!busy) {
       const ps = plots(g), ready = ps.filter((p) => !p.crop || p.crop.left === 0).slice(0, 4);
-      ready.forEach((p) => workPlot(g, p.id, g.bought.carrots && ps.indexOf(p) % 4 === 1 ? 'carrot' : g.bought.flowers && ps.indexOf(p) % 4 === 3 ? 'flower' : null));
-      busy = ready.length > 0;
+      const done = ready.flatMap((p) => workPlot(g, p.id, g.bought.carrots && ps.indexOf(p) % 4 === 1 ? 'carrot' : g.bought.flowers && ps.indexOf(p) % 4 === 3 ? 'flower' : null));
+      // A full storage is no work: time to sell.
+      busy = done.some((e) => e.type !== 'full');
     }
     if (!busy && !g.cart) {
       const load = { ...g.stock, wheat: Math.max(0, (g.stock.wheat ?? 0) - 8) };
