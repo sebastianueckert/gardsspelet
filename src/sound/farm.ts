@@ -67,7 +67,8 @@ export class FarmSounds {
       else if (e.type === 'golden') { if (!golden) at('coin', { later: 0.7, loud: 0.7 }); golden = true; }
       else if (e.type === 'coins') at('coin');
       else if (e.type === 'bought') at('coin', { loud: 0.45 });
-      else if (e.type === 'built' || e.type === 'mended') this.knock(x, y);
+      else if (e.type === 'built' || e.type === 'mended' || e.type === 'boarded') this.knock(x, y);
+      else if (e.type === 'loose') { at('hammer', { loud: 0.6 }); at('cackle', { later: 0.4 }); }
       else if (e.type === 'ladybirds') at('sow', { loud: 0.5 });
     }
   }

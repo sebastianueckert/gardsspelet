@@ -24,6 +24,8 @@ export interface Thing {
   building?: number | null;
   /** Only houses: the storm has made a hole in the roof. */
   damaged?: true;
+  /** Only the henhouse: the fox has worked a board loose, and the hens are scared. */
+  loose?: true;
   /** Only the trough: how much wheat lies in it. */
   feed?: number;
   /** Only the stall. */

@@ -129,7 +129,7 @@ export class Art {
     const meadow = this.pics.get(this.find('ground', season) ?? '')?.tex.source.resource as CanvasImageSource | undefined;
     if (meadow) g.drawImage(meadow, from[0], from[1], w, h, 0, 0, w, h);
     // Animals and people of one kind share a shadow, and their pictures end with the number of the frame.
-    for (const [id, x, y] of things) put(this.find(`${/^(farmer|hen|cock|chick|cat|sheep|lamb|ram|cow|calf)\./.exec(id)?.[1] ?? id}.shadow`, season), x, y);
+    for (const [id, x, y] of things) put(this.find(`${/^(farmer|hen|cock|chick|cat|sheep|lamb|ram|cow|calf|fox)\./.exec(id)?.[1] ?? id}.shadow`, season), x, y);
     for (const [id, x, y] of things) {
       const frame = id.replace(/\.(\d)$/, `.${season}.$1`);
       put(frame !== id && this.pics.has(frame) ? frame : this.find(id, season), x, y);

@@ -36,10 +36,10 @@ function play(years: number, fields: number, water: boolean, chicks: boolean, ru
     const wish = wishes[0];
 
     const work = (): number => {
-      // Setbacks: medicine and one stroke for whoever is poorly, ladybirds, a mended roof, and water when plants begin to droop.
+      // Setbacks: medicine and one stroke for whoever is poorly, ladybirds, a mended roof or board, and water when plants begin to droop.
       const ill = g.animals.find((a) => a.ill && !a.ill.cared);
       if (ill) { nurse(g, ill.id); pet(g, ill.id); troubles++; return 5; }
-      const roof = g.things.find((t) => t.damaged);
+      const roof = g.things.find((t) => t.damaged || t.loose);
       if (roof) { workAt(g, roof, null); troubles++; return 3; }
       const eaten = g.things.filter((t) => t.crop && t.crop.left > 0 && t.crop.pests !== undefined);
       if (eaten.length) { for (const t of eaten) workPlot(g, t.id, null); troubles++; return 3; }

@@ -131,6 +131,9 @@ async function start() {
       else if (e.type === 'storm') ui!.toast(sv.storm);
       else if (e.type === 'damaged') { scene.dust(e.thing); ui!.toast(sv.damaged(sv.roofs[g.things.find((q) => q.id === e.thing)!.kind])); save(); }
       else if (e.type === 'mended') { scene.dust(e.thing); ui!.toast(sv.mended); save(); }
+      else if (e.type === 'fox') ui!.toast(sv.fox);
+      else if (e.type === 'loose') { scene.dust(e.thing); scene.scare(); ui!.toast(sv.loose); save(); }
+      else if (e.type === 'boarded') { scene.dust(e.thing); ui!.toast(sv.boarded); save(); }
       else if (e.type === 'ill') { ui!.toast(sv.ill.now(calledBy(e.animal))); save(); }
       else if (e.type === 'well') { scene.hearts(e.animal); ui!.toast(sv.ill.well(calledBy(e.animal))); save(); }
       else if (e.type === 'broody') ui!.toast(sv.broody(nameOfHen(e.animal)));
@@ -358,6 +361,7 @@ async function start() {
     tap(x, y) {
       const { ring } = ui!;
       if (hen) return ui!.animal(hen);
+      if (!ring.again(x, y) && scene.tapFox(scene.toWorld(x, y))) { ring.close(); return; }
       const t = scene.thingAt(scene.toWorld(x, y));
       if (ring.again(x, y) || (t && t.id === ring.thing)) return ring.repeat();
       ring.close();
