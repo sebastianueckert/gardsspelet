@@ -898,6 +898,225 @@ def stall(season="summer", stocked=True):
     return f.im(None), 41, base + 1
 
 
+# ---- the bigger stalls ----
+def goods_sign(c, x, y, w=30):
+    """A painted sign with an egg, a carrot and a flower. (x, y) is its top left corner."""
+    c.r(x, y, w, 13, "#f1e4c8").r(x, y, w, 1, "#fffaf0").r(x, y + 12, w, 1, "#b09a78").r(x, y, 1, 13, "#2f6cb0").r(x + w - 1, y, 1, 13, "#2f6cb0")
+    c.r(x + 5, y + 3, 3, 7, "#cc9464").r(x + 4, y + 5, 5, 4, "#cc9464").r(x + 5, y + 4, 2, 4, "#efc79c")
+    m = x + w // 2 - 3
+    c.r(m, y + 5, 6, 3, "#ee8434").r(m, y + 5, 5, 1, "#ffb062").r(m - 1, y + 6, 1, 1, "#c8602a").r(m + 6, y + 4, 2, 2, "#4d8a48").r(m + 6, y + 7, 2, 1, "#7bae4e")
+    f = x + w - 7
+    c.r(f, y + 7, 1, 4, "#4d8a48").r(f - 2, y + 4, 5, 1, RED).r(f, y + 2, 1, 5, RED).r(f - 1, y + 3, 3, 3, "#e8566a").r(f, y + 4, 1, 1, "#ffe08e")
+
+
+def awning(c, x0, x1, y, high=9, winter=False):
+    """A striped cloth over a hatch or a window."""
+    for j in range(high):
+        for x in range(x0 + max(0, 2 - j), x1 - max(0, 2 - j)):
+            c.r(x, y + j, 1, 1, np.minimum(255, H("#fbf3e4" if (x - x0) // 6 % 2 else "#cf3f42") * (1.06 - j * 0.022)))
+    for k in range(0, x1 - x0, 6):
+        w = min(6, x1 - x0 - k)
+        q = H("#fbf3e4" if k // 6 % 2 else "#cf3f42")
+        c.r(x0 + k, y + high, w, 1, q * 0.9).r(x0 + k + 1, y + high + 1, max(1, w - 2), 1, q * 0.8)
+    if winter:
+        n = vn(x1 - x0, 1, 9, x0)[0]
+        for i in range(2, x1 - x0 - 2):
+            h = int(np.clip(3 + n[i] * 3, 1, 5))
+            c.r(x0 + i, y - 1, 1, h, SNOW[4]).r(x0 + i, y - 1 + h, 1, 1, SNOW[2])
+
+
+def table(c, x0, x1, y, base):
+    """A counter of planks, its top at y."""
+    c.t(x0 + 2, y + 4, planks(x1 - x0 - 4, base - y - 4, WOOD[1:], 7, x0, 4))
+    c.r(x0, y, x1 - x0, 4, WOOD[4]).r(x0, y, x1 - x0, 1, "#d0ab78").r(x0, y + 3, x1 - x0, 1, WOOD[1])
+
+
+def garland(c, x0, x1, y):
+    """Lights along the eaves in winter."""
+    for i, x in enumerate(range(x0, x1, 5)):
+        c.r(x, y + (i % 3 == 1), 2, 2, LIGHT[i % 5]).r(x, y + (i % 3 == 1), 1, 1, "#ffffff")
+
+
+def shed(season, raw=False):
+    """Step 2: a red shed with a wide hatch. The goods lie on the counter, see WARES."""
+    W, hw, hr, winter = 84, 42, 27, season == "winter"
+    c = kit.wallroof(W, hw, hr, lambda w, h: raw_planks(w, h, 15, 5) if raw else planks(w, h, seed=35, p=5), lambda w, h: rafters(w, h) if raw else pantile(w, h, seed=36), seed=5, ridge=RAW if raw else TILE)
+    ov, yw = c.ov, c.yw
+    if winter:
+        snow_on_roof(c, 14, hr, 23)
+    if season == "autumn":
+        leaves_on_roof(c, 4, c.w - 4, 16, yw - 2, 34, 14)
+    x0, x1, counter = ov + 8, ov + W - 8, yw + 27
+    c.r(x0 - 2, yw + 6, x1 - x0 + 4, 22, WHT[3]).r(x0, yw + 8, x1 - x0, 20, "#3a2228").t(x0, yw + 10, planks(x1 - x0, 18, WOOD[:4], 6, 12, 14) * 0.72)
+    if not raw:
+        c.r(x0 + 1, yw + 17, x1 - x0 - 2, 1, WOOD[3])
+        for i, x in enumerate(range(x0 + 4, x1 - 5, 7)):  # jars
+            q = [("#d8565a", "#fbe8c8"), ("#8ab0d0", "#f0f6fa"), ("#e8b04a", "#fff0c0")][i % 3]
+            c.r(x, yw + 13, 4, 4, q[0]).r(x, yw + 13, 1, 4, q[1]).r(x, yw + 12, 4, 1, CREAM)
+        awning(c, x0 - 4, x1 + 4, yw + 1, 8, winter)
+        table(c, x0 - 4, x1 + 4, counter, yw + hw - 1)
+        goods_sign(c, ov + W // 2 - 18, top := yw - 19, 36)
+        if winter:
+            garland(c, 4, c.w - 4, yw + 1)
+            c.r(ov + W // 2 - 18, top - 1, 36, 2, SNOW[4])
+    f = paste(Cv(c.w + 2 + 2 * PAD, c.h + 2 + 2 * PAD), soft_line(c.im()) if winter else c.im(), PAD, PAD)
+    X, base = PAD + 1, PAD + 1 + c.h
+    if raw:
+        scaffold(f, X + ov, X + ov + W, base, hw + 20)
+        return f.im(None), X + ov + W // 2 + 1, base + 1
+    wall_foot(f, X + ov, X + ov + W, base, season, 41)
+    if winter:
+        icicles(f, X + 3, X + c.w - 4, PAD + 1 + yw + 3, 9, 6)
+        paste(f, lantern(), X + ov - 7, base - 14)
+    else:
+        crate(f, X + ov - 6, base - 10)
+        if season == "autumn":
+            paste(f, pumpkin(13), X + ov + W - 8, base - 9)
+        else:
+            paste(f, flowerpot("#e8566a", season, 7), X + ov + W - 8, base - 19)
+    return f.im(None), X + ov + W // 2 + 1, base + 1
+
+
+SHOP_W = 132
+
+
+def farm_shop(season, raw=False):
+    """Step 3: a shop with a door to walk in by, two big windows and tables with goods outside."""
+    W, hw, hr, winter = SHOP_W, 48, 36, season == "winter"
+    c = kit.wallroof(W, hw, hr, lambda w, h: raw_planks(w, h, 15, 5) if raw else planks(w, h, seed=45, p=5), lambda w, h: rafters(w, h) if raw else pantile(w, h, seed=46), seed=7, ridge=RAW if raw else TILE)
+    ov, yw = c.ov, c.yw
+    if winter:
+        snow_on_roof(c, 14, hr, 25)
+    if season == "autumn":
+        leaves_on_roof(c, 4, c.w - 4, 16, yw - 2, 50, 16)
+    m = ov + W // 2
+    if raw:
+        c.r(m - 9, yw + 12, 18, hw - 12, "#3a2228")
+        for x in (ov + 9, m + 15):
+            c.r(x, yw + 10, 42, 18, "#3a2228")
+    else:
+        kit.door(c, m - 8, yw + 14, 17, 31, "#3f6b62")
+        wreath(c, m, yw + 23) if winter else None
+        for x in (ov + 9, m + 15):  # shop windows with shelves of jars and bread
+            pane(c, x, yw + 9, 42, 20, season, rows=1)
+            for i in range(5):
+                q = ["#d8565a", "#e8b04a", "#c98a4a", "#8ab0d0", "#b8743a"][(i + x) % 5]
+                c.r(x + 4 + i * 7, yw + 21, 5, 5, q).r(x + 4 + i * 7, yw + 21, 1, 5, np.minimum(255, H(q) * 1.3)).r(x + 4 + i * 7, yw + 20, 5, 1, CREAM)
+            awning(c, x - 4, x + 46, yw + 3, 7, winter)
+        goods_sign(c, m - 20, yw - 9, 40)
+        c.r(m - 14, yw - 11, 1, 2, INK).r(m + 13, yw - 11, 1, 2, INK)
+        if winter:
+            garland(c, 4, m - 21, yw + 1)
+            garland(c, m + 22, c.w - 4, yw + 1)
+            c.r(m - 20, yw - 10, 40, 2, SNOW[4])
+    f = paste(Cv(c.w + 2 + 2 * PAD, c.h + 2 + 2 * PAD + 8), soft_line(c.im()) if winter else c.im(), PAD, PAD)
+    X, base = PAD + 1, PAD + 1 + c.h
+    if raw:
+        scaffold(f, X + ov, X + ov + W, base, hw + 26)
+        return f.im(None), X + m + 1, base + 1
+    wall_foot(f, X + ov, X + ov + W, base, season, 43, [(X + m - 14, X + m + 14)])
+    f.r(X + m - 13, base - 1, 27, 6, STONE[3]).r(X + m - 13, base - 1, 27, 1, STONE[5]).r(X + m - 13, base + 4, 27, 1, STONE[1])  # step
+    for x0, x1 in ((X + ov + 2, X + m - 13), (X + m + 14, X + ov + W - 2)):
+        t = Cv(x1 - x0, 17)
+        table(t, 0, x1 - x0, 0, 17)
+        paste(f, t.im(), x0 - 1, base - 13)
+    if winter:
+        icicles(f, X + 3, X + c.w - 4, PAD + 1 + yw + 3, 9, 6)
+        paste(f, lantern(), X + m - 24, base - 8)
+        paste(f, lantern(), X + m + 16, base - 8)
+    else:
+        for x, q in ((X + ov - 9, "#e8566a"), (X + ov + W - 4, "#6f86e8")):
+            paste(f, pumpkin(13) if season == "autumn" else flowerpot(q, season, 9), x, base - (8 if season == "autumn" else 18))
+    return f.im(None), X + m + 1, base + 1
+
+
+# Where the goods stand, from the anchor of the stall: the middle of their foot. The honesty box is the last one.
+WARES = {
+    1: [(-23, -27), (3, -27), (26, -27)],
+    2: [(-28, -17), (-7, -17), (14, -17), (32, -17)],
+    3: [(-56, -14), (-39, -14), (23, -14), (40, -14), (56, -14), (-22, -14)],
+}
+
+
+def ware(good, n):
+    """Goods on a counter, n is 1 (a little) to 3 (a lot)."""
+    if good == "wheat":
+        c = Cv(20, 20)
+        small = sheaf().resize((13, 17), 0)
+        for x in ((4,), (0, 7), (0, 7, 4))[n - 1]:
+            paste(c, small, x, 3)
+        return c.im(None)
+    if good == "carrot":
+        c = Cv(18, 18)
+        for x, y in ((2, 9), (1, 4), (3, 0))[:n]:
+            for k in range(4):
+                c.r(x + k % 2, y + 1 + k * 2, 8, 2, "#ee8434").r(x + k % 2, y + 1 + k * 2, 6, 1, "#ffb062").r(x - 1 + k % 2, y + 2 + k * 2, 1, 1, "#c8602a")
+            for k in range(7):
+                c.l(x + 8, y + 2 + k * 0.8, x + 13, y + k * 1.3, GRN2[2 + k % 3])
+        return c.im()
+    if good == "flower":
+        c, r = Cv(20, 24), RNG(4)
+        heads = ((7, 8), (12, 9), (10, 5), (5, 5), (15, 6), (8, 2), (13, 2), (3, 9), (17, 10))[:(3, 6, 9)[n - 1]]
+        for x, y in heads:
+            c.l(x, y, 10, 15, GRN2[1 + r.integers(3)])
+        for i, (x, y) in enumerate(heads):
+            q = ["#e8566a", "#fff4e4", "#f6c944", "#8fa4ee", "#f08aa4"][i % 5]
+            c.r(x - 1, y, 3, 1, q).r(x, y - 1, 1, 3, q).r(x, y, 1, 1, "#b0702a" if i % 5 == 2 else "#ffd860")
+        c.r(6, 15, 8, 8, "#8fb0c4").r(6, 15, 2, 8, "#dce8ee").r(13, 15, 1, 8, "#5f86a4").r(6, 14, 8, 1, "#eef4f6").r(8, 18, 4, 1, BLUE)
+        return c.im()
+    c = Cv(16, 15)  # eggs and apples in a basket
+    paste(c, basket("none"), 0, 1)
+    spots = ((2, 5), (7, 5), (11, 5), (4, 3), (9, 3), (6, 1), (12, 3), (1, 3))[:(2, 5, 8)[n - 1]]
+    for i, (x, y) in enumerate(sorted(spots, key=lambda q: q[1])):
+        if good == "egg":
+            egg(c, x, y + 1, i)
+        else:
+            c.r(x, y + 1, 4, 4, RED).r(x, y + 1, 2, 1, "#f59a7a").r(x + 2, y, 1, 1, "#4d8a48")
+    c.r(2, 8, 14, 2, WICKER[3]).r(2, 9, 14, 1, WICKER[1])
+    return c.im(None)
+
+
+def honesty_box(n):
+    """A blue box with a slot. n is how many coins there are, 0 to 3."""
+    c = Cv(14, 16)
+    for x, y in ((3, 4), (7, 3), (5, 1), (9, 4), (2, 2), (8, 0))[:n * 2]:
+        c.r(x, y, 4, 4, "#c8912c").r(x, y, 3, 3, "#f3c95c").r(x, y, 2, 1, "#ffe99a")
+    c.r(0, 6, 14, 10, BLUE).r(0, 6, 14, 1, "#6fa4dc").r(0, 15, 14, 1, "#1e4a80").r(3, 6, 8, 1, INK)
+    c.r(5, 9, 4, 4, "#f3c95c").r(5, 9, 3, 1, "#ffe99a").r(6, 10, 2, 2, "#c8912c")
+    return c.im()
+
+
+def add_stalls(at):
+    """The game puts the goods on the empty stalls. The plain names have goods and are used in the menus."""
+    def filled(im, ax, ay, step):
+        im = im.copy()
+        *places, box = WARES[step]
+        put = lambda q, x, y: im.alpha_composite(q, (ax + x - q.width // 2, ay + y - q.height + 1))
+        for (x, y), good in zip(places, ("egg", "carrot", "flower", "wheat", "apple")):
+            put(ware(good, 3), x, y)
+        put(honesty_box(1), *box)
+        return im, ax, ay
+
+    for season in SEASONS:
+        e = end(season)
+        for step, name, picture in ((1, "stall", stall(season, False)), (2, "stall.2", shed(season)), (3, "stall.3", farm_shop(season))):
+            at.add(f"{name}.empty{e}", *picture)
+            at.add(f"{name}{e}", *filled(*picture, step))
+    at.add("stall.2.build", *shed("summer", True))
+    at.add("stall.3.build", *farm_shop("summer", True))
+    for name, W, high, depth in (("stall", 70, 40, 26), ("stall.2", 84, 56, 34), ("stall.3", SHOP_W, 62, 58)):
+        at.add(name + ".shadow", *shadow_of_building(W, high, depth))
+    for step, places in WARES.items():
+        at.spots["stall" + (f".{step}" if step > 1 else "") + ".wares"] = [list(p) for p in places]
+    for good in ("wheat", "carrot", "flower", "egg", "apple"):
+        for n in (1, 2, 3):
+            im = ware(good, n)
+            at.add(f"ware.{good}.{n}", im, im.width // 2, im.height - 1)
+    for n in range(4):
+        im = honesty_box(n)
+        at.add(f"honesty.{n}", im, im.width // 2, im.height - 1)
+
+
 def crate(c, x, y):
     """A box of potatoes and cabbages."""
     for i in range(3):
@@ -1668,13 +1887,11 @@ def build():
         at.add("barn" + e, *barn(season))
         at.add("henhouse" + e, *henhouse(season))
         at.add("henhouse.sleep" + e, *henhouse(season, True))
-        at.add("stall" + e, *stall(season), shadow=False)
         for step in (2, 3):
             at.add(f"henhouse.{step}{e}", *henhouse(season, step=step))
             at.add(f"barn.{step}{e}", *barn(season, step))
-    for season in ("summer", "winter"):
-        at.add("stall.empty" + end(season), *stall(season, False))
-    for name, W, high, depth in (("house", 132, 56, 46), ("barn", 114, 96, 60), ("henhouse", 60, 44, 34), ("stall", 70, 40, 26)):
+    add_stalls(at)
+    for name, W, high, depth in (("house", 132, 56, 46), ("barn", 114, 96, 60), ("henhouse", 60, 44, 34)):
         at.add(name + ".shadow", *shadow_of_building(W, high, depth))
     for step in (2, 3):
         at.add(f"henhouse.{step}.build", *henhouse("summer", step=step, raw=True))

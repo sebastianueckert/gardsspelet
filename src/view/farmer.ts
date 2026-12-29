@@ -6,7 +6,7 @@ import type { FarmerState, GameState, Thing } from '../core/state';
 const SPEED = 7; // squares per second
 const LONGEST_WALK = 1.8; // seconds, so walking never slows the farm down
 const STROLL = 1.7; // squares per second when there is nothing to do
-const WORK_SECONDS: Record<string, number> = { sow: 0.35, water: 0.35, harvest: 0.45, feed: 0.7 };
+const WORK_SECONDS: Record<string, number> = { sow: 0.35, water: 0.35, harvest: 0.45, feed: 0.7, stock: 0.9 };
 /** Seconds after "send" when the driver has to sit on the cart. */
 const ON_BOARD = 0.9;
 /** Where they stroll: between the house and the road, out of the way of the horse and the cart. */
@@ -81,9 +81,15 @@ export class Girl extends Walker {
       const t = this.crew.thing(this.task.ids[0]);
       if (t && this.crew.job(t)) {
         // The girls do not stand on the same square, unless there is no other.
-        const spots = workSpots(t), other = this.crew.girls.find((q) => q !== this)!.end;
+        const all = workSpots(t), other = this.crew.girls.find((q) => q !== this)!.end;
+        // The stall is filled from the front, where one can see it.
+        const front = all.slice(0, sizeOf(t.kind, t.level).w), spots = t.shop && findPath(this.crew.g.things, this.at, front) ? front : all;
         const work = () => this.work();
-        if (this.go(spots.filter((p) => far(p, other) > 0.5), work) || this.go(spots, work)) return;
+        if (this.go(spots.filter((p) => far(p, other) > 0.5), work) || this.go(spots, work)) {
+          // Goods for the stall are carried in a basket.
+          if (t.shop && this.path.length) this.action = 'carry';
+          return;
+        }
         this.crew.noWay();
       }
       this.task.ids.shift();

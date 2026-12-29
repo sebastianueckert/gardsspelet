@@ -1,6 +1,6 @@
 import { ANIMALS, BROOD, DRY, GOODS, HOUSES, MARKETS, SHOP, SEASONS, MAX_TRUST } from '../data/balance';
 import { sv } from '../data/sv';
-import { calendar, capacity, clutch, cropUnlocked, hearts, houseStatus, improvements, living, loadValue, price, nextColour, places, shopStatus, specialDays, winterRests, works } from '../core/rules';
+import { calendar, capacity, clutch, cropUnlocked, hearts, houseStatus, houseStep, improvements, living, loadValue, nextColour, places, price, salesOf, shopStatus, specialDays, stallPrice, winterRests, wishReady, works } from '../core/rules';
 import type { Animal, GameState, Thing } from '../core/state';
 import { ageOf, animalPicture, pictureOf, type Art } from '../view/art';
 
@@ -22,6 +22,8 @@ export interface Actions {
   buy(item: string): void;
   improve(id: number): void;
   sell(load: Record<string, number>): boolean;
+  choose(id: number, good: string): void;
+  grant(id: number): void;
   pet(id: number): boolean;
   /** The answer to a hen who would like to sit on her eggs. */
   letSit(id: number, yes: boolean): void;
@@ -72,6 +74,7 @@ export class UI {
 
   private icon(name: string, cls = 'icon') { return h('img', { class: cls, src: this.art.url(name), alt: '', draggable: 'false' }); }
   get isOpen() { return !!this.sheet; }
+  get isStall() { return this.openKind === 'stall'; }
   /** The market is open and there is something to send. */
   get isLoading() { return this.openKind === 'market' && Object.values(this.g.stock).some((n) => n > 0); }
 
@@ -123,10 +126,11 @@ export class UI {
     this.open('plans', text.name, h('div', { class: 'cards' }, ...HOUSES[t.kind].map((s, i) => {
       const n = i + 1, next = n === level + 1 && st !== 'building';
       let foot: Child = h('p', { class: 'dim' }, n < level || (n === level && st !== 'building') ? sv.haveIt : n === level ? sv.improving : sv.laterStep);
-      if (next && st === 'locked') foot = h('p', { class: 'dim' }, ...Object.entries(s.needs).map(([k, v]) => sv.needs(v, Math.min(v, this.g.made[k] ?? 0), sv.goods[k])));
+      if (next && st === 'later') foot = h('p', { class: 'dim' }, this.whenIs(s.fromSeason!));
+      else if (next && st === 'locked') foot = h('p', { class: 'dim' }, ...Object.entries(s.needs).map(([k, v]) => sv.needs(v, Math.min(v, this.g.made[k] ?? 0), sv.goods[k])));
       else if (next) foot = h('button', { class: `box ${st === 'ready' ? 'green' : ''}`, disabled: st !== 'ready', onclick: () => { this.close(); this.act.improve(t.id); } }, this.icon('icon.coin'), ` ${num(s.cost)}`);
       return h('article', { class: `card ${n === level ? 'now' : ''}`, 'aria-current': n === level && 'true' }, h('div', { class: 'pic' }, this.icon(pictureOf(t.kind, n), 'art')),
-        h('h3', {}, text.steps[i]), h('p', {}, text.room(s.room)), next && st === 'poor' && h('p', { class: 'dim' }, sv.missing(s.cost - this.g.coins)), foot);
+        h('h3', {}, text.steps[i]), h('p', {}, text.room(s.room), text.more && h('br'), text.more?.[i]), next && st === 'poor' && h('p', { class: 'dim' }, sv.missing(s.cost - this.g.coins)), foot);
     })));
     this.plansOf = t;
   }
@@ -189,8 +193,35 @@ export class UI {
     })) : h('p', {}, sv.empty), h('p', { class: 'dim' }, sv.storageHint(cap)));
   }
 
+  /** What the neighbours can buy at the stall, what they pay and what one of them wishes for. */
+  stall(t: Thing) {
+    const s = t.shop!, kinds = salesOf(t).kinds, full = houseStep(t)!.room, name = sv.houses[t.kind].steps[(t.level ?? 1) - (t.building ? 2 : 1)];
+    const goods = Object.keys(GOODS).filter((k) => s.shelves.includes(k) || (s.goods[k] ?? 0) > 0 || (this.g.stock[k] ?? 0) > 0 || (this.g.made[k] ?? 0) > 0);
+    const { wish } = s;
+    this.open('stall', name,
+      wish && h('div', { class: 'row wish' }, this.icon(GOODS[wish.good].icon, 'big'),
+        h('span', { class: 'grow' }, sv.stall.wish(wish.amount, sv.goods[wish.good], sv.stall.uses[wish.good] ?? ''), h('small', {}, sv.stall.have(Math.min(wish.amount, this.g.stock[wish.good] ?? 0), wish.amount))),
+        h('button', { class: `box ${wishReady(this.g, t) ? 'green' : ''}`, disabled: !wishReady(this.g, t), onclick: () => this.act.grant(t.id) }, `${sv.stall.give} `, this.icon('icon.coin'), ` ${num(wish.coins)}`)),
+      goods.length ? h('div', { class: 'rows' }, ...goods.map((k) => {
+        const on = s.shelves.includes(k), n = s.goods[k] ?? 0, no = !on && s.shelves.length >= kinds;
+        return h('div', { class: 'row' }, this.icon(GOODS[k].icon, 'big'),
+          h('span', { class: 'grow' }, sv.goods[k], h('small', {}, this.icon('icon.coin'), ` ${stallPrice(this.g, t, k)} (${sv.stall.village(price(this.g, k))})`)),
+          (on || n > 0) && h('span', { class: 'bar' }, h('i', { style: `width:${Math.min(100, (n / full) * 100)}%` })), (on || n > 0) && h('b', {}, `${n}`),
+          h('button', { class: `box choice ${on ? '' : 'green'}`, 'aria-pressed': on ? 'true' : 'false', disabled: no, onclick: () => this.act.choose(t.id, k) }, on ? sv.stall.takeIn : no ? sv.stall.noRoom : sv.stall.putOut));
+      })) : h('p', {}, sv.empty),
+      h('p', { class: 'dim' }, sv.stall.choose(kinds)),
+      h('footer', {}, this.icon('icon.coin', 'big'), h('b', {}, sv.stall.box(s.box))));
+    this.stallOf = t;
+  }
+  private stallOf: Thing | null = null;
+  /** From the market to the stall, so that it is easy to decide what goes where. */
+  private toStall() {
+    const t = this.g.things.find((q) => q.shop);
+    return t && h('button', { class: 'box', onclick: () => this.stall(t) }, sv.houses.stall.name);
+  }
+
   market() {
-    if (this.g.cart) { this.open('market', sv.market, h('p', {}, sv.cartAway)); return; }
+    if (this.g.cart) { this.open('market', sv.market, h('p', {}, sv.cartAway), h('footer', {}, this.toStall())); return; }
     const load: Record<string, number> = {};
     const goods = Object.keys(GOODS).filter((k) => (this.g.stock[k] ?? 0) > 0);
     const total = h('b', {}), send = h('button', {
@@ -215,10 +246,12 @@ export class UI {
         b('−', () => set(k, (load[k] ?? 0) - 1), '−1'), n, b('+', () => set(k, (load[k] ?? 0) + 1), '+1'),
         h('button', { class: 'box step', onclick: () => set(k, load[k] === this.g.stock[k] ? 0 : this.g.stock[k]) }, sv.loadAll));
     });
-    if (!rows.length) { this.open('market', sv.market, h('p', {}, sv.empty)); return; }
-    this.open('market', sv.market, h('div', { class: 'rows' }, ...rows), feed, h('footer', {}, this.icon('icon.coin', 'big'), total, send));
+    if (!rows.length) { this.open('market', sv.market, h('p', {}, sv.empty), h('footer', {}, this.toStall())); return; }
+    this.open('market', sv.market, h('div', { class: 'rows' }, ...rows), feed, h('footer', {}, this.toStall(), h('i', { class: 'grow' }), this.icon('icon.coin', 'big'), total, send));
     sum();
   }
+
+  private whenIs(season: number) { return sv.notYet(sv.seasons[SEASONS[season % 4]], Math.floor(season / 4) + 1); }
 
   catalogue() {
     const cards = Object.entries(SHOP).map(([id, s]) => {
@@ -232,7 +265,7 @@ export class UI {
         const house = this.g.things.find((t) => t.kind === home && houseStatus(this.g, t) !== 'done');
         foot = house && this.improveButton(house);
       } else if (st === 'full') foot = null;
-      else if (st === 'later') foot = h('p', { class: 'dim' }, sv.notYet(sv.seasons[SEASONS[s.fromSeason % 4]], Math.floor(s.fromSeason / 4) + 1));
+      else if (st === 'later') foot = h('p', { class: 'dim' }, this.whenIs(s.fromSeason));
       else if (st === 'locked') foot = h('p', { class: 'dim' }, ...Object.entries(s.needs).map(([k, v]) => sv.needs(v, Math.min(v, this.g.made[k] ?? 0), sv.goods[k])));
       else foot = h('button', { class: `box ${st === 'ready' ? 'green' : ''}`, disabled: st !== 'ready', onclick: () => { this.close(); this.act.buy(id); } },
         this.icon('icon.coin'), ` ${num(cost)}`);
@@ -246,8 +279,8 @@ export class UI {
       const n = (thing.level ?? 1) + (thing.building ? 0 : 1), step = HOUSES[thing.kind][n - 1], text = sv.houses[thing.kind];
       const wait = !open && !thing.building;
       cards.push(h('article', { class: `card ${wait ? 'shadowed' : ''} ${open && !this.g.seen.includes(id) ? 'new' : ''}` }, h('div', { class: 'pic' }, this.icon(pictureOf(thing.kind, n), 'art')),
-        h('h3', {}, text.steps[n - 1]), h('p', {}, text.room(step.room)),
-        wait ? h('p', { class: 'dim' }, ...Object.entries(step.needs).map(([k, v]) => sv.needs(v, Math.min(v, this.g.made[k] ?? 0), sv.goods[k]))) : this.improveButton(thing)));
+        h('h3', {}, text.steps[n - 1]), h('p', {}, text.room(step.room), text.more && h('br'), text.more?.[n - 1]),
+        houseStatus(this.g, thing) === 'later' ? h('p', { class: 'dim' }, this.whenIs(step.fromSeason!)) : wait ? h('p', { class: 'dim' }, ...Object.entries(step.needs).map(([k, v]) => sv.needs(v, Math.min(v, this.g.made[k] ?? 0), sv.goods[k]))) : this.improveButton(thing)));
     }
     for (const id in sv.coming) cards.push(h('article', { class: 'card shadowed' }, h('div', { class: 'pic q' }, '?'), h('h3', {}, sv.coming[id]), h('p', { class: 'dim' }, sv.comingSoon)));
     this.open('catalogue', sv.catalogue, h('div', { class: 'cards' }, ...cards));
@@ -365,7 +398,8 @@ export class UI {
 
   /** Replaces an open panel when what it shows has changed under it. */
   redraw() {
-    if (this.openKind === 'market') this.market();
+    if (this.openKind === 'stall') this.stall(this.stallOf!);
+    else if (this.openKind === 'market') this.market();
     else if (this.openKind === 'storage') this.storage();
     else if (this.openKind === 'plans') this.plans(this.plansOf!);
   }

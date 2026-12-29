@@ -1,8 +1,8 @@
 import {
   ANIMALS, APPLES, BROOD, CART_SECONDS, CROPS, DRY, FIRST_CROP_SECONDS, FULL_TRUST_BONUS_EVERY, FULL_WINTER_FROM_YEAR, GOODS, GROWTH,
-  HARVEST_EXTRA, HEN_COLOURS, HOUSES, INDOOR_WORK, MARKETS, MAX_TRUST, MIX, PET_REST, ROUND_JOIN,
-  SEASONS, SEASON_SECONDS, SHOP, STALL_BONUS, STORAGE_BASE, TRUST_FEED, TRUST_PER_HEART, TRUST_PET, WATER_BONUS, WINTER_PET,
-  type HouseStep, type Season,
+  HARVEST_EXTRA, HEN_COLOURS, HOUSES, INDOOR_WORK, KEEP_FEED_ROUNDS, MARKETS, MAX_TRUST, MIX, PET_REST, ROUND_JOIN,
+  SALES, SEASONS, SEASON_SECONDS, SHOP, STALL_CALLS, STORAGE_BASE, TRUST_FEED, TRUST_PER_HEART, TRUST_PET, WATER_BONUS, WINTER_PET, WISHES,
+  type HouseStep, type Sales, type Season,
 } from '../data/balance';
 import { hasLand, placeProblem, sizeOf, standing } from './grid';
 import { newAnimal, newThing, type Animal, type GameState, type Thing } from './state';
@@ -14,7 +14,14 @@ export type GameEvent =
   | { type: 'fed'; thing: number; amount: number }
   | { type: 'full'; good: string }
   | { type: 'hungry' }
-  | { type: 'coins'; amount: number }
+  /** `thing` is where they come from: the cart or the stall. */
+  | { type: 'coins'; amount: number; thing: number }
+  /** A girl has put goods out at the stall. */
+  | { type: 'stocked'; thing: number; good: string; amount: number }
+  /** A neighbour has been at the stall. Without goods they just wave. */
+  | { type: 'bought'; thing: number; good: string; amount: number; coins: number }
+  | { type: 'waved'; thing: number }
+  | { type: 'wish'; thing: number; good: string; amount: number }
   /** An improved house is ready. */
   | { type: 'built'; thing: number }
   | { type: 'season'; season: Season; year: number }
@@ -81,7 +88,7 @@ export const hearts = (a: Animal) => Math.min(MAX_TRUST, 1 + Math.floor(a.trust 
 export const cropUnlocked = (g: GameState, crop: string) => !!CROPS[crop] && (!CROPS[crop].needs || has(g, CROPS[crop].needs!));
 
 /** Moves the clock. Only called while the game is open. */
-export function tick(g: GameState, dt: number): GameEvent[] {
+export function tick(g: GameState, dt: number, dice: () => number = Math.random): GameEvent[] {
   const ev: GameEvent[] = [];
   const before = seasonIndex(g), daysBefore = specialDays(g), restsNext = winterRests(g);
   g.time += dt;
@@ -102,6 +109,13 @@ export function tick(g: GameState, dt: number): GameEvent[] {
     t.building = Math.max(0, t.building - dt) || null;
     if (!t.building) ev.push({ type: 'built', thing: t.id });
   }
+  for (const t of g.things) if (t.shop) {
+    t.shop.next -= dt;
+    while (t.shop.next <= 0) {
+      ev.push(...neighbour(g, t, dice));
+      t.shop.next += salesOf(t).every;
+    }
+  }
   if (g.cart) {
     g.cart.left -= dt;
     if (g.cart.left <= 0) {
@@ -109,7 +123,7 @@ export function tick(g: GameState, dt: number): GameEvent[] {
       g.cart = null;
       g.coins += amount;
       g.earned += amount;
-      ev.push({ type: 'coins', amount });
+      ev.push({ type: 'coins', amount, thing: g.things.find((t) => t.kind === 'cart')?.id ?? 0 });
     }
   }
   return ev;
@@ -235,13 +249,15 @@ export function pickApples(g: GameState, id: number): GameEvent[] {
 }
 
 /** What the farmer would do at a thing right now, null means nothing. */
-export function jobAt(g: GameState, t: Thing): 'sow' | 'water' | 'harvest' | 'feed' | null {
+export function jobAt(g: GameState, t: Thing): 'sow' | 'water' | 'harvest' | 'feed' | 'stock' | null {
   if (t.kind === 'plot') return plotJob(g, t);
   if (t.kind === 'appletree') return applesReady(g, t) ? 'harvest' : null;
+  if (t.shop) return stallJob(g, t) ? 'stock' : null;
   return 'feed';
 }
 export function workAt(g: GameState, t: Thing, seed: string | null): GameEvent[] {
   if (t.kind === 'plot') return workPlot(g, t.id, seed);
+  if (t.shop) return workStall(g, t.id);
   return t.kind === 'appletree' ? pickApples(g, t.id) : workHome(g, t.id);
 }
 
@@ -308,7 +324,7 @@ export function rename(g: GameState, id: number, name: string): void {
 export function loadValue(g: GameState, load: Record<string, number>): number {
   let v = 0;
   for (const k in load) v += price(g, k) * load[k];
-  return Math.round(v * (has(g, 'stall') ? 1 + STALL_BONUS : 1));
+  return v;
 }
 
 /** Sends the cart to the village. The coins arrive when it is back. */
@@ -324,6 +340,102 @@ export function sell(g: GameState, load: Record<string, number>): boolean {
   for (const k in clean) g.stock[k] -= clean[k];
   g.cart = { left: CART_SECONDS, coins };
   return true;
+}
+
+// --- the stall -------------------------------------------------------------------
+/** How the step that is in use sells. */
+export const salesOf = (t: Thing): Sales => SALES[(t.level ?? 1) - (t.building ? 2 : 1)];
+/** What a neighbour pays for one of these today. */
+export const stallPrice = (g: GameState, t: Thing, good: string) => Math.round(price(g, good) * salesOf(t).pays);
+/** How many of a good may leave the storage for the stall: the animals' feed stays at home. */
+function spare(g: GameState, good: string): number {
+  const feed = g.animals.reduce((n, a) => n + (works(a) && ANIMALS[a.kind].feed === good ? ANIMALS[a.kind].feedAmount : 0), 0);
+  return Math.max(0, (g.stock[good] ?? 0) - feed * KEEP_FEED_ROUNDS);
+}
+const refill = (g: GameState, t: Thing, good: string) => Math.max(0, Math.min(houseStep(t)!.room - (t.shop!.goods[good] ?? 0), spare(g, good)));
+const unwanted = (t: Thing) => Object.keys(t.shop!.goods).filter((k) => t.shop!.goods[k] > 0 && !t.shop!.shelves.includes(k));
+
+/** Is there anything for a girl to do at the stall? */
+export const stallJob = (g: GameState, t: Thing) => t.shop!.box > 0 || unwanted(t).length > 0 || t.shop!.shelves.some((k) => refill(g, t, k) > 0);
+
+/**
+ * Is a trip to the stall worth it? Not for every coin and every carrot, so that it does not call all the time:
+ * the counter is nearly empty and there is a good handful of coins, or nothing is left and there is more to put out.
+ */
+export function stallCalls(g: GameState, t: Thing): 'choose' | 'coins' | 'goods' | null {
+  const s = t.shop!, left = Object.values(s.goods).reduce((n, v) => n + v, 0), full = s.shelves.length * houseStep(t)!.room;
+  if (!s.shelves.length) return 'choose';
+  if (left <= full * STALL_CALLS.left && s.box >= STALL_CALLS.coins) return 'coins';
+  return left === 0 && s.shelves.reduce((n, k) => n + refill(g, t, k), 0) >= STALL_CALLS.goods ? 'goods' : null;
+}
+
+/** One visit does it all: takes the coins out of the box, takes home what should not be sold and puts out more of the rest. */
+export function workStall(g: GameState, id: number): GameEvent[] {
+  const t = g.things.find((q) => q.id === id), s = t?.shop;
+  if (!t || !s) return [];
+  const ev: GameEvent[] = [];
+  if (s.box > 0) {
+    g.coins += s.box;
+    g.earned += s.box;
+    ev.push({ type: 'coins', amount: s.box, thing: id });
+    s.box = 0;
+  }
+  for (const k of unwanted(t)) { add(g.stock, k, s.goods[k]); delete s.goods[k]; }
+  for (const k of s.shelves) {
+    const n = refill(g, t, k);
+    if (!n) continue;
+    g.stock[k] -= n;
+    add(s.goods, k, n);
+    ev.push({ type: 'stocked', thing: id, good: k, amount: n });
+  }
+  return ev;
+}
+
+/** Chooses a kind of goods to sell at the stall, or not any more. A girl moves the goods later, see workStall. */
+export function chooseGood(t: Thing, good: string): boolean {
+  const s = t.shop;
+  if (!s || !GOODS[good]) return false;
+  if (s.shelves.includes(good)) s.shelves = s.shelves.filter((k) => k !== good);
+  else if (s.shelves.length < salesOf(t).kinds) s.shelves.push(good);
+  else return false;
+  return true;
+}
+
+const between = ([a, b]: [number, number], dice: () => number) => a + Math.min(b - a, Math.floor(dice() * (b - a + 1)));
+
+/** A neighbour comes by, takes something and leaves coins in the box. */
+function neighbour(g: GameState, t: Thing, dice: () => number): GameEvent[] {
+  const s = t.shop!, ev: GameEvent[] = [];
+  const kinds = Object.keys(s.goods).filter((k) => s.goods[k] > 0);
+  if (kinds.length) {
+    const good = kinds[Math.min(kinds.length - 1, Math.floor(dice() * kinds.length))];
+    const amount = Math.min(s.goods[good], between(salesOf(t).takes, dice)), coins = amount * stallPrice(g, t, good);
+    s.goods[good] -= amount;
+    s.box += coins;
+    ev.push({ type: 'bought', thing: t.id, good, amount, coins });
+  } else ev.push({ type: 'waved', thing: t.id });
+  if (!s.wish && dice() < WISHES.chance) {
+    // Only what the farm can make. Apples are only wished for when they are ripe.
+    const can = WISHES.goods.filter((k) => (g.made[k] ?? 0) > 0 && (k !== APPLES.good || calendar(g).season === APPLES.season));
+    if (can.length) {
+      const good = can[Math.min(can.length - 1, Math.floor(dice() * can.length))], amount = between(WISHES.amount, dice);
+      s.wish = { good, amount, coins: Math.round(amount * GOODS[good].price * WISHES.pays) };
+      ev.push({ type: 'wish', thing: t.id, good, amount });
+    }
+  }
+  return ev;
+}
+
+export const wishReady = (g: GameState, t: Thing) => !!t.shop?.wish && (g.stock[t.shop.wish.good] ?? 0) >= t.shop.wish.amount;
+/** Gives the neighbour what they wished for, out of the storage. */
+export function grantWish(g: GameState, id: number): GameEvent[] {
+  const t = g.things.find((q) => q.id === id), wish = t?.shop?.wish;
+  if (!t || !wish || !wishReady(g, t)) return [];
+  g.stock[wish.good] -= wish.amount;
+  g.coins += wish.coins;
+  g.earned += wish.coins;
+  t.shop!.wish = null;
+  return [{ type: 'coins', amount: wish.coins, thing: id }];
 }
 
 /** 'full' means that there is no room for another one: no place in the house, or no free land. */
@@ -378,11 +490,12 @@ export function move(g: GameState, id: number, x: number, y: number): boolean {
 
 /** The step that comes after the one a house has, or is getting. Undefined when there is no more. */
 export const nextStep = (t: Thing): HouseStep | undefined => HOUSES[t.kind]?.[t.level ?? 1];
-export type HouseStatus = 'ready' | 'poor' | 'locked' | 'building' | 'done';
+export type HouseStatus = 'ready' | 'poor' | 'later' | 'locked' | 'building' | 'done';
 export function houseStatus(g: GameState, t: Thing): HouseStatus {
   const next = nextStep(t);
   if (t.building) return 'building';
   if (!next) return 'done';
+  if (seasonIndex(g) < (next.fromSeason ?? 0)) return 'later';
   if (Object.entries(next.needs).some(([k, v]) => (g.made[k] ?? 0) < v)) return 'locked';
   return g.coins >= next.cost ? 'ready' : 'poor';
 }

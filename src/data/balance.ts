@@ -134,6 +134,8 @@ export const BUILDINGS: Record<string, Building> = {
 export interface HouseStep {
   w: number; h: number; room: number;
   cost: number;
+  /** Seasons since the start of the game, as in SHOP. */
+  fromSeason?: number;
   /** Lifetime production needed before it can be built. */
   needs: Record<string, number>;
   /** How long building takes. The house works as before meanwhile. */
@@ -154,7 +156,45 @@ export const HOUSES: Record<string, HouseStep[]> = {
     { w: 6, h: 3, room: 300, cost: 450, needs: { carrot: 40 }, seconds: 20 },
     { w: 7, h: 3, room: 600, cost: 1200, needs: { carrot: 120 }, seconds: 40 },
   ],
+  // What each step sells and to how many is in SALES.
+  stall: [
+    { w: 3, h: 2, room: 30, cost: 0, needs: {}, seconds: 0 },
+    { w: 4, h: 2, room: 40, cost: 600, fromSeason: 4, needs: { egg: 80 }, seconds: 20 },
+    { w: 6, h: 3, room: 60, cost: 2000, fromSeason: 6, needs: { egg: 200 }, seconds: 40 },
+  ],
 };
+
+/** How the stall sells, one entry for each step in HOUSES. */
+export interface Sales {
+  /** How many kinds of goods can be put out. */
+  kinds: number;
+  /** Seconds between two neighbours. */
+  every: number;
+  /** How much one neighbour takes, from and to. */
+  takes: [number, number];
+  /** The price, as a multiple of what the village pays. */
+  pays: number;
+}
+/**
+ * The stall sells slowly and well, the cart sells everything at once. One filling lasts for several minutes and the
+ * box is never full, so the stall never needs to be looked after in a hurry. tests/pace.test.ts checks this.
+ */
+export const SALES: Sales[] = [
+  { kinds: 2, every: 20, takes: [3, 5], pays: 1.5 },
+  { kinds: 3, every: 16, takes: [3, 5], pays: 1.6 },
+  { kinds: 5, every: 12, takes: [4, 6], pays: 1.75 },
+];
+/** Seconds until the first neighbour comes to a new stall. */
+export const FIRST_NEIGHBOUR = 15;
+/**
+ * Now and then a neighbour wishes for something special. The wish waits until the girls have it, however long it takes.
+ * `chance` is for each neighbour who comes, `pays` a multiple of what the village pays.
+ */
+export const WISHES = { chance: 0.08, goods: ['carrot', 'flower', 'egg', 'apple'], amount: [6, 10] as [number, number], pays: 2.5 };
+/** The stall asks for a girl when this share of the goods is left and there are this many coins, or to put out this many goods. */
+export const STALL_CALLS = { left: 0.2, coins: 400, goods: 40 };
+/** The stall leaves enough feed at home for this many rounds. */
+export const KEEP_FEED_ROUNDS = 2;
 
 export interface ShopItem {
   /** Every copy costs the same. */
@@ -177,7 +217,6 @@ export const SHOP: Record<string, ShopItem> = {
   barn: { cost: 250, fromSeason: 2, needs: { carrot: 10 }, gives: { kind: 'building', id: 'barn' }, icon: 'barn' },
   stall: { cost: 350, fromSeason: 3, needs: { egg: 25 }, gives: { kind: 'building', id: 'stall' }, icon: 'stall' },
 };
-export const STALL_BONUS = 0.1;
 
 /** Room for each kind of goods without a barn. */
 export const STORAGE_BASE = 60;
