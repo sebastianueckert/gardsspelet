@@ -1,4 +1,4 @@
-import { BROOD, HOUSES, START } from '../data/balance';
+import { BROOD, FIRST_NEIGHBOUR, HOUSES, START } from '../data/balance';
 
 /** Saved as is. Changing its shape means a new SAVE_VERSION and a migration in src/save/migrations.ts. */
 export interface Thing {
@@ -14,6 +14,20 @@ export interface Thing {
   level?: number;
   /** Only houses that can be improved: seconds until the new step is ready, null = nothing is being built. */
   building?: number | null;
+  /** Only the stall. */
+  shop?: Shop;
+}
+export interface Shop {
+  /** The kinds of goods the girls have chosen to sell here. */
+  shelves: string[];
+  /** What lies on the counter now. */
+  goods: Record<string, number>;
+  /** Coins in the honesty box. */
+  box: number;
+  /** Seconds until the next neighbour comes. */
+  next: number;
+  /** Something special a neighbour would like to have. It waits as long as it takes. */
+  wish: { good: string; amount: number; coins: number } | null;
 }
 export interface Animal {
   id: number;
@@ -66,6 +80,7 @@ export function newThing(id: number, kind: string, x: number, y: number): Thing 
   if (kind === 'plot') t.crop = null;
   if (kind === 'appletree') t.picked = null;
   if (HOUSES[kind]) { t.level = 1; t.building = null; }
+  if (kind === 'stall') t.shop = { shelves: [], goods: {}, box: 0, next: FIRST_NEIGHBOUR, wish: null };
   return t;
 }
 

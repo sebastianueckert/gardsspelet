@@ -121,23 +121,30 @@ def leg(f, look, hip, foot, z, side, most, toe=0.0, dark=1.0):
 def head(f, look, view, x, y, face, swing):
     """x, y: how far the head has moved from its place in girl()."""
     hair, hat = look["hair"], "hat" in look
+    skin, style = look.get("skin", SKIN), look.get("style", "tail")  # tail, short, bun or cap
     e = lambda px, py, *r, **o: f.e(px + x, py + y, *r, **o)
     cap = lambda pts, col: f.cap([(px + x, py + y, z, r) for px, py, z, r in pts], col)
     px = lambda px_, py, *r: f.px(px_ + x, py + y, *r)
 
     if view == "up":
         e(13, 7.4, 3, 5.3, 5.5, 4, hair)
-        cap([(13, 4.6, 6, 1.6), (13.5 + swing * 0.3, 8, 9, 1.9), (13.7 + swing * 0.7, 12.5, 9, 1.7), (13.6 + swing, 17.4, 9, 0.8)], hair)
-        if not hat:
+        if style == "tail":
+            cap([(13, 4.6, 6, 1.6), (13.5 + swing * 0.3, 8, 9, 1.9), (13.7 + swing * 0.7, 12.5, 9, 1.7), (13.6 + swing, 17.4, 9, 0.8)], hair)
+        elif style == "bun":
+            e(13, 3.4, 8, 2.8, 2.6, 2.4, hair)
+        if not hat and style == "tail":
             px(12.2, 4, look["tie"], 2)
     elif view == "right":
         e(12.2, 7.4, -1, 5.3, 5.5, 4, hair)
-        e(15, 8.6, 2, 3.4, 4.3, 3, SKIN)
-        e(17.5, 9.4, 3, 1.3, 1.5, 1, SKIN)  # nose
+        e(15, 8.6, 2, 3.4, 4.3, 3, skin)
+        e(17.5, 9.4, 3, 1.3, 1.5, 1, skin)  # nose
         e(13.6, 4.3, 5, 4.4, 2.2, 2, hair, rot=8)
         e(11, 8, 4, 2.5, 4, 2, hair)
-        cap([(8, 4.6, 0, 1.6), (5.4 + swing * 0.3, 6, 0, 1.9), (4.4 + swing * 0.7, 11, 0, 1.6), (4.8 + swing, 15.6, 0, 0.8)], hair)
-        if not hat:
+        if style == "tail":
+            cap([(8, 4.6, 0, 1.6), (5.4 + swing * 0.3, 6, 0, 1.9), (4.4 + swing * 0.7, 11, 0, 1.6), (4.8 + swing, 15.6, 0, 0.8)], hair)
+        elif style == "bun":
+            e(7, 4.4, 0, 2.7, 2.6, 2.4, hair)
+        if not hat and style == "tail":
             px(6.8, 4, look["tie"], 1, 2)
         eyes(px, (16,), face)
         px(16.6, 11, MOUTH)
@@ -145,20 +152,32 @@ def head(f, look, view, x, y, face, swing):
     else:
         t = 1.4 if view == "turned" else 0
         e(13 - t * 0.4, 7.4, -1, 5.3, 5.5, 4, hair)
-        e(13 + t * 0.6, 8.4, 3, 4.2, 4.6, 3, SKIN)
+        e(13 + t * 0.6, 8.4, 3, 4.2, 4.6, 3, skin)
         e(11.2, 4.4, 5, 3.4, 2.2, 2, hair, rot=-22)
         e(15.6, 4.4, 5, 2.7, 2.1, 2, hair, rot=28)
-        if t:
+        if style != "tail":
+            if style == "bun":
+                e(13 - t, 1.4, -2, 2.9, 2.5, 2.4, hair)
+        elif t:
             cap([(8, 4.6, -2, 1.6), (5.4 + swing * 0.3, 6, -2, 1.9), (4.5 + swing * 0.7, 11, -2, 1.6), (4.9 + swing, 15.6, -2, 0.8)], hair)
         else:
             cap([(17, 4, -2, 1.7), (20.2 + swing * 0.3, 6, -2, 1.9), (20.6 + swing * 0.7, 11, -2, 1.6), (19.8 + swing, 15.6, -2, 0.8)], hair)
-        if not hat:
+        if not hat and style == "tail":
             px(6.8 if t else 18.4, 4, look["tie"], 1, 2)
         eyes(px, (11 + t, 15 + t), face)
         px(12 + t, 11, MOUTH, 2, 2 if face == "happy" else 1)
         px(10 + t, 10, CHEEK)
         px(16 + t, 10, CHEEK)
 
+    if "beard" in look and view != "up":
+        q = 2.6 if view == "right" else t * 0.6
+        e(13 + q, 12.2, 6, 3.6, 2, 2, look["beard"])
+        px(12 + (4 if view == "right" else t), 11, MOUTH, 1 if view == "right" else 2)
+    if style == "cap" and not hat:  # a flat cap
+        q = {"right": 1, "turned": 0.6}.get(view, 0)
+        e(13 + q * 0.4, 3.4, 9, 5.6, 2.9, 4, look["cap"])
+        if view != "up":
+            cap([(13 + q * 3 - 3.4 * (q < 1), 5.2, 13, 0.9), (13 + q * 5 + 3.4 * (q < 1), 5.2, 13, 0.9)], look["cap"] * 0.8)
     if hat:
         c = {"right": 12.6, "turned": 12.8}.get(view, 13)
         e(c, 1.6, 8, 5.4, 3.9, 4.5, look["hat"])
@@ -190,7 +209,7 @@ def draw(who, pose, winter=False):
     cx, cy = pose.chest[0] * P, pose.chest[1] * P
     nx, ny = pose.head[0] * P, pose.head[1] * P
     (side_on if pose.view == "right" else facing)(f, look, pose, hx, hy, cx, cy)
-    f.cap([(13 + cx, 14.5 + cy, 1, 1.6), (13 + nx, 12 + ny, 1, 1.6)], SKIN)
+    f.cap([(13 + cx, 14.5 + cy, 1, 1.6), (13 + nx, 12 + ny, 1, 1.6)], look.get("skin", SKIN))
     scarf(f, look, 13 + (cx + nx) / 2, (cy + ny) / 2, pose.view)
     head(f, look, "turned" if pose.turned else pose.view, nx, ny, pose.face, pose.hair)
     for prop in pose.props:

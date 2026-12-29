@@ -85,6 +85,8 @@ describe('upgrades', () => {
       if (t.crop) expect(CROPS[t.crop.kind], t.crop.kind).toBeDefined();
       for (const f of state.farmers) expect(findPath(state.things, f, workSpots(t)), `way to ${t.kind}`).not.toBeNull();
     }
+    // Goods and coins at the stall belong to the girls too.
+    for (const t of old.things) if (t.shop) expect(state.things.find((q) => q.id === t.id)!.shop).toEqual(t.shop);
     expect(state.farmers.map((f) => f.look).sort()).toEqual(['a', 'b']);
     if (old.farmer) expect(state.farmers[0]).toEqual(old.farmer);
     for (const k of Object.keys({ ...state.stock, ...state.made })) expect(GOODS[k], k).toBeDefined();

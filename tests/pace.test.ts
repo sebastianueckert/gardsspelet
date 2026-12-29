@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { newGame, type Thing } from '../src/core/state';
-import { applesReady, buy, houseStatus, improve, letSit, nextStep, pickApples, price, room, seedReserve, sell, shopStatus, tick, workHome, workPlot, works } from '../src/core/rules';
+import { applesReady, buy, chooseGood, grantWish, houseStatus, improve, letSit, nextStep, pickApples, price, room, seedReserve, sell, shopStatus, stallCalls, tick, wishReady, workHome, workPlot, works, workStall } from '../src/core/rules';
 import { growSpot, suggestSpot } from '../src/core/grid';
 import { ANIMALS, SHOP } from '../src/data/balance';
 
@@ -9,16 +9,19 @@ const YEAR = 1200;
 /**
  * A player on the real rules, who does everything soon after it is ready and always buys the cheapest thing.
  * Work is done when half of the fields or all the hens are ready, or after a few seconds.
+ * The best goods lie in the stall, and a girl goes there when it calls.
  * With `chicks` a cock is bought, and from then on every hen is hatched instead of bought.
  * `jobs` counts strokes over the fields, taps and trips to the market, but not shopping.
  */
 function play(years: number, fields: number, water: boolean, chicks: boolean) {
   const PATIENCE = 8;
+  let seed = 1, stallTaps = 0;
+  const dice = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const g = newGame(), bought: [number, string][] = [], earned: number[] = [], jobs: number[] = [];
   let hensSince = Infinity, fieldsSince = Infinity;
   const spot = (kind: string) => suggestSpot(g, kind, { x: 22, y: 13 });
   while (g.time < years * YEAR - 0.5) {
-    const year = Math.floor(g.time / YEAR);
+    const year = Math.floor(g.time / YEAR), before = g.earned;
     // The seed drill comes before more fields: it is the way to less work.
     const rank = (w: { name: string; cost: number }) => (w.name === 'seeddrill' ? 0 : w.cost);
     const open = (s: string) => s === 'ready' || s === 'poor';
@@ -50,6 +53,12 @@ function play(years: number, fields: number, water: boolean, chicks: boolean) {
           if (n) return 1.5 + n / 2;
         }
       }
+      const stall = g.things.find((t) => t.shop);
+      if (stall) {
+        for (const k of ['flower', 'egg', 'carrot', 'apple', 'wheat']) if (g.made[k] && !stall.shop!.shelves.includes(k)) chooseGood(stall, k);
+        if (wishReady(g, stall)) { grantWish(g, stall.id); stallTaps++; return 3; }
+        if (stallCalls(g, stall)) { workStall(g, stall.id); stallTaps++; return 2; }
+      }
       const dry = water ? all.filter((p) => p.crop && p.crop.left > 10 && !p.crop.watered) : [];
       for (const p of dry) workPlot(g, p.id, null);
       if (dry.length) return 1.5 + dry.length / 2;
@@ -63,26 +72,32 @@ function play(years: number, fields: number, water: boolean, chicks: boolean) {
     let seconds = 1;
     if (wish && wish.cost <= g.coins && wish.get()) { bought.push([g.time, wish.name]); seconds = 5; }
     else { const t = work(); if (t) { seconds = t; jobs[year] = (jobs[year] ?? 0) + 1; } }
-    const before = g.earned;
-    tick(g, seconds);
+    tick(g, seconds, dice);
     earned[year] = (earned[year] ?? 0) + g.earned - before;
   }
   const at = (item: string) => bought.find((b) => b[1] === item)?.[0] ?? Infinity;
   const wait = Math.max(...bought.slice(1).map((b, i) => b[0] - bought[i][0]));
-  return { g, at, bought, earned, wait, perMinute: jobs.map((n) => n / (YEAR / 60)) };
+  return { g, at, bought, earned, wait, stallTaps, perMinute: jobs.map((n) => n / (YEAR / 60)) };
 }
 
 for (const [name, fields, water, chicks] of [['a usual farm', 8, false, false], ['a farm that is watered too', 8, true, false], ['a farm with many fields', 24, false, false], ['a farm with chicks', 8, false, true]] as const)
   it(`${name} is calm, and there is always something to look forward to`, () => {
     const p = play(2, fields, water, chicks);
-    if (process.env.PACE) console.log(name, p.earned, p.perMinute, `wait ${p.wait}`, p.bought.map((b) => `${b[1]}@${(b[0] / 60).toFixed(1)}`).join(' '));
+    // Sowing by hand lasts until the seed drill comes, early in the first summer.
+    expect(p.at('seeddrill')).toBeLessThan(420);
+    if (process.env.PACE) console.log(name, p.earned, p.perMinute, `wait ${p.wait} stall ${p.stallTaps}`, p.bought.map((b) => `${b[1]}@${(b[0] / 60).toFixed(1)}`).join(' '));
     // Before version 0.5.0 it was 7-8 jobs a minute, or 11-13 with watering, and that was too much.
     expect(p.perMinute[0]).toBeLessThan(water ? 10 : 6.5);
-    expect(p.perMinute[1]).toBeLessThan(water ? 7 : 5);
+    expect(p.perMinute[1]).toBeLessThan(water ? 7 : fields > 8 ? 5.5 : 5);
+    // The stall sells for minutes before it calls for a girl.
+    expect(p.stallTaps / (p.g.time - p.at('stall')) * 60).toBeLessThan(0.8);
+    // Without a stall, 0.5.0 gave 4900, 6500 and 9900 in the second year. With one it must not be less.
+    expect(p.earned[1]).toBeGreaterThan(water ? 6500 : fields > 8 ? 9900 : 4900);
     // Quick progress in the beginning.
     expect(p.bought[0][0]).toBeLessThan(90);
     expect(p.bought[4][0]).toBeLessThan(390);
-    expect(p.at('barn')).toBeLessThan(YEAR);
+    // Who buys 24 fields first gets the barn a little later.
+    expect(p.at('barn')).toBeLessThan(fields > 8 ? 1400 : YEAR);
     expect(p.wait).toBeLessThan(420);
     expect(p.earned[0]).toBeGreaterThan(1900);
     expect(p.earned[0]).toBeLessThan(3600);

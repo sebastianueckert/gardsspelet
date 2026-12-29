@@ -6,7 +6,7 @@ import { newGame, type GameState } from '../core/state';
  *  2. Put a real save of the old version in tests/saves/. Those files are never deleted.
  *  3. Never change a step that has been released.
  */
-export const SAVE_VERSION = 5;
+export const SAVE_VERSION = 6;
 
 type Raw = Record<string, any>;
 export const MIGRATIONS: Record<number, (state: Raw) => Raw> = {
@@ -23,6 +23,11 @@ export const MIGRATIONS: Record<number, (state: Raw) => Raw> = {
   4: (s) => ({
     ...s, broodIn: 40,
     animals: s.animals.map((a: Raw) => ({ ...a, broody: false, brood: null, hatched: 0, grow: null, mother: null })),
+  }),
+  // Neighbours buy at the stall, and it can grow into a farm shop. A stall that is there already is the first step.
+  5: (s) => ({
+    ...s,
+    things: s.things.map((t: Raw) => (t.kind === 'stall' ? { ...t, level: 1, building: null, shop: { shelves: [], goods: {}, box: 0, next: 15, wish: null } } : t)),
   }),
 };
 
