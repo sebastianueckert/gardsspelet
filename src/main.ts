@@ -140,6 +140,8 @@ async function start() {
   // --- fingers ----------------------------------------------------------------------
   let swipeJob: string | null = null;
   let grab = { x: 0, y: 0 };
+  /** The hen under the finger when it landed. She may walk on before it is lifted. */
+  let hen: Animal | undefined;
   const plotAt = (sx: number, sy: number) => { const t = scene.thingAt(scene.toWorld(sx, sy)); return t?.kind === 'plot' ? t : undefined; };
   function sendToPlot(sx: number, sy: number) {
     const t = plotAt(sx, sy);
@@ -156,6 +158,7 @@ async function start() {
   touch(app.canvas, {
     down(x, y) {
       const q = scene.ghost;
+      hen = q ? undefined : scene.henAt(scene.toWorld(x, y));
       if (q) {
         const p = scene.toWorld(x, y), s = sizeOf(q.kind);
         grab = { x: p.x / TILE - q.x, y: p.y / TILE - q.y };
@@ -173,9 +176,8 @@ async function start() {
     zoom: (f, x, y) => scene.zoomBy(f, x, y),
     settle: () => scene.settleZoom(),
     tap(x, y) {
-      const p = scene.toWorld(x, y);
-      const hen = scene.henAt(p), t = scene.thingAt(p);
       if (hen) return ui!.animal(hen);
+      const t = scene.thingAt(scene.toWorld(x, y));
       if (!t) return;
       if (t.kind === 'plot') sendToPlot(x, y);
       else if (t.kind === 'henhouse') {
@@ -187,6 +189,8 @@ async function start() {
       else if (t.kind === 'house') ui!.menu();
     },
     hold(x, y) {
+      // A slow tap on a hen is still a tap, also when she stands by her house or a field.
+      if (hen) return false;
       const t = scene.thingAt(scene.toWorld(x, y));
       if (!t || BUILDINGS[t.kind]?.fixed || scene.ghost) return false;
       navigator.vibrate?.(30);
