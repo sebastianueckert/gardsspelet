@@ -201,7 +201,7 @@ it('the ring of the sheepfold says what can be done', () => {
   run(g, seconds / 2);
   expect(actionsAt(g, t).map((a) => a.no)).toEqual([undefined, 'grass']);
   const autumn = farm(2, { season: 6 });
-  expect(actionsAt(autumn, fold(autumn))[1]).toEqual({ id: 'winterFeed', target: fold(autumn).id, good: 'wheat', amount: 12 });
+  expect(actionsAt(autumn, fold(autumn))[1]).toEqual({ id: 'winterFeed', target: fold(autumn).id, most: 12, uses: { wheat: 12 } });
   for (const a of ['shear', 'winterFeed'] as const) expect(sv.ring[a]).toBeTruthy();
   for (const why of ['noSheep', 'noWool', 'keepsWool', 'grass']) expect(sv.ring.why[why]).toBeTruthy();
 });

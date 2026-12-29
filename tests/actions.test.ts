@@ -93,7 +93,7 @@ it('the stall is filled, emptied of coins, and grants wishes', () => {
   s.shelves = ['egg'];
   expect(short(actionsAt(g, t))).toEqual(['stock noGoods', 'choose']);
   g.stock.egg = 10; s.box = 12;
-  expect(actionsAt(g, t)[0]).toEqual({ id: 'stock', target: 99, coins: 12 });
+  expect(actionsAt(g, t)[0]).toEqual({ id: 'stock', target: 99, coins: 12, uses: { egg: 10 } });
   g.stock.egg = 0;
   expect(short(actionsAt(g, t))).toEqual(['coins', 'choose']);
   s.box = 0; s.goods.egg = 30;
@@ -106,20 +106,22 @@ it('the stall is filled, emptied of coins, and grants wishes', () => {
 
 it('the mill offers its flour and to grind more, and says why not', () => {
   const g = farm(), t = newThing(99, 'mill', 20, 17), m = t.mill!;
+  // The last button is always how much.
+  const ring = (g: GameState, t: Thing, queued: string[] = []) => { const all = actionsAt(g, t, () => queued); expect(all.pop()).toEqual({ id: 'portion', target: 99, amount: 100 }); return all; };
   g.things.push(t);
-  expect(short(actionsAt(g, t))).toEqual(['flour flour noFlour', 'grind wheat millWheat']);
+  expect(short(ring(g, t))).toEqual(['flour flour noFlour', 'grind flour millWheat']);
   g.stock.wheat = 3;
-  expect(short(actionsAt(g, t))[1]).toBe('grind wheat millKeeps');
+  expect(short(ring(g, t))[1]).toBe('grind flour kept');
   g.stock.wheat = 30;
-  expect(actionsAt(g, t)[1]).toEqual({ id: 'grind', target: 99, good: 'wheat', amount: 26 });
-  expect(suggested(actionsAt(g, t), 'wheat')?.id).toBe('grind');
-  expect(short(actionsAt(g, t, () => ['stock']))[1]).toBe('grind wheat busy');
+  expect(ring(g, t)[1]).toEqual({ id: 'grind', target: 99, good: 'flour', amount: 26, most: 26, uses: { wheat: 26 } });
+  expect(suggested(ring(g, t), 'wheat')?.id).toBe('grind');
+  expect(short(ring(g, t, ['stock']))[1]).toBe('grind flour busy');
   m.wheat = 100;
-  expect(short(actionsAt(g, t))).toEqual(['flour flour grinding', 'grind wheat millFull']);
+  expect(short(ring(g, t))).toEqual(['flour flour grinding', 'grind flour millFull']);
   m.flour = 8;
-  expect(suggested(actionsAt(g, t), 'wheat')).toMatchObject({ id: 'flour', amount: 8 });
+  expect(suggested(ring(g, t), 'wheat')).toMatchObject({ id: 'flour', amount: 8 });
   g.stock.flour = capacity(g); m.wheat = 0;
-  expect(short(actionsAt(g, t))).toEqual(['flour flour full', 'grind wheat full']);
+  expect(short(ring(g, t))).toEqual(['flour flour full', 'grind flour full']);
 });
 
 it('everything a girl can be sent to has a ring, and every reason has a text', () => {
@@ -130,7 +132,7 @@ it('everything a girl can be sent to has a ring, and every reason has a text', (
 
 test('the buttons stay on the screen, apart from each other and away from the finger, wherever the thing is', () => {
   const view = { x0: 0, y0: 72, x1: 1280, y1: 800 };
-  for (let n = 1; n <= 6; n++) for (const [w, h] of [[96, 96], [48, 110], [150, 170], [290, 260]]) for (let x = -40; x < 1300; x += 60) for (let y = -40; y < 820; y += 40) {
+  for (let n = 1; n <= 7; n++) for (const [w, h] of [[96, 96], [48, 110], [150, 170], [290, 260]]) for (let x = -40; x < 1300; x += 60) for (let y = -40; y < 820; y += 40) {
     const thing = { x0: x, y0: y, x1: x + w, y1: y + h }, tap = { x: x + w / 2, y: y + h * 0.7 };
     if (tap.x < 0 || tap.x > 1280 || tap.y < 0 || tap.y > 800) continue;
     const spots = ringSpots(n, thing, tap, view), where = `${n} at ${x},${y} size ${w}x${h}`;
