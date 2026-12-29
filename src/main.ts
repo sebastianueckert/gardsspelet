@@ -3,9 +3,9 @@ import '@fontsource/pixelify-sans/latin-600.css';
 import './ui/style.css';
 import { Application } from 'pixi.js';
 import { registerSW } from 'virtual:pwa-register';
-import { BUILDINGS, GOODS, SHOP } from './data/balance';
+import { APPLES, BUILDINGS, GOODS, SHOP } from './data/balance';
 import { sv } from './data/sv';
-import { buy, move, pet, plotJob, rename, sell, shopStatus, tick, type GameEvent } from './core/rules';
+import { applesReady, buy, calendar, fieldsRest, move, pet, plotJob, rename, sell, shopStatus, tick, type GameEvent } from './core/rules';
 import { placeProblem, sizeOf, suggestSpot } from './core/grid';
 import { newGame, type Animal, type GameState } from './core/state';
 import { Store } from './save/store';
@@ -80,7 +80,8 @@ async function start() {
       else if (e.type === 'sown') { const c = scene.center(e.thing); scene.drops(c.x, c.y, 0xf0d58a); }
       else if (e.type === 'full') ui!.toast(sv.full(sv.goods[e.good]));
       else if (e.type === 'hungry') ui!.toast(sv.hungry);
-      else if (e.type === 'season') ui!.toast(sv.newSeason(sv.seasons[e.season], e.year));
+      else if (e.type === 'season') { ui!.toast(sv.newSeason(sv.seasons[e.season], e.year)); ui!.toast(ui!.seasonNews(e.season)[0]); }
+      else if (e.type === 'days') { if (e.days) ui!.toast(sv.days[e.days][1]); }
       else if (e.type === 'coins') { const cart = g.things.find((t) => t.kind === 'cart')!; const c = scene.center(cart.id); scene.burst('icon.coin', 5, c.x, c.y); save(); }
     }
     if (events.length) ui!.redraw();
@@ -148,7 +149,7 @@ async function start() {
   function sendToPlot(sx: number, sy: number) {
     const t = plotAt(sx, sy);
     if (!t) return;
-    const job = plotJob(t);
+    const job = plotJob(g, t);
     // One swipe does one kind of work, so harvesting does not water the neighbours. Sowing goes with harvesting.
     if (job && (job === swipeJob || (swipeJob !== 'water' && job !== 'water'))) task = crew.send(t.id, task);
   }
@@ -170,7 +171,7 @@ async function start() {
         return 'drag';
       }
       const plot = plotAt(x, y);
-      swipeJob = plot ? plotJob(plot) : null;
+      swipeJob = plot ? plotJob(g, plot) : null;
       return plot ? 'swipe' : 'pan';
     },
     drag: (x, y) => { if (scene.ghost) moveGhost(x, y); },
@@ -182,7 +183,13 @@ async function start() {
       if (hen) return ui!.animal(hen);
       const t = scene.thingAt(scene.toWorld(x, y));
       if (!t) return;
-      if (t.kind === 'plot') sendToPlot(x, y);
+      if (t.kind === 'plot') {
+        if (fieldsRest(g) && t.crop && t.crop.left > 0) ui!.toast(sv.fieldRests);
+        sendToPlot(x, y);
+      } else if (t.kind === 'appletree') {
+        if (applesReady(g, t)) crew.send(t.id);
+        else ui!.toast(calendar(g).season === APPLES.season ? sv.applesSoon : sv.applesLater);
+      }
       else if (t.kind === 'henhouse') {
         if (!g.animals.length) ui!.toast(sv.noHens);
         else if (g.animals.some((a) => a.left === 0 || a.left === null)) crew.send(t.id);

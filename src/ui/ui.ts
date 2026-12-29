@@ -1,6 +1,6 @@
-import { GOODS, HEN_COLOURS, SHOP, SEASONS, MAX_TRUST } from '../data/balance';
+import { DRY, GOODS, HEN_COLOURS, MARKETS, SHOP, SEASONS, MAX_TRUST } from '../data/balance';
 import { sv } from '../data/sv';
-import { calendar, capacity, cropUnlocked, hearts, loadValue, shopPrice, shopStatus } from '../core/rules';
+import { calendar, capacity, cropUnlocked, hearts, loadValue, price, shopPrice, shopStatus, specialDays, winterRests } from '../core/rules';
 import type { Animal, GameState } from '../core/state';
 import type { Art } from '../view/art';
 
@@ -36,6 +36,8 @@ export class UI {
   private when = h('span');
   private coins = h('span', { class: 'coins' });
   private sun = h('i', { class: 'daypart' }, h('img', { alt: '' }));
+  /** What is going on now, such as the Christmas market. */
+  private days = h('span', { class: 'days' });
   private catalogueButton: HTMLElement;
   private seeds = h('div', { class: 'seeds' });
   private placeBar = h('div', { class: 'placebar box' });
@@ -53,7 +55,7 @@ export class UI {
     this.catalogueButton = button(sv.catalogue, () => this.catalogue(), 'red');
     this.root.replaceChildren(
       h('div', { class: 'top' },
-        h('div', { class: 'box status' }, this.sun, this.when, h('i', { class: 'line' }), this.icon('icon.coin'), this.coins),
+        h('button', { class: 'box status', 'aria-haspopup': 'dialog', onclick: () => this.seasons() }, this.sun, h('span', { class: 'when' }, this.when, this.days), h('i', { class: 'line' }), this.icon('icon.coin'), this.coins),
         h('div', { class: 'buttons' }, button(sv.storage, () => this.storage()), button(sv.market, () => this.market()), this.catalogueButton, button('≡', () => this.menu(), 'small'))),
       this.toasts, h('div', { class: 'bottom' }, this.hint, this.placeBar, this.seeds));
     this.root.querySelector('.small')!.setAttribute('aria-label', sv.menu);
@@ -68,11 +70,13 @@ export class UI {
 
   /** Called every frame, only touches the page when something changed. */
   refresh() {
-    const c = calendar(this.g);
-    const key = `${c.season}${c.year}|${this.g.coins}|${Math.floor(c.part * 20)}`;
+    const c = calendar(this.g), days = specialDays(this.g);
+    const key = `${days}|${c.season}${c.year}|${this.g.coins}|${Math.floor(c.part * 20)}`;
     if (key !== this.last) {
       this.last = key;
       this.when.textContent = `${sv.seasons[c.season]}, ${sv.year(c.year)}`;
+      this.days.textContent = days ? sv.days[days][0] : '';
+      this.days.hidden = !days;
       this.coins.textContent = num(this.g.coins);
       this.sun.style.setProperty('--part', String(c.part));
       this.sun.dataset.season = c.season;
@@ -117,6 +121,30 @@ export class UI {
   }
   close() { this.sheet?.remove(); this.sheet = null; this.openKind = ''; }
 
+  /** What is special about a season on this farm. */
+  seasonNews(season: string): string[] {
+    const news = [...sv.seasonNews[season]];
+    if (season === 'winter' && winterRests(this.g)) news[0] = sv.winterRest;
+    if (season === DRY.season && calendar(this.g).year >= DRY.everyYears) news.push(sv.summerDry);
+    return news;
+  }
+
+  /** The whole year, so the girls can plan ahead. */
+  seasons() {
+    const now = calendar(this.g).season;
+    this.open('seasons', sv.aboutSeasons, h('div', { class: 'cards' }, ...SEASONS.map((s) => {
+      const market = Object.keys(MARKETS).find((m) => MARKETS[m].season === s);
+      return h('article', { class: `card season ${s === now ? 'now' : ''}`, 'aria-current': s === now && 'true' },
+        this.icon(`icon.season.${s}`, 'big'), h('h3', {}, sv.seasons[s]), ...this.seasonNews(s).map((t) => h('p', {}, t)),
+        market && h('div', { class: 'fair' }, h('b', {}, sv.days[market][0]), h('span', {}, sv.betterPaid),
+          h('div', {}, ...Object.keys(MARKETS[market].prices).map((k) => {
+            const pic = this.icon(GOODS[k].icon, 'big');
+            pic.setAttribute('alt', sv.goods[k]);
+            return pic;
+          }))));
+    })));
+  }
+
   storage() {
     const goods = Object.keys(GOODS).filter((k) => (this.g.stock[k] ?? 0) > 0 || (this.g.made[k] ?? 0) > 0);
     const cap = capacity(this.g);
@@ -148,7 +176,7 @@ export class UI {
       const n = h('b', { class: 'count' });
       draws.push(() => { n.textContent = `${load[k] ?? 0} / ${this.g.stock[k] ?? 0}`; });
       const b = (t: string, f: () => void, label: string) => h('button', { class: 'box step', 'aria-label': `${sv.goods[k]} ${label}`, onclick: f }, t);
-      return h('div', { class: 'row' }, this.icon(GOODS[k].icon, 'big'), h('span', { class: 'grow' }, sv.goods[k], h('small', {}, this.icon('icon.coin'), ` ${GOODS[k].price}`)),
+      return h('div', { class: 'row' }, this.icon(GOODS[k].icon, 'big'), h('span', { class: 'grow' }, sv.goods[k], h('small', {}, this.icon('icon.coin'), ` ${price(this.g, k)}`, price(this.g, k) > GOODS[k].price && h('em', {}, sv.days[specialDays(this.g)!][0]))),
         b('−', () => set(k, (load[k] ?? 0) - 1), '−1'), n, b('+', () => set(k, (load[k] ?? 0) + 1), '+1'),
         h('button', { class: 'box step', onclick: () => set(k, load[k] === this.g.stock[k] ? 0 : this.g.stock[k]) }, sv.loadAll));
     });
@@ -159,18 +187,18 @@ export class UI {
 
   catalogue() {
     const cards = Object.entries(SHOP).map(([id, s]) => {
-      const st = shopStatus(this.g, id), price = shopPrice(this.g, id), [name, text] = sv.shop[id];
+      const st = shopStatus(this.g, id), cost = shopPrice(this.g, id), [name, text] = sv.shop[id];
       const hidden = st === 'later' || st === 'locked';
       let foot: Child;
       if (st === 'soldout') foot = h('p', { class: 'dim' }, sv.soldOut);
       else if (st === 'later') foot = h('p', { class: 'dim' }, sv.notYet(sv.seasons[SEASONS[s.fromSeason % 4]], Math.floor(s.fromSeason / 4) + 1));
       else if (st === 'locked') foot = h('p', { class: 'dim' }, ...Object.entries(s.needs).map(([k, v]) => sv.needs(v, Math.min(v, this.g.made[k] ?? 0), sv.goods[k])));
       else foot = h('button', { class: `box ${st === 'ready' ? 'green' : ''}`, disabled: st !== 'ready', onclick: () => { this.close(); this.act.buy(id); } },
-        this.icon('icon.coin'), ` ${num(price)}`);
+        this.icon('icon.coin'), ` ${num(cost)}`);
       const isNew = !hidden && st !== 'soldout' && !this.g.seen.includes(id);
       const pic = s.gives.kind === 'animal' ? `hen.${HEN_COLOURS[this.g.animals.length % HEN_COLOURS.length]}.idle` : s.icon;
       return h('article', { class: `card ${hidden ? 'shadowed' : ''} ${isNew ? 'new' : ''}` }, h('div', { class: 'pic' }, this.icon(pic, 'art')),
-        h('h3', {}, name), h('p', {}, st === 'poor' ? sv.missing(price - this.g.coins) : text), foot);
+        h('h3', {}, name), h('p', {}, st === 'poor' ? sv.missing(cost - this.g.coins) : text), foot);
     });
     for (const id in sv.coming) cards.push(h('article', { class: 'card shadowed' }, h('div', { class: 'pic q' }, '?'), h('h3', {}, sv.coming[id]), h('p', { class: 'dim' }, sv.comingSoon)));
     this.open('catalogue', sv.catalogue, h('div', { class: 'cards' }, ...cards));

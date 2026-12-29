@@ -955,6 +955,8 @@ def add_trees(at):
         if season in ("spring", "autumn"):
             im = speckled(im, trees.APPLE[season], 420)
         at.add("appletree" + e, im, im.width // 2, im.height - 2, shadow=season in ("summer", "winter"))
+        if season == "autumn":
+            at.add("appletree.picked" + e, speckled(trees.apple_tree(54, season, 1, picked=True), trees.APPLE[season], 420), im.width // 2, im.height - 2)
         if season == "summer":
             wind("appletree", im, im.width // 2, 38, 420)
         for kind, w, h, seed in (("lilac", 34, 30, 1), ("rose", 28, 22, 2)):

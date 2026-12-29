@@ -8,6 +8,8 @@ export interface Thing {
   y: number;
   /** Only plots. */
   crop?: { kind: string; left: number; total: number; watered: boolean } | null;
+  /** Only apple trees: the time when they were last picked, null = never. */
+  picked?: number | null;
 }
 export interface Animal {
   id: number;
@@ -47,7 +49,7 @@ export function newGame(): GameState {
   return {
     time: 0,
     coins: START.coins,
-    things: START.things.map((t) => ({ id: nextId++, ...t, ...(t.kind === 'plot' ? { crop: null } : {}) })),
+    things: START.things.map((t) => ({ id: nextId++, ...t, ...(t.kind === 'plot' ? { crop: null } : t.kind === 'appletree' ? { picked: null } : {}) })),
     animals: [],
     stock: {}, made: {}, bought: {}, earned: 0, seen: [],
     cart: null,

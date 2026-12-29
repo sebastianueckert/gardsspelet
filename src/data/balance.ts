@@ -9,12 +9,47 @@ export const SEASONS = ['spring', 'summer', 'autumn', 'winter'] as const;
 export type Season = (typeof SEASONS)[number];
 export const SEASON_SECONDS = 300;
 
+/**
+ * How fast crops grow in each season, 1 = the time in CROPS. `all` counts for every crop without its own number.
+ * Every season gives something special, so a slow winter is made up for by a quick spring.
+ */
+export const GROWTH: Record<Season, Record<string, number>> = {
+  spring: { all: 1.25 },
+  summer: { all: 1, flower: 1.25 },
+  autumn: { all: 1 },
+  winter: { all: 0.6 },
+};
+/** Extra goods from every harvested plot. */
+export const HARVEST_EXTRA: Partial<Record<Season, Record<string, number>>> = { autumn: { wheat: 1, carrot: 1 } };
+/** Apple trees carry fruit in this season. New apples ripen after a while. */
+export const APPLES = { season: 'autumn' as Season, good: 'apple', yield: 4, seconds: 75 };
+/** Animals like company in winter: petting counts this many times. */
+export const WINTER_PET = 2;
+
+/** Good days at the market. `from` and `to` are parts of the season, `prices` replace the usual ones. */
+export interface Market { season: Season; from: number; to: number; prices: Record<string, number> }
+export const MARKETS: Record<string, Market> = {
+  midsummer: { season: 'summer', from: 0.35, to: 0.75, prices: { flower: 12 } },
+  harvest: { season: 'autumn', from: 0.5, to: 0.9, prices: { wheat: 3, carrot: 7, apple: 6 } },
+  christmas: { season: 'winter', from: 0.2, to: 0.6, prices: { wheat: 3, egg: 9, apple: 8 } },
+};
+/** Every second summer, never the first, ends with dry weather. Plots without water grow slowly then, nothing withers. */
+export const DRY = { season: 'summer' as Season, from: 0.75, to: 1, everyYears: 2, growth: 0.5 };
+
+/**
+ * In a full winter the fields rest under the snow until spring. It needs work to do indoors, so it only comes
+ * from this year on and when one of these shop items is owned. Add the mill, the oven and so on when they are built.
+ */
+export const FULL_WINTER_FROM_YEAR = 2;
+export const INDOOR_WORK: string[] = [];
+
 export interface Good { price: number; icon: string }
 export const GOODS: Record<string, Good> = {
   wheat: { price: 2, icon: 'icon.wheat' },
   carrot: { price: 5, icon: 'icon.carrot' },
   flower: { price: 8, icon: 'icon.flower' },
   egg: { price: 6, icon: 'icon.egg' },
+  apple: { price: 4, icon: 'icon.apple' },
 };
 
 export interface Crop { seconds: number; yield: number; needs?: string }

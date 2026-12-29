@@ -1,6 +1,7 @@
 import {
-  ANIMALS, CART_SECONDS, CROPS, FIRST_CROP_SECONDS, FULL_TRUST_BONUS_EVERY, GOODS, HEN_COLOURS, MAX_TRUST, PET_REST,
-  SEASONS, SEASON_SECONDS, SHOP, STALL_BONUS, STORAGE_BARN, STORAGE_BASE, TRUST_FEED, TRUST_PER_HEART, TRUST_PET, WATER_BONUS,
+  ANIMALS, APPLES, CART_SECONDS, CROPS, DRY, FIRST_CROP_SECONDS, FULL_TRUST_BONUS_EVERY, FULL_WINTER_FROM_YEAR, GOODS, GROWTH,
+  HARVEST_EXTRA, HEN_COLOURS, INDOOR_WORK, MARKETS, MAX_TRUST, PET_REST,
+  SEASONS, SEASON_SECONDS, SHOP, STALL_BONUS, STORAGE_BARN, STORAGE_BASE, TRUST_FEED, TRUST_PER_HEART, TRUST_PET, WATER_BONUS, WINTER_PET,
   type Season,
 } from '../data/balance';
 import { placeProblem, sizeOf, standing } from './grid';
@@ -14,7 +15,9 @@ export type GameEvent =
   | { type: 'full'; good: string }
   | { type: 'hungry' }
   | { type: 'coins'; amount: number }
-  | { type: 'season'; season: Season; year: number };
+  | { type: 'season'; season: Season; year: number }
+  /** Good days at the market or dry weather begin, null = they are over. */
+  | { type: 'days'; days: string | null };
 
 const add = (r: Record<string, number>, k: string, n: number) => { r[k] = (r[k] ?? 0) + n; };
 
@@ -23,6 +26,31 @@ export const calendar = (g: GameState) => {
   const i = seasonIndex(g);
   return { season: SEASONS[i % 4], year: Math.floor(i / 4) + 1, part: (g.time % SEASON_SECONDS) / SEASON_SECONDS };
 };
+
+/** What is going on right now: the id of a market in MARKETS, 'dry' or null. */
+export function specialDays(g: GameState): string | null {
+  const c = calendar(g);
+  const now = (d: { season: Season; from: number; to: number }) => d.season === c.season && c.part >= d.from && c.part < d.to;
+  for (const id in MARKETS) if (now(MARKETS[id])) return id;
+  return now(DRY) && c.year % DRY.everyYears === 0 ? 'dry' : null;
+}
+/** What the village pays for a good today. */
+export const price = (g: GameState, good: string): number => MARKETS[specialDays(g) ?? '']?.prices[good] ?? GOODS[good]?.price ?? 0;
+
+/** Do the fields rest in the winter that is here, or in the next one? Settled when the snow comes, so nothing changes half way. */
+export function winterRests(g: GameState): boolean {
+  const c = calendar(g);
+  if (c.season === 'winter') return !!g.flags.fullWinter;
+  return c.year >= FULL_WINTER_FROM_YEAR && INDOOR_WORK.some((i) => has(g, i));
+}
+export const fieldsRest = (g: GameState) => calendar(g).season === 'winter' && winterRests(g);
+
+/** How fast a plot grows now. 1 is the usual speed, 0 is waiting for spring. */
+export function growth(g: GameState, crop: { kind: string; watered: boolean }): number {
+  if (fieldsRest(g)) return 0;
+  const speed = GROWTH[calendar(g).season];
+  return (speed[crop.kind] ?? speed.all) * (specialDays(g) === 'dry' && !crop.watered ? DRY.growth : 1);
+}
 
 export const has = (g: GameState, item: string) => (g.bought[item] ?? 0) > 0;
 export const capacity = (g: GameState) => (has(g, 'barn') ? STORAGE_BARN : STORAGE_BASE);
@@ -33,10 +61,16 @@ export const cropUnlocked = (g: GameState, crop: string) => !!CROPS[crop] && (!C
 /** Moves the clock. Only called while the game is open. */
 export function tick(g: GameState, dt: number): GameEvent[] {
   const ev: GameEvent[] = [];
-  const before = seasonIndex(g);
+  const before = seasonIndex(g), daysBefore = specialDays(g), restsNext = winterRests(g);
   g.time += dt;
-  if (seasonIndex(g) !== before) { const c = calendar(g); ev.push({ type: 'season', season: c.season, year: c.year }); }
-  for (const t of g.things) if (t.crop && t.crop.left > 0) t.crop.left = Math.max(0, t.crop.left - dt);
+  if (seasonIndex(g) !== before) {
+    const c = calendar(g);
+    if (c.season === 'winter') g.flags.fullWinter = restsNext;
+    ev.push({ type: 'season', season: c.season, year: c.year });
+  }
+  const days = specialDays(g);
+  if (days !== daysBefore) ev.push({ type: 'days', days });
+  for (const t of g.things) if (t.crop && t.crop.left > 0) t.crop.left = Math.max(0, t.crop.left - dt * growth(g, t.crop));
   for (const a of g.animals) {
     if (a.left !== null && a.left > 0) a.left = Math.max(0, a.left - dt);
     if (a.petRest > 0) a.petRest = Math.max(0, a.petRest - dt);
@@ -77,14 +111,13 @@ export function workPlot(g: GameState, id: number, seed: string | null): GameEve
   }
   const c = plot.crop;
   if (c.left > 0) {
-    if (c.watered) return [];
+    if (c.watered || fieldsRest(g)) return [];
     c.watered = true;
     c.left *= 1 - WATER_BONUS;
     return [{ type: 'watered', thing: id }];
   }
-  const crop = CROPS[c.kind];
-  const amount = Math.min(crop.yield, room(g, c.kind));
-  if (amount < crop.yield) return [{ type: 'full', good: c.kind }];
+  const amount = CROPS[c.kind].yield + (HARVEST_EXTRA[calendar(g).season]?.[c.kind] ?? 0);
+  if (room(g, c.kind) < amount) return [{ type: 'full', good: c.kind }];
   add(g.stock, c.kind, amount);
   add(g.made, c.kind, amount);
   const ev: GameEvent[] = [{ type: 'gain', good: c.kind, amount, thing: id }];
@@ -94,10 +127,34 @@ export function workPlot(g: GameState, id: number, seed: string | null): GameEve
 }
 
 /** What tapping a plot would do right now. Null means nothing to do. */
-export function plotJob(plot: Thing): 'sow' | 'water' | 'harvest' | null {
+export function plotJob(g: GameState, plot: Thing): 'sow' | 'water' | 'harvest' | null {
   if (!plot.crop) return 'sow';
   if (plot.crop.left <= 0) return 'harvest';
-  return plot.crop.watered ? null : 'water';
+  return plot.crop.watered || fieldsRest(g) ? null : 'water';
+}
+
+export const applesReady = (g: GameState, tree: Thing) =>
+  calendar(g).season === APPLES.season && (tree.picked == null || g.time - tree.picked >= APPLES.seconds);
+
+export function pickApples(g: GameState, id: number): GameEvent[] {
+  const tree = g.things.find((t) => t.id === id && t.kind === 'appletree');
+  if (!tree || !applesReady(g, tree)) return [];
+  if (room(g, APPLES.good) < APPLES.yield) return [{ type: 'full', good: APPLES.good }];
+  add(g.stock, APPLES.good, APPLES.yield);
+  add(g.made, APPLES.good, APPLES.yield);
+  tree.picked = g.time;
+  return [{ type: 'gain', good: APPLES.good, amount: APPLES.yield, thing: id }];
+}
+
+/** What the farmer would do at a thing right now, null means nothing. */
+export function jobAt(g: GameState, t: Thing): 'sow' | 'water' | 'harvest' | 'feed' | null {
+  if (t.kind === 'plot') return plotJob(g, t);
+  if (t.kind === 'appletree') return applesReady(g, t) ? 'harvest' : null;
+  return 'feed';
+}
+export function workAt(g: GameState, t: Thing, seed: string | null): GameEvent[] {
+  if (t.kind === 'plot') return workPlot(g, t.id, seed);
+  return t.kind === 'appletree' ? pickApples(g, t.id) : workHome(g, t.id);
 }
 
 /** Collects from every animal of the house and feeds the hungry ones. */
@@ -139,7 +196,7 @@ export function workHome(g: GameState, id: number): GameEvent[] {
 export function pet(g: GameState, id: number): boolean {
   const a = g.animals.find((x) => x.id === id);
   if (!a || a.petRest > 0) return false;
-  a.trust += TRUST_PET;
+  a.trust += TRUST_PET * (calendar(g).season === 'winter' ? WINTER_PET : 1);
   a.petRest = PET_REST;
   return true;
 }
@@ -151,7 +208,7 @@ export function rename(g: GameState, id: number, name: string): void {
 
 export function loadValue(g: GameState, load: Record<string, number>): number {
   let v = 0;
-  for (const k in load) v += (GOODS[k]?.price ?? 0) * load[k];
+  for (const k in load) v += price(g, k) * load[k];
   return Math.round(v * (has(g, 'stall') ? 1 + STALL_BONUS : 1));
 }
 
@@ -187,7 +244,7 @@ const stepAside = (g: GameState) => { for (const f of g.farmers) Object.assign(f
 /** Buys an item. Buildings need the place where they should stand. */
 export function buy(g: GameState, item: string, at?: { x: number; y: number }): Thing | Animal | true | null {
   if (shopStatus(g, item) !== 'ready') return null;
-  const gives = SHOP[item].gives, price = shopPrice(g, item);
+  const gives = SHOP[item].gives, cost = shopPrice(g, item);
   let result: Thing | Animal | true = true;
   if (gives.kind === 'building') {
     if (!at || placeProblem(g, gives.id, at.x, at.y)) return null;
@@ -205,7 +262,7 @@ export function buy(g: GameState, item: string, at?: { x: number; y: number }): 
     g.animals.push(a);
     result = a;
   }
-  g.coins -= price;
+  g.coins -= cost;
   add(g.bought, item, 1);
   return result;
 }

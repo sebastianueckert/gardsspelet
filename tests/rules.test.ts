@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { newGame, type GameState } from '../src/core/state';
-import { buy, calendar, hearts, pet, sell, shopPrice, shopStatus, tick, workHome, workPlot } from '../src/core/rules';
-import { findPath, placeProblem, suggestSpot, workSpots } from '../src/core/grid';
+import { buy, calendar, hearts, move, pet, sell, shopPrice, shopStatus, tick, workHome, workPlot } from '../src/core/rules';
+import { findPath, placeProblem, suggestSpot, thingAt, workSpots } from '../src/core/grid';
 import { GOODS, SHOP } from '../src/data/balance';
 
 const plots = (g: GameState) => g.things.filter((t) => t.kind === 'plot');
@@ -87,7 +87,18 @@ describe('market and shop', () => {
 describe('the grid', () => {
   it('lets the farmer reach everything at the start', () => {
     const g = newGame();
-    for (const t of g.things) expect(findPath(g.things, g.farmer, workSpots(t)), t.kind).not.toBeNull();
+    for (const t of g.things) expect(findPath(g.things, g.farmers[0], workSpots(t)), t.kind).not.toBeNull();
+  });
+  it('lets a girl step aside when something is put where she stands', () => {
+    const g = newGame(), house = g.things.find((t) => t.kind === 'henhouse')!;
+    const [a, b] = g.farmers;
+    a.x = 15; a.y = 12; b.x = 24; b.y = 9;
+    expect(placeProblem(g, 'henhouse', 14, 11, house.id)).toBeNull();
+    expect(move(g, house.id, 14, 11)).toBe(true);
+    expect(thingAt(g, a.x, a.y)).toBeUndefined();
+    expect(Math.hypot(a.x - 15, a.y - 12)).toBeLessThan(3);
+    expect([b.x, b.y]).toEqual([24, 9]);
+    for (const f of g.farmers) for (const t of g.things) expect(findPath(g.things, f, workSpots(t)), t.kind).not.toBeNull();
   });
   it('refuses to lock something in', () => {
     const g = newGame();
@@ -120,8 +131,9 @@ it('year 1 keeps a relaxed player buying', () => {
     }
     if (!busy) {
       const ps = plots(g), ready = ps.filter((p) => !p.crop || p.crop.left === 0).slice(0, 4);
-      ready.forEach((p) => workPlot(g, p.id, g.bought.carrots && ps.indexOf(p) % 4 === 1 ? 'carrot' : g.bought.flowers && ps.indexOf(p) % 4 === 3 ? 'flower' : null));
-      busy = ready.length > 0;
+      const done = ready.flatMap((p) => workPlot(g, p.id, g.bought.carrots && ps.indexOf(p) % 4 === 1 ? 'carrot' : g.bought.flowers && ps.indexOf(p) % 4 === 3 ? 'flower' : null));
+      // A full storage is no work: time to sell.
+      busy = done.some((e) => e.type !== 'full');
     }
     if (!busy && !g.cart) {
       const load = { ...g.stock, wheat: Math.max(0, (g.stock.wheat ?? 0) - 8) };

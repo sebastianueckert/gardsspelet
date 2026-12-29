@@ -102,9 +102,9 @@ def spruce(h, season="summer", seed=0):
     return Image.fromarray(a)
 
 
-def apple_tree(h=50, season="summer", seed=1):
+def apple_tree(h=50, season="summer", seed=1, picked=False):
     if season != "winter":
-        im = tree(h, APPLE[season], {"spring": 0, "summer": 10, "autumn": 22}[season], seed)
+        im = tree(h, APPLE[season], 0 if picked else {"spring": 0, "summer": 10, "autumn": 22}[season], seed)
         return im
     r, w = RNG(seed), int(h * 0.95) + 4
     s = Cv(w, h + 4)

@@ -1,6 +1,6 @@
 import { CART_SECONDS } from '../data/balance';
 import { findPath, isOpen, sizeOf, thingAt, workSpots, type Point } from '../core/grid';
-import { plotJob, workHome, workPlot, type GameEvent } from '../core/rules';
+import { jobAt, workAt, type GameEvent } from '../core/rules';
 import type { FarmerState, GameState, Thing } from '../core/state';
 
 const SPEED = 7; // squares per second
@@ -123,7 +123,7 @@ export class Girl extends Walker {
       return;
     }
     // Something was built where she stood: the rules have already given her another square.
-    if (!this.path.length && far(this, this.at) > 1.5) { this.path = [{ x: this.at.x, y: this.at.y }]; this.speed = SPEED; this.action = 'walk'; }
+    if (!this.path.length && far(this, this.at) > 0.5) { this.path = [{ x: this.at.x, y: this.at.y }]; this.speed = SPEED; this.action = 'walk'; }
     if (this.walk(dt, (p) => { this.at.x = Math.round(p.x); this.at.y = Math.round(p.y); })) this.arrive();
   }
 }
@@ -166,8 +166,8 @@ export class Crew {
   }
 
   thing(id: number) { return this.g.things.find((t) => t.id === id); }
-  job(t: Thing) { return t.kind === 'plot' ? plotJob(t) : 'feed'; }
-  done(t: Thing) { this.emit(t.kind === 'plot' ? workPlot(this.g, t.id, this.seed()) : workHome(this.g, t.id)); }
+  job(t: Thing) { return jobAt(this.g, t); }
+  done(t: Thing) { this.emit(workAt(this.g, t, this.seed())); }
 
   /** Everything that has been tapped and is not done yet. */
   get ids(): number[] { return [...this.girls.flatMap((q) => q.task?.ids ?? []), ...this.waiting.flatMap((t) => t.ids)]; }
