@@ -256,6 +256,43 @@ def flower(p, stage, r):
 CROPS = {"wheat": (wheat, "#f3c95c"), "carrot": (carrot, "#e2c597"), "flower": (flower, "#f4f0ea")}
 
 
+def droop(im, limp):
+    """Thirsty plants: every row of them sinks together and leans over, and loses its green. limp is 1 for thirsty, 2 for withered."""
+    a = np.asarray(im).astype(np.float32)
+    h, w = a.shape[:2]
+    out = np.zeros_like(a)
+    pitch, low = 11, (0.72, 0.5)[limp - 1]
+    # Bands from the back to the front, so that the front rows cover the ones behind.
+    for top in range(-pitch + (h - 2) % pitch, h, pitch):
+        base = top + pitch
+        for q in range(pitch, -1, -1):  # height above the ground of this band
+            y, to = base - q, base - int(round(q * low))
+            if not (0 <= y < h and 0 <= to < h):
+                continue
+            lean = int(round((q / pitch) ** 2 * (2, 4)[limp - 1]))
+            row = np.roll(a[y], lean, axis=0)
+            row[:lean] = 0
+            solid = row[:, 3] > 0
+            out[to][solid] = row[solid]
+    rgb, grey = out[..., :3], out[..., :3].mean(-1, keepdims=True)
+    straw = np.array((206, 178, 104) if limp == 1 else (168, 128, 82), np.float32) * (0.35 + grey / 190)
+    k = (0.35, 0.72)[limp - 1]
+    out[..., :3] = np.clip(rgb * (1 - k) + straw * k, 0, 255)
+    return Image.fromarray(out.astype(np.uint8))
+
+
+def cracked(im):
+    """Dry soil with cracks in it."""
+    a, r = np.array(im).astype(np.float32), np.random.default_rng(12)
+    a[..., :3] = np.clip(a[..., :3] * 1.1 + (12, 8, 2), 0, 255)
+    for _ in range(15):
+        x, y = r.integers(4, T - 5), r.integers(4, T - 5)
+        for _ in range(r.integers(5, 12)):
+            a[y, x, :3] *= 0.55
+            x, y = int(np.clip(x + r.integers(-1, 2), 2, T - 3)), int(np.clip(y + r.integers(0, 2) * r.choice((1, 1, -1)), 2, T - 3))
+    return Image.fromarray(a.astype(np.uint8))
+
+
 def crop(kind, stage, seed):
     p, r = Plot(), np.random.default_rng(seed)
     draw, seed_colour = CROPS[kind]
@@ -339,6 +376,8 @@ def build():
         end = "" if season == "summer" else "." + season
         at.tile(f"soil.dry{end}", soil(False, season))
         at.tile(f"soil.wet{end}", soil(True, season))
+        if season == "summer":
+            at.tile("soil.cracked", cracked(soil(False, season)))
         for v in range(4):
             at.add(f"tuft.{v}{end}", tuft(STRAW if season == "winter" else GRASS[season], v))
         if season == "summer":  # places in the lake where the glint animation fits
@@ -356,6 +395,10 @@ def build():
             im = crop(kind, stage, 3)
             foot = (im.width // 2, im.height - 2)
             at.add(name, im, *foot)
+            if stage >= 1:
+                if stage < 4:
+                    at.add(name + ".thirsty", droop(im, 1), *foot)
+                at.add(name + ".withered", droop(im, 2), *foot)
             if stage >= 2:
                 for f in range(1, 4):
                     at.add(f"{name}.sway.{f}", sway(im, f), *foot)

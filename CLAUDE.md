@@ -6,6 +6,7 @@ A calm farming game in Swedish for two children, 8 and 11, on a Pixel Tablet. Of
 - `src/core/` the rules, no graphics, no browser. `tick()` moves time, the other functions are what the farmer does.
   Animals that graze (`grazes` in `ANIMALS`, now the sheep and the cows) need no feed until winter; then they eat from the `manger` of their house. What is said about each kind is in `sv.animals`. Lambs and calves are born in spring (`LAMBS`, `CALVES`).
   Every change of `stock` needs a `stock` event (`store()` in `rules.ts`), so that the farm screen can show where goods go (`src/ui/stock.ts`).
+  Small setbacks: `TROUBLE`, `DRY` and `ILL`. At most one in a season, from year 2, never in winter; what goes wrong waits until it is put right. Tests that let seasons pass need the dice `calm`.
 - `src/save/` versioned saves, spare copies, backups, export
 - `src/view/` drawing (PixiJS), the animals, the two girls who share the work (`farmer.ts`), what the hearts of the hens lead to (`bond.ts`), the neighbours who buy at the stall and fetch sold animals (`neighbours.ts`), fingers. `src/ui/` menus (plain HTML), with the catalogue in `book.ts`. A new shop item needs a `section`; what is on which page is in `src/core/catalogue.ts`
 - A tap on a field, henhouse, trough, apple tree, stall, mill or bakehouse opens a ring of buttons (`src/ui/ring.ts`). What it offers, what is highlighted for the second tap and why something is not possible: `src/core/actions.ts`. A new thing with work to do needs its actions there. Swiping over fields works without the ring.
@@ -21,5 +22,5 @@ A calm farming game in Swedish for two children, 8 and 11, on a Pixel Tablet. Of
 - Raise `version` in `package.json` for every release. A new version makes a backup before it touches the save.
 
 ## Rules of the game
-- Relaxing: nothing withers in year 1, animals never die, trust never falls, time stands still while the game is closed.
+- Relaxing: no setbacks in year 1, neglected plants only give a smaller harvest, animals never die, trust never falls, time stands still while the game is closed.
 - Texts are Swedish, short and right for an 8-year-old. No personal names or family details in this public repository.

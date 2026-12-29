@@ -1,4 +1,4 @@
-import { ANIMALS, BROOD, COMPANIONS, CROPS, DRY, GOODS, homeOf, HOUSES, MARKETS, RARE, SHOP, SEASONS, MAX_TRUST } from '../data/balance';
+import { ANIMALS, BROOD, COMPANIONS, CROPS, DRY, GOODS, homeOf, HOUSES, ILL, MARKETS, RARE, SHOP, SEASONS, MAX_TRUST } from '../data/balance';
 import { sv, type AnimalWords } from '../data/sv';
 import { canWish, entries, isNew, isSecret, news, savingFor, sections, type Entry } from '../core/catalogue';
 import { animalPrice, calendar, capacity, clutch, feedNeeded, feedRounds, fieldsRest, hearts, houseStatus, houseStep, lambRoom, living, loadValue, nextColour, places, price, room, sale, salesOf, seedReserve, shearable, specialDays, stallPrice, winterFeed, winterRests, wishReady } from '../core/rules';
@@ -32,6 +32,8 @@ export interface Actions {
   pet(id: number): boolean;
   /** The girls have shorn a sheep or milked a cow themselves. */
   shear(id: number): boolean;
+  /** Gives a poorly animal its medicine. */
+  nurse(id: number): boolean;
   /** The answer to a hen who would like to sit on her eggs. */
   letSit(id: number, yes: boolean): void;
   rename(id: number, name: string): void;
@@ -423,7 +425,8 @@ export class UI {
     }, sv.suggest);
     const heartRow = h('div', { class: 'hearts', hidden: proud });
     const text = chick && young ? young : words;
-    const say = h('p', {}, a.petRest > 0 && !proud ? text.rest : text.hint);
+    const ill = !!a.ill, restHint = () => (a.ill?.cared ? sv.ill.given : sv.ill.hint);
+    const say = h('p', {}, ill ? restHint() : a.petRest > 0 && !proud ? text.rest : text.hint);
     const does = h('div', { class: 'does', hidden: proud || chick });
     const drawHearts = () => {
       const n = hearts(a), now = words.hearts?.[n], next = words.hearts?.[n + 1];
@@ -437,11 +440,17 @@ export class UI {
     let happy = 0, step = 0, shearing = false;
     const live = () => {
       if (!pic.isConnected && step) return;
+      // Poorly or well again while the girls look at her.
+      if (ill !== !!a.ill) return this.animal(a);
       if (shearing) { setTimeout(live, 200); return; }
-      const anim = this.art.anim(`${look}.close.${happy-- > 0 ? (proud ? 'flap' : 'happy') : 'idle'}`);
+      const anim = this.art.anim(`${look}.close.${happy-- > 0 || ill ? (proud ? 'flap' : 'happy') : 'idle'}`);
+      if (a.ill) { nursing.hidden = !a.ill.cared; gauge.style.width = `${Math.max(0, Math.min(1, 1 - a.ill.left / ILL.rest)) * 100}%`; }
       pic.setAttribute('src', this.art.url(anim.ids[step++ % anim.ids.length]));
-      setTimeout(live, anim.ms);
+      setTimeout(live, ill ? 600 : anim.ms);
     };
+    /** How far she is on the way to being well. */
+    const gauge = h('i'), nursing = h('div', { class: 'news', hidden: true }, h('p', {}, sv.ill.rests), h('span', { class: 'bar' }, gauge));
+    if (ill) pic.classList.add('ill');
     live();
     const stage = h('div', { class: 'stage' }, pic);
     let way = 0, no = Math.floor(Math.random() * (words.no?.length ?? 1)), upset = false;
@@ -465,19 +474,19 @@ export class UI {
       happy = 8;
       const before = hearts(a);
       if (this.act.pet(a.id)) {
-        say.textContent = hearts(a) > before && !chick ? sv.newHeart : text.happy;
+        say.textContent = hearts(a) > before && !chick ? sv.newHeart : ill ? sv.ill.better : text.happy;
         for (let i = 0; i < 5; i++) {
           const heart = this.icon('icon.heart', 'float');
           heart.style.cssText = `left:${20 + i * 14}%;animation-delay:${i * 90}ms`;
           stage.append(heart);
           setTimeout(() => heart.remove(), 1700);
         }
-      } else if (say.textContent !== text.happy && say.textContent !== sv.newHeart) say.textContent = text.rest;
+      } else if (!ill && say.textContent !== text.happy && say.textContent !== sv.newHeart) say.textContent = text.rest;
       drawHearts();
     });
     const milk = ANIMALS[a.kind]?.good === 'milk', own = milk ? sv.milking : sv.shear;
     /** By hand: the wool falls off where the finger goes, or the milk squirts into the pail. */
-    const cut = h('button', { class: 'box shears', hidden: naming || !shearable(this.g, a), onclick: () => {
+    const cut = h('button', { class: 'box shears', hidden: naming || ill || !shearable(this.g, a), onclick: () => {
       const { good, yield: n } = ANIMALS[a.kind];
       if (room(this.g, good) < n) return this.toast(sv.full(sv.goods[good]));
       shearing = true;
@@ -492,10 +501,15 @@ export class UI {
       };
       if (milk) this.pail(stage, done); else this.fleece(stage, pic, look, done);
     } }, this.icon(milk ? 'icon.pail' : 'icon.shears'), ` ${own.start}`);
+    const care = h('button', { class: 'box green shears', hidden: !ill || a.ill!.cared, onclick: () => {
+      if (!this.act.nurse(a.id)) return;
+      care.hidden = true; nursing.hidden = false;
+      say.textContent = sv.ill.given;
+    } }, this.icon('icon.medicine'), ` ${sv.ill.give}`);
     this.open('animal', naming ? words.naming : a.name || noName, h('div', { class: 'two' }, stage,
-      h('div', { class: 'col' }, h('div', { class: 'naming' }, input, suggest), heartRow, does, say, cut, this.familyNews(a), h('div', { class: 'ends' },
-        !(a.broody && clutch(this.g)) && h('button', { class: 'box green', onclick: () => this.close() }, sv.done),
-        !naming && a.grow === null && h('button', { class: 'box', onclick: () => this.sellAnimal(a) }, sv.sale.open)))));
+      h('div', { class: 'col' }, h('div', { class: 'naming' }, input, suggest), heartRow, !ill && does, say, care, cut, ill ? nursing : this.familyNews(a), h('div', { class: 'ends' },
+        !(a.broody && clutch(this.g)) && h('button', { class: `box ${ill ? '' : 'green'}`, onclick: () => this.close() }, sv.done),
+        !naming && !ill && a.grow === null && h('button', { class: 'box', onclick: () => this.sellAnimal(a) }, sv.sale.open)))));
   }
   private closeClass(a: Animal) { return `closeup ${ageOf(a) === 'chick' ? ({ hen: 'chick', sheep: 'lamb', cow: 'calf' }[a.kind] ?? '') : a.kind}`; }
 
@@ -564,7 +578,7 @@ export class UI {
     const words = sv.sale, own = this.words(a).sale, can = sale(this.g, a), title = words.ask(a.name || own.ask);
     const pic = this.icon(`${animalPicture(a, true)}.close`, this.closeClass(a));
     const ask = (...body: Child[]) => this.open('sale', title, h('div', { class: 'two' }, h('div', { class: 'stage' }, pic), h('div', { class: 'col' }, ...body)));
-    if (can !== 'ok') return ask(h('p', {}, a.brood ? words.eggs : own.family), h('button', { class: 'box green', onclick: () => this.close() }, sv.done));
+    if (can !== 'ok') return ask(h('p', {}, can === 'ill' ? sv.ill.stays : a.brood ? words.eggs : own.family), h('button', { class: 'box green', onclick: () => this.close() }, sv.done));
     ask(h('p', {}, own.home), RARE[a.kind]?.includes(a.colour) && h('p', {}, words.rare),
       h('p', { class: 'pays' }, this.icon('icon.coin'), ` ${words.pays(animalPrice(a))}`), !!ANIMALS[a.kind] && hearts(a) < MAX_TRUST && h('p', { class: 'dim' }, words.hearts),
       h('button', { class: 'box green', onclick: () => this.close() }, own.keep),

@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { newGame, type Thing } from '../src/core/state';
-import { foldCalls, mangerFill, winterFeed, workFold, applesReady, feedRounds, fieldsRest, millCalls, workMill, chooseRecipe, ovenCalls, ovenFill, recipes, workOven, fillTrough, feedNeeded, homeCalls, troughCalls, buy, chooseGood, grantWish, houseStatus, improve, letSit, loadValue, nextStep, pickApples, price, room, seedReserve, sell, shopStatus, stallCalls, tick, wishReady, workHome, workPlot, workStall } from '../src/core/rules';
+import { nurse, pet, thirsty, foldCalls, mangerFill, winterFeed, workFold, applesReady, feedRounds, fieldsRest, millCalls, workMill, chooseRecipe, ovenCalls, ovenFill, recipes, workOven, fillTrough, feedNeeded, homeCalls, troughCalls, buy, chooseGood, grantWish, houseStatus, improve, letSit, loadValue, nextStep, pickApples, price, room, seedReserve, sell, shopStatus, stallCalls, tick, wishReady, workHome, workPlot, workStall } from '../src/core/rules';
 import { growSpot, suggestSpot } from '../src/core/grid';
 import { SHOP } from '../src/data/balance';
 
@@ -10,6 +10,7 @@ const YEAR = 1200;
  * A player on the real rules, who does everything soon after it is ready and always buys the cheapest thing.
  * Work is done when half of the fields are ready or the henhouse or the trough calls, or after a few seconds.
  * The best goods lie in the stall, and a girl goes there when it calls.
+ * Poorly animals are nursed and thirsty plants watered, and the sprinkler and the medicine cabinet come after the bakehouse.
  * With `chicks` a cock is bought, and from then on every hen is hatched instead of bought.
  * Small things decide when something is bought, so one run says little: `run` changes the neighbours and the patience.
  * The mill and the bakehouse come before the sheep, or whatever is cheapest with `sheepFirst`.
@@ -17,7 +18,7 @@ const YEAR = 1200;
  */
 function play(years: number, fields: number, water: boolean, chicks: boolean, run: number, sheepFirst = false) {
   const PATIENCE = 6 + (run % 5);
-  let seed = run * 7919, stallTaps = 0, millTaps = 0, foldTaps = 0, ovenTaps = 0, cowTaps = 0;
+  let seed = run * 7919, stallTaps = 0, millTaps = 0, foldTaps = 0, ovenTaps = 0, cowTaps = 0, troubles = 0;
   const dice = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const g = newGame(), bought: [number, string][] = [], earned: number[] = [], jobs: number[] = [];
   let henTaps = 0, fieldsSince = Infinity;
@@ -28,13 +29,18 @@ function play(years: number, fields: number, water: boolean, chicks: boolean, ru
     const rank = (w: { name: string; cost: number }) => (w.name === 'seeddrill' ? 0 : w.cost);
     const open = (s: string) => s === 'ready' || s === 'poor';
     const wishes = [
-      ...Object.keys(SHOP).filter((i) => open(shopStatus(g, i)) && !(i === 'cock' && !chicks) && !(i === 'hen' && g.bought.cock) && !(i === 'sheep' && g.bought.ram) && !(i === 'sheepfold' && !sheepFirst && !g.bought.bakery) && !(i === 'plot' && (g.bought.plot ?? 0) >= fields))
+      ...Object.keys(SHOP).filter((i) => open(shopStatus(g, i)) && !(i === 'cock' && !chicks) && !(i === 'hen' && g.bought.cock) && !(i === 'sheep' && g.bought.ram) && !(i === 'sheepfold' && !sheepFirst && !g.bought.bakery) && !(['sprinkler', 'medicine'].includes(i) && !g.bought.bakery) && !(i === 'plot' && (g.bought.plot ?? 0) >= fields))
         .map((i) => ({ name: i, cost: SHOP[i].cost, get: () => { const { kind, id } = SHOP[i].gives as { kind: string; id: string }; return buy(g, i, kind === 'building' ? spot(id) : undefined); } })),
       ...g.things.filter((t) => open(houseStatus(g, t))).map((t) => ({ name: `${t.kind}.${t.level! + 1}`, cost: nextStep(t)!.cost, get: () => improve(g, t.id, growSpot(g, t, t.level! + 1) ?? suggestSpot(g, t.kind, t, t.id, t.level! + 1)) })),
     ].sort((a, b) => rank(a) - rank(b));
     const wish = wishes[0];
 
     const work = (): number => {
+      // Setbacks: medicine and one stroke for whoever is poorly, and water when plants begin to droop.
+      const ill = g.animals.find((a) => a.ill && !a.ill.cared);
+      if (ill) { nurse(g, ill.id); pet(g, ill.id); troubles++; return 5; }
+      const thirst = g.things.filter((t) => t.crop && t.crop.left > 0 && (t.crop.dry ?? 0) > 5 && thirsty(g, t.crop));
+      if (thirst.length) { for (const t of thirst) workPlot(g, t.id, null); troubles++; return 1.5 + thirst.length / 2; }
       const broody = g.animals.find((a) => a.broody);
       if (broody && letSit(g, broody.id, true)) return 3;
       if (homeCalls(g, 'henhouse') && workHome(g, g.things.find((t) => t.kind === 'henhouse')!.id).some((e) => e.type === 'gain')) { henTaps++; return 2; }
@@ -92,7 +98,7 @@ function play(years: number, fields: number, water: boolean, chicks: boolean, ru
   earned[years - 1] += loadValue(g, g.stock);
   const at = (item: string) => bought.find((b) => b[1] === item)?.[0] ?? Infinity;
   const wait = Math.max(...bought.slice(1).map((b, i) => b[0] - bought[i][0]));
-  return { g, at, bought, earned, wait, stallTaps, millTaps, foldTaps, cowTaps, ovenTaps, henTaps, perMinute: jobs.map((n) => n / (YEAR / 60)) };
+  return { g, at, bought, earned, wait, stallTaps, millTaps, foldTaps, cowTaps, ovenTaps, henTaps, troubles, perMinute: jobs.map((n) => n / (YEAR / 60)) };
 }
 
 for (const [name, fields, water, chicks, sheepFirst] of [['a usual farm', 8, false, false], ['a farm that is watered too', 8, true, false], ['a farm with many fields', 24, false, false], ['a farm with chicks', 8, false, true], ['a farm with sheep before the mill', 8, false, false, true]] as [string, number, boolean, boolean, boolean?][])
@@ -102,11 +108,13 @@ for (const [name, fields, water, chicks, sheepFirst] of [['a usual farm', 8, fal
     const mean = (f: (p: Run) => number) => runs.reduce((n, p) => n + f(p) / runs.length, 0);
     const jobs = [0, 1].map((y) => mean((p) => p.perMinute[y])), earned = [0, 1].map((y) => mean((p) => p.earned[y]));
     const p = runs[0];
-    if (process.env.PACE) console.log(name, earned.map(Math.round), jobs.map((n) => n.toFixed(2)), `wait ${mean((q) => q.wait).toFixed(0)} hens ${mean((q) => q.henTaps)} mill ${mean((q) => q.millTaps)} oven ${mean((q) => q.ovenTaps)} fold ${mean((q) => q.foldTaps)} wool ${mean((q) => q.g.made.wool ?? 0)} baked ${mean((q) => (q.g.made.bread ?? 0) + (q.g.made.carrotcake ?? 0) + (q.g.made.applecake ?? 0))} at ${mean((q) => q.at('bakery') / 60).toFixed(1)} shop ${mean((q) => q.at('stall.3') / 60).toFixed(1)} flour ${mean((q) => q.g.made.flour ?? 0)}`, p.bought.map((b) => `${b[1]}@${(b[0] / 60).toFixed(1)}`).join(' '));
+    if (process.env.PACE) console.log(name, 'troubles', mean((q) => q.troubles), 'mill/min', (mean((q) => q.millTaps) / mean((q) => Math.max(0, q.g.time - q.at('mill'))) * 60).toFixed(2), 'mill at', runs.map((q) => Math.round(q.at('mill') / 60)).join(), earned.map(Math.round), jobs.map((n) => n.toFixed(2)), `wait ${mean((q) => q.wait).toFixed(0)} hens ${mean((q) => q.henTaps)} mill ${mean((q) => q.millTaps)} oven ${mean((q) => q.ovenTaps)} fold ${mean((q) => q.foldTaps)} wool ${mean((q) => q.g.made.wool ?? 0)} baked ${mean((q) => (q.g.made.bread ?? 0) + (q.g.made.carrotcake ?? 0) + (q.g.made.applecake ?? 0))} at ${mean((q) => q.at('bakery') / 60).toFixed(1)} shop ${mean((q) => q.at('stall.3') / 60).toFixed(1)} flour ${mean((q) => q.g.made.flour ?? 0)}`, p.bought.map((b) => `${b[1]}@${(b[0] / 60).toFixed(1)}`).join(' '));
     // Before version 0.5.0 it was 7-8 jobs a minute, or 11-13 with watering, and that was too much.
     // 0.11.0 without the trough had 5.1 and 3.5, 8.5 and 7.4 with watering, 6.4 and 5.2 with many fields.
     expect(jobs[0]).toBeLessThan(water ? 8.5 : fields > 8 ? 5.9 : 4.9);
-    expect(jobs[1]).toBeLessThan(water ? 7.4 : fields > 8 ? 5.1 : sheepFirst ? 3.6 : 3.4);
+    expect(jobs[1]).toBeLessThan(water ? 7.4 : fields > 8 ? 5.2 : sheepFirst ? 3.8 : 3.5);
+    // The small setbacks of 0.21.0 are two or three visits in the second year.
+    expect(mean((p) => p.troubles)).toBeLessThan(4);
     // 0.11.0 gave 2270, 2940, 2600 and 2130 in the first year, and 4830, 7520, 10120 and 5010 in the second. It should stay near that.
     // With the mill (0.17.0) the fields rest in the second winter, which costs the most where there are many. It is made up for in the third year.
     expect(earned[0]).toBeGreaterThan(1800);
@@ -114,7 +122,8 @@ for (const [name, fields, water, chicks, sheepFirst] of [['a usual farm', 8, fal
     // The bakehouse (0.18.0) is bought late in the second year and pays for itself in the third, see below.
     expect(earned[1]).toBeGreaterThan(water ? 6500 : fields > 8 ? 8500 : 4500);
     // The mill grinds for minutes before it calls, and pays for itself within a good year.
-    expect(mean((q) => q.millTaps / (q.g.time - q.at('mill')) * 60)).toBeLessThan(0.5);
+    // All runs together: a mill that is bought in the last minute says nothing about the pace.
+    expect(mean((q) => q.millTaps) / mean((q) => Math.max(0, q.g.time - q.at('mill'))) * 60).toBeLessThan(0.5);
     if (!sheepFirst) expect(mean((q) => q.g.made.flour ?? 0)).toBeGreaterThan(100);
     // The stall sells for minutes before it calls for a girl.
     expect(mean((q) => q.stallTaps / (q.g.time - q.at('stall')) * 60)).toBeLessThan(0.8);
@@ -160,8 +169,11 @@ it('sheep give wool with only a few trips a year, and leave the farm calm', () =
 
 it('cows come in the third year, fill the pails with few trips, and leave the farm calm', () => {
   const runs = Array.from({ length: 6 }, (_, i) => play(4, 8, false, false, i + 1)), mean = (f: (p: (typeof runs)[number]) => number) => runs.reduce((n, p) => n + f(p) / runs.length, 0);
-  if (process.env.PACE) console.log('cows', [1, 2, 3].map((y) => [mean((p) => p.perMinute[y]).toFixed(2), Math.round(mean((p) => p.earned[y]))]), 'trips', mean((p) => p.cowTaps), 'milk', mean((p) => p.g.made.milk), 'buns', mean((p) => p.g.made.cinnamonbun ?? 0), runs[0].bought.filter((b) => /cow|milk/.test(b[1])).map((b) => `${b[1]}@${(b[0] / 60).toFixed(1)}`).join(' '));
+  if (process.env.PACE) console.log('cows', [1, 2, 3].map((y) => [mean((p) => p.perMinute[y]).toFixed(2), Math.round(mean((p) => p.earned[y]))]), 'trips', mean((p) => p.cowTaps), 'milk', mean((p) => p.g.made.milk), 'buns', mean((p) => p.g.made.cinnamonbun ?? 0), 'troubles', mean((p) => p.troubles), runs[0].bought.filter((b) => /cow|milk/.test(b[1])).map((b) => `${b[1]}@${(b[0] / 60).toFixed(1)}`).join(' '));
   expect(mean((p) => p.perMinute[3])).toBeLessThan(4.5);
+  // Setbacks are few, and take only a moment.
+  expect(mean((p) => p.troubles)).toBeGreaterThan(1);
+  expect(mean((p) => p.troubles) / 3).toBeLessThan(6);
   expect(mean((p) => p.earned[3])).toBeGreaterThan(mean((p) => p.earned[2]));
   // Before the milking machine comes it is one round for every milking, and afterwards fewer.
   expect(mean((p) => (p.cowTaps / (p.g.time - p.at('cowshed'))) * YEAR)).toBeLessThan(7);

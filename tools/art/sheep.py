@@ -68,7 +68,7 @@ def legs(s, F, xs, top, foot, step, wide=1.0, wool=None):
         s.e(x + dx + 0.3, foot + lift + 0.9 - abs(dx) * 0.3 * (dx > 0), z + 0.4, 1.5 * wide, 0.9, 1.3 * wide, BLK)
 
 
-def sheep(look, fleece=1.0, k=1, graze=0.0, step=(0, 0, 0, 0), eye=1, call=False, breath=0.0, nod=(0, 0), horns=False):
+def sheep(look, fleece=1.0, k=1, graze=0.0, step=(0, 0, 0, 0), eye=1, call=False, breath=0.0, nod=(0, 0), horns=False, lie=False):
     """fleece: 1 is a thick one, 0 is just shorn. graze: 0 to 1, how far the head is down."""
     W, F, spots = LOOKS[look]
     s = Sp(42, 34, k)
@@ -78,7 +78,11 @@ def sheep(look, fleece=1.0, k=1, graze=0.0, step=(0, 0, 0, 0), eye=1, call=False
         P, size, share = spots
         f = noise(5, 0.27 if size < 0.6 else 0.62)
         patches = [(P, lambda x, y: f(x, y) > (1.2 - share if size < 0.6 else 1.15))]
-    legs(s, F, (12, 26, 8.5, 23), y0 + 14, 29.5, step)
+    if lie:  # the wool rests on the ground, with a folded leg in front
+        y0 += 8
+        s.cap([(24, 27, 5, 2), (30, 29, 6, 1.5)], F).e(31.6, 29.6, 6.4, 1.5, 0.9, 1.3, BLK).cap([(9, 28.5, 5, 1.8), (15, 29.4, 6, 1.4)], F).e(16.4, 29.8, 6.4, 1.5, 0.9, 1.3, BLK)
+    else:
+        legs(s, F, (12, 26, 8.5, 23), y0 + 14, 29.5, step)
     fat = 0.76 + 0.24 * fleece
     s.e(16, y0 + 13 + (1 - fleece) * 1.0, 0, 12 * (0.9 + 0.1 * fleece), 8 * fat, 7 * fat, W, g=1, wool=0.1 * fleece, tex=patches)
     if fleece > 0.3:
@@ -199,6 +203,8 @@ def build():
         add(name + ".walk", [q(step=w, nod=(0, 0.4 * (i % 2))) for i, w in enumerate(WALKS)], foot, k, 170)
         add(name + ".peck", [q(graze=g, nod=(n, 0)) for g, n in GRAZES[:2]], foot, k, 420)
         add(name + ".cluck", [q(nod=(0, -1)), q(nod=(0, -1.4), call=True)], foot, k, 210, (0, 1, 1, 0, 1, 0, 0))
+        if k == 1:
+            add(name + ".sleep", [q(lie=True, eye=0, nod=(0, 2.4)), q(lie=True, eye=0, nod=(0.2, 3.2))], foot, k, 1100)
 
     def large(name, k, foot, q, extra=()):
         at.add(name + ".close", q().out(), int(foot[0] * k) + 1, int(foot[1] * k) + 1, trim=False)

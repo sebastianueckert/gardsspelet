@@ -33,8 +33,32 @@ export const MARKETS: Record<string, Market> = {
   harvest: { season: 'autumn', from: 0.5, to: 0.9, prices: { wheat: 3, carrot: 7, apple: 6 } },
   christmas: { season: 'winter', from: 0.2, to: 0.6, prices: { wheat: 3, egg: 9, apple: 8, flour: 8, bread: 26, carrotcake: 52, applecake: 50, cinnamonbun: 58, wool: 15 } },
 };
-/** Every second summer, never the first, ends with dry weather. Plots without water grow slowly then, nothing withers. */
-export const DRY = { season: 'summer' as Season, from: 0.75, to: 1, everyYears: 2, growth: 0.5 };
+/**
+ * Every second summer, never the first, ends with a dry spell. Plots without water grow slowly then, and the plants droop.
+ * After `patience` seconds without water they look withered and give `loses` less. Watering makes them as good as new.
+ */
+export const DRY = { season: 'summer' as Season, from: 0.75, to: 1, everyYears: 2, growth: 0.5, patience: 30, loses: 2 };
+/**
+ * Small setbacks: at most one in a season, never in year 1 and never in winter, when food may be scarce. Nobody has to hurry,
+ * everything can be put right, and nothing new comes while something old still waits. A summer with a dry spell has no other.
+ */
+export const TROUBLE = {
+  fromYear: 2, seasons: ['spring', 'summer', 'autumn'] as Season[],
+  /** How likely a season is to have one, and in which part of the season it comes. */
+  chance: 0.6, from: 0.15, to: 0.5,
+};
+/** An animal that is poorly lies down and gives nothing. It waits for medicine, which is free, then it rests and is well again. */
+export const ILL = {
+  /** Seconds of rest after the medicine. */
+  rest: 60,
+  /** Stroking leaves this share of the rest. */
+  stroke: 0.5,
+  /** Trust points for being nursed: a whole heart. */
+  trust: 10,
+};
+/** Shop items that help: fields that water themselves in a dry spell, and medicine that needs only this share of the rest. */
+export const SPRINKLER = 'sprinkler';
+export const MEDICINE = { item: 'medicine', rest: 0.5 };
 
 /**
  * In a full winter the fields rest under the snow until spring. It needs work to do indoors, so it only comes
@@ -380,6 +404,8 @@ export const SHOP: Record<string, ShopItem> = {
   ram: { section: 'animals', cost: 150, fromSeason: 5, needs: { wool: 8 }, gives: { kind: 'animal', id: 'ram' }, icon: 'ram.idle' },
   cowshed: { section: 'houses', cost: 1200, fromSeason: 8, needs: { wheat: 300 }, gives: { kind: 'building', id: 'cowshed' }, icon: 'cowshed' },
   cow: { section: 'animals', cost: 300, many: true, fromSeason: 8, needs: {}, gives: { kind: 'animal', id: 'cow' }, icon: 'cow.rust.idle' },
+  sprinkler: { section: 'machines', cost: 700, fromSeason: 5, needs: { wheat: 250 }, gives: { kind: 'upgrade' }, icon: 'sprinkler' },
+  medicine: { section: 'animals', cost: 300, fromSeason: 5, needs: { egg: 60 }, gives: { kind: 'upgrade' }, icon: 'medicine' },
   milkmachine: { section: 'machines', cost: 1500, fromSeason: 9, needs: { milk: 60 }, gives: { kind: 'upgrade' }, icon: 'milktank' },
 };
 

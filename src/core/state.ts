@@ -7,7 +7,13 @@ export interface Thing {
   x: number;
   y: number;
   /** Only plots. */
-  crop?: { kind: string; left: number; total: number; watered: boolean } | null;
+  crop?: {
+    kind: string; left: number; total: number; watered: boolean;
+    /** Seconds it has been thirsty in a dry spell. From DRY.patience on it is withered. */
+    dry?: number;
+  } | null;
+  /** Only plots: watered in the dry spell that is going on, so what is sown next is not thirsty either. */
+  wet?: true;
   /** Only apple trees: the time when they were last picked, null = never. */
   picked?: number | null;
   /** Only houses that can be improved: the step in HOUSES, from 1. While it is being built, this is already the new one. */
@@ -61,6 +67,8 @@ export interface Animal {
   grow: number | null;
   /** The id of the hen that hatched it, null when it was bought. */
   mother: number | null;
+  /** Poorly: has it had its medicine, and seconds of rest until it is well. That time only runs after the medicine. null = healthy. */
+  ill: { cared: boolean; left: number } | null;
 }
 /** One of the two girls: the square she stands on, and her pictures (`farmer.<look>`). */
 export interface FarmerState { x: number; y: number; look: string }
@@ -87,6 +95,8 @@ export interface GameState {
   lambs: { year: number; left: number };
   /** The same for the calves, see CALVES. */
   calves: { year: number; left: number };
+  /** The setback of this season, see TROUBLE: its kind, or null for none, and seconds until it comes. `busy` means that something from before still waited when the season began. */
+  trouble: { kind: string | null; wait: number; busy: boolean };
   flags: Record<string, boolean>;
 }
 
@@ -107,7 +117,7 @@ export function newThing(id: number, kind: string, x: number, y: number): Thing 
 export function newAnimal(id: number, kind: string, colour: string): Animal {
   return {
     id, kind, colour, name: '', trust: 0, petRest: 0, left: null, waiting: 0, collected: 0,
-    broody: false, brood: null, hatched: 0, grow: null, mother: null,
+    broody: false, brood: null, hatched: 0, grow: null, mother: null, ill: null,
   };
 }
 
@@ -124,6 +134,7 @@ export function newGame(): GameState {
     broodIn: BROOD.first,
     lambs: { year: 0, left: LAMBS.after },
     calves: { year: 0, left: CALVES.after },
+    trouble: { kind: null, wait: 0, busy: false },
     flags: {},
     nextId,
   };

@@ -3,7 +3,7 @@ import { newGame, type Animal, type GameState } from '../src/core/state';
 import { animalPrice, buy, hearts, letSit, living, room, sale, sellAnimal, shopStatus, tick, workHome } from '../src/core/rules';
 import { ANIMALS, ANIMAL_PRICES, BROOD, COMPANIONS, MAX_TRUST, SEASON_SECONDS, SHOP, TRUST_PER_HEART, WORLD } from '../src/data/balance';
 import { decode, encode } from '../src/save/store';
-import { care } from './helpers';
+import { calm, care } from './helpers';
 import { Neighbours } from '../src/view/neighbours';
 
 const home = (g: GameState) => g.things.find((t) => t.kind === 'henhouse')!;
@@ -13,7 +13,7 @@ function farm(hens: number, cock = false): GameState {
   if (cock) buy(g, 'cock');
   return g;
 }
-const run = (g: GameState, seconds: number) => { for (let i = 0; i < seconds; i++) tick(g, 1); };
+const run = (g: GameState, seconds: number) => { for (let i = 0; i < seconds; i++) tick(g, 1, calm); };
 
 describe('selling an animal', () => {
   it('has a price for every animal and heart, always less than a new one costs', () => {
@@ -93,7 +93,7 @@ describe('selling an animal', () => {
   it('brings a small income from raised hens, never the best one', () => {
     const g = farm(1, true), mother = g.animals[0].id, from = g.earned;
     for (let i = 0; i < SEASON_SECONDS * 8; i++) {
-      tick(g, 1);
+      tick(g, 1, calm);
       for (const a of [...g.animals]) {
         if (a.broody) letSit(g, a.id, true);
         if (a.mother !== null && a.id !== mother) sellAnimal(g, a.id);
