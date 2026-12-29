@@ -2,7 +2,7 @@
 
 Every picture in the game is drawn by the Python in this folder (Python 3, numpy, Pillow).
 
-    python3 tools/art/ground.py     # and things.py, people.py, neighbours.py, animals.py, horse.py, sheep.py, icons.py
+    python3 tools/art/ground.py     # and things.py, people.py, neighbours.py, animals.py, horse.py, sheep.py, cows.py, icons.py
 
 Each script writes `public/art/<name>.png` and `.json`. The format is described in `atlas.py`.
 One farm square is 24 x 24 art pixels. `sprites.py` and `kit.py` hold the shapes, colours and
@@ -29,3 +29,5 @@ at `bakery.wares`. The smoke comes from `bakery.smoke`. The plain `bakery` has a
 `trough`, `trough.1`-`trough.3` and `trough.full` show how many rounds of food are left (`FEED_ROUNDS` in `balance.ts`).
 
 `scene.py` puts sprites from all sheets on the meadow, to check a change by eye.
+
+The game puts `churns` by the door of `cowshed`, or `milktank` when the farm has a milking machine.

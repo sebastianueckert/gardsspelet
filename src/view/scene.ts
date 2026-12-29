@@ -1,6 +1,6 @@
 import { Application, Container, Graphics, Sprite, Texture } from 'pixi.js';
-import { ANIMALS, APPLES, GRAZING, MILL, OVEN, WORLD, homeOf, isWild, onPath } from '../data/balance';
-import { applesReady, calendar, foldCalls, hasDrill, hearts, homeCalls, houseStep, isShorn, mealsLeft, millCalls, oneRound, ovenCalls, roundsLeft, specialDays, stallCalls, troughCalls, troughOf, wishReady } from '../core/rules';
+import { ANIMALS, APPLES, GOODS, GRAZING, MILL, OVEN, WORLD, homeOf, isWild, onPath } from '../data/balance';
+import { applesReady, calendar, foldCalls, grazerOf, hasDrill, hasMilker, hearts, homeCalls, houseStep, isShorn, mealsLeft, millCalls, oneRound, ovenCalls, roundsLeft, specialDays, stallCalls, troughCalls, troughOf, wishReady } from '../core/rules';
 import { inYard, placeProblem, sizeOf, thingAt, type Point } from '../core/grid';
 import type { Animal, GameState, Thing } from '../core/state';
 import { ageOf, animalPicture, pictureOf, shadowOf, type Anim, type Art, type Pic } from './art';
@@ -18,18 +18,26 @@ const EATS = 6;
 /** Where the hens stand, seen from the middle of the front of the trough. Those on the left half look to the right. */
 const AT_TROUGH = [[-29, -2], [29, -2], [-13, 6], [13, 6], [-24, 7], [24, 7], [-10, -14], [10, -14], [-24, -13], [24, -13]];
 
-/** What the bubble over the sheepfold asks for. */
-const FOLD_ICON: Record<string, string> = { goods: 'icon.wool', feed: 'icon.wheat', '': '' };
+/** What the bubble over the sheepfold or the cowshed asks for. */
+const foldIcon = (g: GameState, t: Thing) => { const call = foldCalls(g, t), k = grazerOf(t); return call && GOODS[call === 'goods' ? k.good : k.feed].icon; };
+/** Those who walk on the meadow and eat grass. The others stay in the yard. */
+const onMeadow = (kind: string) => kind === 'ram' || !!ANIMALS[kind]?.grazes;
+/** The names of the small ones in BODY. */
+const SMALL: Record<string, string> = { hen: 'chick', sheep: 'lamb', cow: 'calf' };
+const WORDS: Record<string, string> = { hen: 'cluck', cow: 'moo' };
+/** How long the cows jump for joy when they come out in spring, in seconds. */
+const JOY = 9;
 /** Where a finger finds an animal: the middle of its body above its feet, and how far around it. Its head is so high up. */
 const BODY: Record<string, { up: number; reach: number; head: number }> = {
   hen: { up: 7, reach: 13, head: 14 }, chick: { up: 4, reach: 13, head: 10 }, cock: { up: 12, reach: 13, head: 20 },
   sheep: { up: 13, reach: 18, head: 26 }, lamb: { up: 9, reach: 13, head: 18 }, ram: { up: 14, reach: 19, head: 28 },
+  cow: { up: 18, reach: 26, head: 38 }, calf: { up: 13, reach: 15, head: 26 },
 };
 /** Sheep walk so far from their house to find grass, in squares, and stay so near in winter. */
 const PASTURE = 6.5, WINTER_YARD = 3;
 
 interface Look { body: Sprite; shadow?: Sprite; soil?: Sprite; /** Goods on the stall, and its box. Or the sails and the sacks of the mill, or the fire, the flour and what is ready at the bakehouse, or the manger. */ wares?: Sprite[]; /** Seconds until the next smoke of the bakehouse. */ smokeIn?: number; /** How far the sails have turned, in pictures, and how fast. */ sails?: { at: number; speed: number } }
-interface HenLook { body: Sprite; shadow: Sprite; x: number; y: number; tx: number; ty: number; wait: number; left: boolean; act: string; t: number; young: boolean; kind: string; shorn: boolean; /** Where she was a moment ago, for fingers that come a little late. */ was: Point; /** Seconds she goes on eating from the trough, and her place there. */ eats?: { left: number; place: number } }
+interface HenLook { body: Sprite; shadow: Sprite; x: number; y: number; tx: number; ty: number; wait: number; left: boolean; act: string; t: number; young: boolean; kind: string; shorn: boolean; /** Where she was a moment ago, for fingers that come a little late. */ was: Point; /** Seconds she goes on eating from the trough, and her place there. */ eats?: { left: number; place: number }; /** Seconds she still jumps for joy. */ joy?: number }
 interface Fly { node: Container; x: number; y: number; t: number; life: number; rise: number; along: number; anim?: Anim }
 
 function put(s: Sprite, p: Pic): void {
@@ -141,7 +149,7 @@ export class Scene {
     this.world.position.set(snap(innerWidth / 2 - this.camX * k), snap(innerHeight / 2 - this.camY * k));
   }
 
-  private bodyOf(h: HenLook) { return BODY[h.young ? (h.kind === 'hen' ? 'chick' : 'lamb') : h.kind]; }
+  private bodyOf(h: HenLook) { return BODY[h.young ? SMALL[h.kind] ?? h.kind : h.kind]; }
 
   // --- what is under the finger ---------------------------------------------
   henAt(p: Point): Animal | undefined {
@@ -199,6 +207,8 @@ export class Scene {
     if (s === this.season) return;
     this.season = s;
     this.oldGround.texture = this.ground.texture;
+    // The cows have longed for the grass all winter.
+    if (!first && s === 'spring') for (const h of this.hens.values()) if (h.kind === 'cow') { h.joy = JOY + Math.random() * 3; h.wait = Math.random(); }
     if (this.art.has('ground', s)) this.ground.texture = this.art.pic('ground', s).tex;
     else { this.ground.texture = Texture.WHITE; this.ground.tint = { spring: 0x86b35c, summer: 0x79a94f, autumn: 0xa9a052, winter: 0xdfe6e8 }[s]; }
     this.ground.setSize(WORLD.w * TILE, WORLD.h * TILE);
@@ -325,10 +335,18 @@ export class Scene {
     });
   }
 
-  /** The rack in the pen shows for how many meals there is wheat. */
+  /** The rack in the pen shows for how many meals there is wheat. At the cowshed the churns or the tank of the milking machine stand by the door. */
   private drawManger(l: Look, t: Thing) {
-    if (!l.wares) { l.wares = [new Sprite()]; this.things.addChild(l.wares[0]); }
-    const [s] = l.wares, [at] = this.art.spots[`${pictureOf(t.kind, t.level)}.manger`] ?? [];
+    const [at, tank] = this.art.spots[`${pictureOf(t.kind, t.level)}.manger`] ?? [];
+    if (!l.wares) { l.wares = [new Sprite(), new Sprite()]; this.things.addChild(...l.wares); }
+    const [s, milk] = l.wares;
+    milk.visible = !!tank && !t.building;
+    if (milk.visible) {
+      put(milk, this.art.pic(hasMilker(this.g) ? 'milktank' : 'churns', this.season));
+      milk.position.set(l.body.x + tank[0], l.body.y + tank[1]);
+      milk.zIndex = l.body.zIndex + 0.02;
+      milk.alpha = l.body.alpha;
+    }
     s.visible = !!at && !t.building;
     if (!s.visible) return;
     put(s, this.art.pic(`manger.${Math.min(3, mealsLeft(this.g, t))}`, this.season));
@@ -527,43 +545,43 @@ export class Scene {
     return { x: ((free ?? home.x) + 0.5) * TILE, y: (y + 0.75) * TILE };
   }
 
-  /** Can a sheep stand here without covering anything that can be tapped, and without standing on the path? */
-  private grassy(x: number, y: number): boolean {
-    for (const dx of [-15, 0, 15]) for (const dy of [2, -24]) {
+  /** Can a sheep, or a cow who is `long`, stand here without covering anything that can be tapped, and without standing on the path? */
+  private grassy(x: number, y: number, long = false): boolean {
+    for (const dx of long ? [-27, -9, 9, 27] : [-15, 0, 15]) for (const dy of long ? [2, -16, -34] : [2, -24]) {
       const p = { x: x + dx, y: y + dy }, sx = Math.floor(p.x / TILE), sy = Math.floor(p.y / TILE);
       if (isWild(sx, sy) || onPath(sx, sy) || this.thingAt(p)) return false;
     }
     return true;
   }
-  /** A patch of grass near the sheepfold, with nothing in the way and room for the others. Null when none was found. */
+  /** A patch of grass near the house, with nothing in the way and room for the others. Null when none was found. */
   private pasture(id: number, h: HenLook, home: Thing): Point | null {
     const s = sizeOf(home.kind, home.level), far = this.season === GRAZING.fed ? WINTER_YARD : PASTURE, mid = { x: (home.x + s.w / 2) * TILE, y: (home.y + s.h + 1) * TILE };
     // Whoever stands where something was built only has to get out of there.
-    const lost = !this.grassy(h.x, h.y) || Math.hypot(h.x - mid.x, h.y - mid.y) > (far + s.w) * TILE;
+    const long = h.kind === 'cow' && !h.young, lost = !this.grassy(h.x, h.y, long) || Math.hypot(h.x - mid.x, h.y - mid.y) > (far + s.w) * TILE;
     for (let n = 0; n < 12; n++) {
       const a = Math.random() * 6.28, r = Math.sqrt(Math.random()) * (far + s.w / 2) * TILE, x = Math.round(mid.x + Math.cos(a) * r), y = Math.round(mid.y + Math.sin(a) * r * 0.7);
-      if (!this.grassy(x, y) || [...this.hens].some(([o, q]) => o !== id && !q.young && q.kind !== 'hen' && Math.hypot(q.tx - x, (q.ty - y) * 1.6) < 38)) continue;
+      if (!this.grassy(x, y, long) || [...this.hens].some(([o, q]) => o !== id && !q.young && onMeadow(q.kind) && Math.hypot(q.tx - x, (q.ty - y) * 1.6) < (long || q.kind === 'cow' ? 60 : 38))) continue;
       const steps = Math.ceil(Math.hypot(x - h.x, y - h.y) / 12);
-      if (lost || Array.from({ length: steps }, (_, i) => (i + 1) / steps).every((k) => this.grassy(h.x + (x - h.x) * k, h.y + (y - h.y) * k))) return { x, y };
+      if (lost || Array.from({ length: steps }, (_, i) => (i + 1) / steps).every((k) => this.grassy(h.x + (x - h.x) * k, h.y + (y - h.y) * k, long))) return { x, y };
     }
     return null;
   }
 
-  /** Hens, chicks and the cock, and sheep, lambs and the ram. */
+  /** Hens, chicks and the cock, sheep, lambs and the ram, and cows with their calves. */
   private syncHens(dt: number) {
     const friends: Friend[] = [], mothers = new Set(this.g.animals.filter((a) => ageOf(a) === 'chick').map((a) => a.mother));
     for (const a of this.g.animals) {
       const bird = this.hens.get(a.id), home = this.g.things.find((t) => t.kind === homeOf(a.kind));
       if (!ANIMALS[a.kind] || !bird || !home || ageOf(a) === 'chick') continue;
       const nesting = !!a.brood && bird.act !== 'sit';
-      if (!nesting) friends.push({ id: a.id, hearts: hearts(a), bird, home, stays: !!a.brood || a.broody || mothers.has(a.id) });
+      if (!nesting) friends.push({ id: a.id, hearts: hearts(a), bird, home, stays: !!a.brood || a.broody || mothers.has(a.id), wide: a.kind === 'cow' });
     }
     this.bond.update(dt, friends, this.crew.girls.map((q) => (q === this.crew.driver && this.crew.aboard ? null : { x: q.x, y: q.y })));
     for (const a of this.g.animals) {
       const home = this.g.things.find((t) => t.kind === homeOf(a.kind));
       if (!home) continue;
       const s = sizeOf(home.kind, home.level), mother = a.mother === null ? undefined : this.hens.get(a.mother);
-      const chick = ageOf(a) === 'chick', proud = a.kind === 'cock', grazes = homeOf(a.kind) === homeOf('sheep');
+      const chick = ageOf(a) === 'chick', proud = a.kind === 'cock', grazes = onMeadow(a.kind), long = a.kind === 'cow' && !chick;
       let h = this.hens.get(a.id);
       if (!h) {
         const door = { x: (home.x + s.w / 2) * TILE, y: (home.y + s.h) * TILE + 8 };
@@ -582,9 +600,9 @@ export class Scene {
       if (isShorn(a) !== h.shorn) { if (!h.shorn) for (const c of [0xfff8e8, 0xe6dccb]) this.drops(h.x, h.y + 8, c); h.shorn = !h.shorn; }
       if (a.brood) { const p = this.nestSpot(home); h.tx = p.x; h.ty = p.y; }
       // Chicks run after their mother.
-      const lost = chick && mother && Math.hypot(mother.x - h.x, mother.y - h.y) > (grazes ? 40 : 20);
+      const lost = chick && mother && Math.hypot(mother.x - h.x, mother.y - h.y) > (long || a.kind === 'cow' ? 52 : grazes ? 40 : 20);
       if (lost && Math.hypot(mother.x - h.tx, mother.y - h.ty) > 20) {
-        h.tx = mother.x + (mother.left ? 1 : -1) * (6 + Math.random() * 8); h.ty = mother.y + Math.random() * 10 - 4;
+        h.tx = mother.x + (mother.left ? 1 : -1) * (6 + Math.random() * 8) * (a.kind === 'cow' ? 2.4 : 1); h.ty = mother.y + Math.random() * 10 - 4;
       }
       const busy = this.bond.busy(a.id);
       if (busy) { if (!a.brood) { h.tx = h.x; h.ty = h.y; h.wait = 1; } if (h.act === 'walk') h.t += dt * 0.6; }
@@ -594,13 +612,15 @@ export class Scene {
         const [px, py] = AT_TROUGH[h.eats.place];
         h.tx = (trough.x + 1) * TILE + px; h.ty = (trough.y + 1) * TILE + py;
       }
+      if (h.joy && (h.joy -= dt) <= 0) h.joy = undefined;
       const dx = h.tx - h.x, dy = h.ty - h.y, d = Math.hypot(dx, dy);
       if (busy) { /* She is with the girls, see bond.ts. */ }
       else if (d > 1) {
-        const v = Math.min(d, (d > 120 ? 90 : h.eats ? 34 : chick ? 26 : proud ? 13 : 16) * dt);
+        const v = Math.min(d, (h.joy ? 62 : d > 120 && !long ? 90 : h.eats ? 34 : chick ? 26 : proud ? 13 : 16) * dt);
         h.x += (dx / d) * v; h.y += (dy / d) * v;
         if (Math.abs(dx) > 1) h.left = dx < 0;
         h.act = 'walk';
+        if (h.joy) h.t += dt;
       } else if (h.eats) {
         h.act = 'peck'; h.left = AT_TROUGH[h.eats.place][0] > 0; h.wait = 0.3;
         if ((h.eats.left -= dt) <= 0) h.eats = undefined;
@@ -608,9 +628,9 @@ export class Scene {
       else if (h.wait > 0) h.wait -= dt;
       else if (grazes && !(chick && mother)) {
         // Mostly they graze, and now and then they walk on. In winter they stand by their house.
-        const spot = Math.random() < 0.3 || !this.grassy(h.x, h.y) ? this.pasture(a.id, h, home) : null;
+        const spot = h.joy || Math.random() < 0.3 || !this.grassy(h.x, h.y, long) ? this.pasture(a.id, h, home) : null;
         h.act = !chick && Math.random() < (this.season === GRAZING.fed ? 0.2 : 0.8) ? 'peck' : 'idle';
-        h.wait = 3 + Math.random() * 5;
+        h.wait = h.joy ? 0.2 : 3 + Math.random() * 5;
         if (spot) { h.tx = spot.x; h.ty = spot.y; }
       } else {
         h.act = proud && Math.random() < 0.15 ? 'flap' : !chick && Math.random() < 0.55 ? 'peck' : 'idle';
@@ -618,7 +638,7 @@ export class Scene {
         if (h.act === 'flap') h.t = 0;
         else if (chick && mother) {
           h.wait = 0.5 + Math.random() * 2;
-          const wide = grazes ? 2 : 1;
+          const wide = a.kind === 'cow' ? 3 : grazes ? 2 : 1;
           h.tx = mother.x + (Math.random() - 0.5) * 32 * wide; h.ty = mother.y + (Math.random() - 0.4) * 18 * wide;
         } else if (Math.random() < 0.6) {
           // Hens keep to the yard in front of their house.
@@ -633,6 +653,7 @@ export class Scene {
       h.body.scale.x = h.left ? -1 : 1;
       h.body.position.set(Math.round(h.x), Math.round(h.y));
       h.shadow.position.copyFrom(h.body.position);
+      if (h.joy && h.act === 'walk') h.body.y -= Math.round(Math.abs(Math.sin(h.t * 5)) * 7);
       h.shadow.visible = true;
       h.body.zIndex = h.y;
       this.syncNest(a, home, h);
@@ -685,7 +706,7 @@ export class Scene {
 
   private syncGirls() {
     for (const [i, f] of this.crew.girls.entries()) {
-      const { body, shadow } = this.girls[i], me = `farmer.${f.look}`, act = f.action === 'shear' ? 'collect' : f.action;
+      const { body, shadow } = this.girls[i], me = `farmer.${f.look}`, act = f.action === 'shear' || f.action === 'milk' ? 'collect' : f.action;
       body.visible = shadow.visible = !(f === this.crew.driver && this.riding);
       if (!body.visible) continue;
       const side = f.facing === 'left' || f.facing === 'right';
@@ -743,7 +764,7 @@ export class Scene {
         this.bubble(t.id, t.building ? null : icon, (t.x + sizeOf(t.kind, t.level).w / 2) * TILE, (l ? l.body.y - l.body.pivot.y : t.y * TILE) + (t.kind === 'trough' ? -1 : 6));
         continue;
       }
-      const icon = t.kind === 'henhouse' ? homeCalls(this.g, t.kind) && 'icon.egg' : t.kind === 'trough' ? troughCalls(this.g) && 'icon.wheat' : t.mill ? millCalls(this.g, t) && `icon.${millCalls(this.g, t)}` : t.oven ? ovenCalls(this.g, t) && `icon.${ovenCalls(this.g, t)}` : t.manger ? !t.building && FOLD_ICON[foldCalls(this.g, t) ?? ''] : undefined;
+      const icon = t.kind === 'henhouse' ? homeCalls(this.g, t.kind) && 'icon.egg' : t.kind === 'trough' ? troughCalls(this.g) && 'icon.wheat' : t.mill ? millCalls(this.g, t) && `icon.${millCalls(this.g, t)}` : t.oven ? ovenCalls(this.g, t) && `icon.${ovenCalls(this.g, t)}` : t.manger ? !t.building && foldIcon(this.g, t) : undefined;
       if (icon === undefined) continue;
       const s = sizeOf(t.kind, t.level), l = this.looks.get(t.id);
       this.bubble(t.id, icon || null, (t.x + s.w / 2) * TILE, (l ? l.body.y - l.body.pivot.y : t.y * TILE) + (t.kind === 'trough' ? -1 : 6));
@@ -826,10 +847,10 @@ export class Scene {
   private says(id: number) {
     const h = this.hens.get(id);
     if (!h) return;
-    const word = this.art.pic(h.kind === 'hen' ? 'cluck' : 'bleat'), s = new Sprite(word.tex), sheep = h.kind !== 'hen', up = this.bodyOf(h).head + 4;
+    const word = this.art.pic(WORDS[h.kind] ?? 'bleat'), s = new Sprite(word.tex), long = h.kind === 'hen' ? 1 : h.kind === 'cow' ? 3 : 2, up = this.bodyOf(h).head + 4;
     // The tip of the bubble is at its left end, so it is moved over when she looks to the left.
     s.pivot.set(word.ax, word.ay);
-    this.fly(s, Math.round(h.x + (h.left ? -8 : 7) * (sheep ? 2 : 1)), Math.round(h.y - up), 1.6, 3);
+    this.fly(s, Math.round(h.x + (h.left ? -8 : 7) * long), Math.round(h.y - up), 1.6, 3);
     this.cluck?.(h.kind, h.x, h.y);
   }
   /** The extra egg of a hen with five hearts: she flaps with joy, and it rises in a ring of sparks. */

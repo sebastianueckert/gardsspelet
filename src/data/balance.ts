@@ -31,7 +31,7 @@ export interface Market { season: Season; from: number; to: number; prices: Reco
 export const MARKETS: Record<string, Market> = {
   midsummer: { season: 'summer', from: 0.35, to: 0.75, prices: { flower: 12 } },
   harvest: { season: 'autumn', from: 0.5, to: 0.9, prices: { wheat: 3, carrot: 7, apple: 6 } },
-  christmas: { season: 'winter', from: 0.2, to: 0.6, prices: { wheat: 3, egg: 9, apple: 8, flour: 8, bread: 26, carrotcake: 52, applecake: 50, wool: 15 } },
+  christmas: { season: 'winter', from: 0.2, to: 0.6, prices: { wheat: 3, egg: 9, apple: 8, flour: 8, bread: 26, carrotcake: 52, applecake: 50, cinnamonbun: 58, wool: 15 } },
 };
 /** Every second summer, never the first, ends with dry weather. Plots without water grow slowly then, nothing withers. */
 export const DRY = { season: 'summer' as Season, from: 0.75, to: 1, everyYears: 2, growth: 0.5 };
@@ -55,6 +55,8 @@ export const GOODS: Record<string, Good> = {
   carrotcake: { price: 40, icon: 'icon.carrotcake' },
   applecake: { price: 38, icon: 'icon.applecake' },
   wool: { price: 12, icon: 'icon.wool' },
+  milk: { price: 10, icon: 'icon.milk' },
+  cinnamonbun: { price: 45, icon: 'icon.cinnamonbun' },
 };
 
 /**
@@ -96,6 +98,8 @@ export const ANIMALS: Record<string, AnimalKind> = {
   hen: { seconds: 100, good: 'egg', yield: 2, feed: 'wheat', feedAmount: 2, home: 'henhouse' },
   // Shorn about once a season, all of them in one visit. In winter they need their wool themselves.
   sheep: { seconds: SEASON_SECONDS, good: 'wool', yield: 4, feed: 'wheat', feedAmount: 2, home: 'sheepfold', grazes: true, keepsIn: 'winter' },
+  // Milked all together in one visit, also in winter.
+  cow: { seconds: 200, good: 'milk', yield: 6, feed: 'wheat', feedAmount: 4, home: 'cowshed', grazes: true },
 };
 /** Animals that make no goods and need no feed, and where they live. They take no place there. */
 export const COMPANIONS: Record<string, { home: string }> = { cock: { home: 'henhouse' }, ram: { home: 'sheepfold' } };
@@ -160,9 +164,15 @@ export const LAMB_COLOURS = ['honey', 'freckled'] as const;
 export const LAMB_MIX: Record<string, string> = {
   white: 'honey', darkface: 'freckled', grey: 'freckled', black: 'freckled', brown: 'honey', patched: 'freckled', honey: 'freckled', freckled: 'honey',
 };
+/** The same for the cows and their calves. */
+export const COW_COLOURS = ['rust', 'black', 'mountain', 'fawn', 'grey', 'belted'] as const;
+export const CALF_COLOURS = ['honey', 'starry'] as const;
+export const CALF_MIX: Record<string, string> = {
+  rust: 'honey', black: 'starry', mountain: 'starry', fawn: 'honey', grey: 'starry', belted: 'starry', honey: 'starry', starry: 'honey',
+};
 /** The looks of each kind that is sold in the catalogue, and what the first of two young ones looks like. */
-export const LOOKS: Record<string, readonly string[]> = { hen: HEN_COLOURS, sheep: SHEEP_COLOURS };
-export const RARE: Record<string, readonly string[]> = { hen: HATCH_COLOURS, sheep: LAMB_COLOURS };
+export const LOOKS: Record<string, readonly string[]> = { hen: HEN_COLOURS, sheep: SHEEP_COLOURS, cow: COW_COLOURS };
+export const RARE: Record<string, readonly string[]> = { hen: HATCH_COLOURS, sheep: LAMB_COLOURS, cow: CALF_COLOURS };
 /**
  * Lambs. With a ram on the farm some of the sheep have a lamb each, once every spring and by themselves, as long as
  * there are places in the sheepfold. They grow as long as chicks do (BROOD.growing) and need no care.
@@ -173,15 +183,21 @@ export const LAMBS = {
   /** Not more than this many in one spring. */
   most: 3,
 };
+/** Calves are born once every spring too. The bull lives with the neighbour, so none has to be bought. */
+export const CALVES = { after: 90, most: 2 };
+/** Whoever milks a cow herself, from near, gets so much more milk. */
+export const HAND_MILK = 1;
+/** With the milking machine every cow is milked by herself, and the tank has room for this many rounds of milk. */
+export const MILKER = { item: 'milkmachine', rounds: 4 };
 /** A sheep that is bought alone already has some wool: this share of the time is left until it can be shorn. */
 export const NEW_FLEECE = 0.5;
-/** The sheepfold only calls when at least this share of the sheep can be shorn. */
+/** The sheepfold only calls when at least this share of the sheep can be shorn, and the cowshed when so many can be milked. */
 export const SHEAR_CALLS = 0.5;
 /**
  * What the neighbour pays for a grown animal, one price for each heart. Always less than a new one costs in SHOP, so
  * buying and selling is no way to earn coins. Animals without hearts have one price.
  */
-export const ANIMAL_PRICES: Record<string, number[]> = { hen: [30, 34, 38, 42, 46], cock: [60], sheep: [76, 83, 90, 97, 104], ram: [100] };
+export const ANIMAL_PRICES: Record<string, number[]> = { hen: [30, 34, 38, 42, 46], cock: [60], sheep: [76, 83, 90, 97, 104], ram: [100], cow: [190, 205, 220, 235, 250] };
 export const MAX_TRUST = 5;
 /** Trust points needed for each heart. One stroke session or one feeding gives points. */
 export const TRUST_PER_HEART = 10;
@@ -207,6 +223,7 @@ export const BUILDINGS: Record<string, Building> = {
   stall: { w: 3, h: 2, solid: true },
   mill: { w: 3, h: 2, solid: true },
   sheepfold: { w: 4, h: 2, solid: true },
+  cowshed: { w: 5, h: 3, solid: true },
   bakery: { w: 4, h: 2, solid: true },
   flagpole: { w: 1, h: 1, solid: true },
   appletree: { w: 1, h: 1, solid: true },
@@ -245,6 +262,11 @@ export const HOUSES: Record<string, HouseStep[]> = {
     { w: 5, h: 2, room: 5, cost: 600, needs: { wool: 16 }, seconds: 20 },
     { w: 6, h: 3, room: 8, cost: 1500, needs: { wool: 60 }, seconds: 40 },
   ],
+  cowshed: [
+    { w: 5, h: 3, room: 2, cost: 0, needs: {}, seconds: 0 },
+    { w: 6, h: 3, room: 4, cost: 1200, needs: { milk: 40 }, seconds: 20 },
+    { w: 7, h: 3, room: 6, cost: 2600, needs: { milk: 200 }, seconds: 40 },
+  ],
   // What each step sells and to how many is in SALES.
   stall: [
     { w: 3, h: 2, room: 30, cost: 0, needs: {}, seconds: 0 },
@@ -271,7 +293,7 @@ export interface Sales {
 export const SALES: Sales[] = [
   { kinds: 2, every: 20, takes: [3, 5], pays: 1.5 },
   { kinds: 3, every: 16, takes: [3, 5], pays: 1.6 },
-  { kinds: 10, every: 12, takes: [4, 6], pays: 1.75 },
+  { kinds: 12, every: 12, takes: [4, 6], pays: 1.75 },
 ];
 /** Seconds until the first neighbour comes to a new stall. */
 export const FIRST_NEIGHBOUR = 15;
@@ -280,9 +302,9 @@ export const FIRST_NEIGHBOUR = 15;
  * `chance` is for each neighbour who comes, `pays` a multiple of what the village pays.
  */
 export const WISHES = {
-  chance: 0.08, goods: ['carrot', 'flower', 'egg', 'apple', 'flour', 'bread', 'carrotcake', 'applecake', 'wool'], amount: [6, 10] as [number, number], pays: 2.5,
+  chance: 0.08, goods: ['carrot', 'flower', 'egg', 'apple', 'flour', 'bread', 'carrotcake', 'applecake', 'wool', 'milk', 'cinnamonbun'], amount: [6, 10] as [number, number], pays: 2.5,
   /** Fewer of what is worth much. */
-  few: { bread: [3, 6], carrotcake: [2, 3], applecake: [2, 3] } as Record<string, [number, number]>,
+  few: { bread: [3, 6], carrotcake: [2, 3], applecake: [2, 3], cinnamonbun: [3, 5] } as Record<string, [number, number]>,
 };
 /** The stall asks for a girl when this share of the goods is left and there are this many coins, or to put out this many goods. */
 export const STALL_CALLS = { left: 0.2, coins: 400, goods: 40 };
@@ -311,6 +333,7 @@ export const RECIPES: Record<string, Recipe> = {
   bread: { uses: { flour: 2 }, needs: {} },
   carrotcake: { uses: { flour: 2, egg: 1, carrot: 1 }, needs: { bread: 20, carrot: 1 } },
   applecake: { uses: { flour: 2, egg: 1, apple: 1 }, needs: { bread: 40, apple: 1 } },
+  cinnamonbun: { uses: { flour: 2, milk: 1 }, needs: { bread: 20, milk: 1 } },
 };
 /**
  * The oven bakes by itself, one after the other, like the mill. A full oven takes as long as a full mill and uses half
@@ -355,10 +378,13 @@ export const SHOP: Record<string, ShopItem> = {
   sheepfold: { section: 'houses', cost: 500, fromSeason: 5, needs: { egg: 100 }, gives: { kind: 'building', id: 'sheepfold' }, icon: 'sheepfold' },
   sheep: { section: 'animals', cost: 120, many: true, fromSeason: 5, needs: {}, gives: { kind: 'animal', id: 'sheep' }, icon: 'sheep.white.idle' },
   ram: { section: 'animals', cost: 150, fromSeason: 5, needs: { wool: 8 }, gives: { kind: 'animal', id: 'ram' }, icon: 'ram.idle' },
+  cowshed: { section: 'houses', cost: 1200, fromSeason: 8, needs: { wheat: 300 }, gives: { kind: 'building', id: 'cowshed' }, icon: 'cowshed' },
+  cow: { section: 'animals', cost: 300, many: true, fromSeason: 8, needs: {}, gives: { kind: 'animal', id: 'cow' }, icon: 'cow.rust.idle' },
+  milkmachine: { section: 'machines', cost: 1500, fromSeason: 9, needs: { milk: 60 }, gives: { kind: 'upgrade' }, icon: 'milktank' },
 };
 
 /** Shown as shadows in the catalogue, because they are not in the game yet. */
-export const COMING: Record<string, Section> = { cow: 'animals' };
+export const COMING: Record<string, Section> = {};
 
 /** Room for each kind of goods without a barn. */
 export const STORAGE_BASE = 60;

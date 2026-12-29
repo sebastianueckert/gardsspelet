@@ -8,6 +8,8 @@ import type { Outfit } from '../view/outfit';
 import type { PlayOptions } from './player';
 
 const TILE = 24;
+/** What the larger animals say. */
+const CALLS: Record<string, SoundName> = { sheep: 'baa', cow: 'moo' };
 /** What the sounds need to know about the picture. Places are art pixels. */
 export interface Stage {
   readonly outfit: Outfit;
@@ -22,7 +24,7 @@ export interface Speaker { readonly ready: boolean; play(name: SoundName, o?: Pl
 
 /** Decides what can be heard on the farm. Nothing here changes the game or is saved. */
 export class FarmSounds {
-  private wait = { bird: 1.5, wind: 20, cluck: 5, peep: 4, crow: 4, hammer: 1, creak: 2, crackle: 2, baa: 9 };
+  private wait = { bird: 1.5, wind: 20, cluck: 5, peep: 4, crow: 4, hammer: 1, creak: 2, crackle: 2, baa: 9, moo: 14 };
   private girls: { x: number; y: number; way: number; pets: boolean }[] = [];
   private beat = 0;
   private rung = new WeakSet<Visitor>();
@@ -40,19 +42,21 @@ export class FarmSounds {
     const near = off < 1 ? 1 - 0.35 * off : Math.max(0, 0.65 * (2 - off));
     this.out.play(name, { ...o, loud: (o.loud ?? 1) * near, pan: (p.x - 0.5) * 1.2 });
   }
-  /** A hen or a sheep says hello. */
-  cluck(kind: string, x: number, y: number): void { this.at(kind === 'sheep' ? 'baa' : 'cluck', x, y); }
+  /** No two cows sound the same, and calves have a lighter voice. */
+  private voice(kind: string, young: boolean) { return kind === 'cow' ? (young ? 1.4 : 0.92 + this.dice() * 0.14) : young ? 1.35 : 1; }
+  /** A hen, a sheep or a cow says hello. */
+  cluck(kind: string, x: number, y: number): void { const name = CALLS[kind]; this.at(name ?? 'cluck', x, y, name && { rate: this.voice(kind, false) }); }
   /** The animal that is being stroked, close by. */
-  stroked(kind: string, young: boolean): void { if (kind === 'sheep') this.out.play('baa', { rate: young ? 1.35 : 1 }); else this.out.play(young ? 'peep' : 'cluck'); }
+  stroked(kind: string, young: boolean): void { const name = CALLS[kind]; if (name) this.out.play(name, { rate: this.voice(kind, young) }); else this.out.play(young ? 'peep' : 'cluck'); }
   /** The horse is asked to go. */
   sent(): void { const { x, y } = this.stage.outfit.horse; this.at(this.dice() < 0.4 ? 'neigh' : 'snort', x, y); }
 
   heard(events: GameEvent[]): void {
     let golden = false;
     for (const e of events) {
-      if (!('thing' in e)) { if (e.type === 'season') this.wait.crow = this.between(MORNING); else if (e.type === 'hatched') this.wait.peep = 0; else if (e.type === 'lambs') this.wait.baa = 0; continue; }
+      if (!('thing' in e)) { if (e.type === 'season') this.wait.crow = this.between(MORNING); else if (e.type === 'hatched') this.wait.peep = 0; else if (e.type === 'lambs') this.wait.baa = 0; else if (e.type === 'calves') this.wait.moo = 0; continue; }
       const { x, y } = this.stage.center(e.thing), at = (name: SoundName, o?: PlayOptions) => this.at(name, x, y, o);
-      if (e.type === 'gain') at(e.good === 'egg' ? 'cackle' : e.good === MILL.to || RECIPES[e.good] ? 'sack' : 'cut');
+      if (e.type === 'gain') at(e.good === 'egg' ? 'cackle' : e.good === 'milk' ? 'water' : e.good === MILL.to || RECIPES[e.good] ? 'sack' : 'cut');
       else if (e.type === 'watered') at('water');
       else if (e.type === 'sown') at('sow');
       else if (e.type === 'fed') at('sow', { loud: 0.7 });
@@ -91,16 +95,17 @@ export class FarmSounds {
 
   private animals(dt: number) {
     const flock = this.stage.flock();
-    const call = (name: 'cluck' | 'peep' | 'crow' | 'baa', who: typeof flock) => {
+    const call = (name: 'cluck' | 'peep' | 'crow' | 'baa' | 'moo', who: typeof flock) => {
       if (!who.length || (this.wait[name] -= dt) > 0) return;
       this.wait[name] = this.between(ANIMAL_CALLS[name]);
       const a = this.one(who);
-      this.at(name, a.x, a.y, { loud: name === 'cluck' || name === 'baa' ? 0.7 : 1, ...(name === 'baa' && a.young && { rate: 1.35 }) });
+      this.at(name, a.x, a.y, { loud: name !== 'peep' && name !== 'crow' ? 0.7 : 1, ...(CALLS[a.kind] && { rate: this.voice(a.kind, a.young) }) });
     };
     call('cluck', flock.filter((a) => a.kind === 'hen' && !a.young));
     call('peep', flock.filter((a) => a.kind === 'hen' && a.young));
     call('crow', flock.filter((a) => a.kind === 'cock'));
     call('baa', flock.filter((a) => a.kind === 'sheep' || a.kind === 'ram'));
+    call('moo', flock.filter((a) => a.kind === 'cow'));
     const sites = this.g.things.filter((t) => t.building);
     if (sites.length && (this.wait.hammer -= dt) < 0) {
       this.wait.hammer = this.between(ANIMAL_CALLS.hammer);

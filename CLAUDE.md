@@ -4,7 +4,7 @@ A calm farming game in Swedish for two children, 8 and 11, on a Pixel Tablet. Of
 
 - `src/data/` prices, times, unlocks (`balance.ts`) and every text (`sv.ts`)
 - `src/core/` the rules, no graphics, no browser. `tick()` moves time, the other functions are what the farmer does.
-  Animals that graze (`grazes` in `ANIMALS`, now the sheep) need no feed until winter; then they eat from the `manger` of their house. What is said about each kind is in `sv.animals`.
+  Animals that graze (`grazes` in `ANIMALS`, now the sheep and the cows) need no feed until winter; then they eat from the `manger` of their house. What is said about each kind is in `sv.animals`. Lambs and calves are born in spring (`LAMBS`, `CALVES`).
   Every change of `stock` needs a `stock` event (`store()` in `rules.ts`), so that the farm screen can show where goods go (`src/ui/stock.ts`).
 - `src/save/` versioned saves, spare copies, backups, export
 - `src/view/` drawing (PixiJS), the animals, the two girls who share the work (`farmer.ts`), what the hearts of the hens lead to (`bond.ts`), the neighbours who buy at the stall and fetch sold animals (`neighbours.ts`), fingers. `src/ui/` menus (plain HTML), with the catalogue in `book.ts`. A new shop item needs a `section`; what is on which page is in `src/core/catalogue.ts`

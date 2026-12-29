@@ -37,7 +37,7 @@ const SCENES: Record<string, { from: [number, number]; things: [string, number, 
   animals: { from: [90, 160], things: [
     ['birch.1', 256, 170], ['bush.rose', 30, 190], ['henhouse.2', 132, 214], ['trough.full', 236, 222],
     ['cock.idle.0', 204, 246], ['hen.white.idle.0', 70, 250], ['hen.copper.peck.0', 116, 256], ['hen.black.walk.1', 160, 264], ['hen.golden.peck.1', 244, 268],
-    ['chick.yellow.idle.0', 88, 262], ['chick.brown.idle.0', 100, 268], ['chick.yellow.walk.0', 82, 272], ['farmer.a.feed.2', 40, 276], ['sheep.darkface.peck.0', 246, 300], ['lamb.white.idle.0', 212, 304], ['cat.sleep.0', 92, 298]] },
+    ['chick.yellow.idle.0', 88, 262], ['chick.brown.idle.0', 100, 268], ['chick.yellow.walk.0', 82, 272], ['farmer.a.feed.2', 40, 276], ['sheep.darkface.peck.0', 246, 300], ['lamb.white.idle.0', 212, 304], ['cow.rust.peck.0', 168, 306], ['cat.sleep.0', 92, 298]] },
   houses: { from: [380, 200], things: [
     ['spruce.0', 30, 176], ['spruce.1', 274, 180], ['barn', 104, 236], ['well', 190, 214], ['stall.2', 230, 270], ['bales', 40, 262], ['woodpile', 150, 256],
     ['farmer.b.walk.right.1', 160, 292], ['farmer.a.carry.down.0', 112, 288], ['churns', 52, 300]] },

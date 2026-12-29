@@ -1,4 +1,4 @@
-import { ANIMALS, BROOD, FIRST_NEIGHBOUR, HOUSES, LAMBS, MILL, OVEN, START } from '../data/balance';
+import { ANIMALS, BROOD, CALVES, FIRST_NEIGHBOUR, HOUSES, LAMBS, MILL, OVEN, START } from '../data/balance';
 
 /** Saved as is. Changing its shape means a new SAVE_VERSION and a migration in src/save/migrations.ts. */
 export interface Thing {
@@ -85,6 +85,8 @@ export interface GameState {
   broodIn: number;
   /** The last year in which lambs were born, and seconds of spring until the next ones come, see LAMBS. */
   lambs: { year: number; left: number };
+  /** The same for the calves, see CALVES. */
+  calves: { year: number; left: number };
   flags: Record<string, boolean>;
 }
 
@@ -121,6 +123,7 @@ export function newGame(): GameState {
     farmers: START.farmers.map((f) => ({ ...f })),
     broodIn: BROOD.first,
     lambs: { year: 0, left: LAMBS.after },
+    calves: { year: 0, left: CALVES.after },
     flags: {},
     nextId,
   };

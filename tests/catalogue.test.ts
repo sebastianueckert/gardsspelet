@@ -23,7 +23,7 @@ it('has a section for everything, and only shows sections with something in them
 
 it('shows the next step in the place of a house that is bought', () => {
   const ids = entries(load()).filter((e) => e.section === 'houses').map((e) => e.id);
-  expect(ids).toEqual(['henhouse.3', 'barn.2', 'stall.2', 'mill', 'bakery', 'sheepfold']);
+  expect(ids).toEqual(['henhouse.3', 'barn.2', 'stall.2', 'mill', 'bakery', 'sheepfold', 'cowshed']);
   expect(new Set(entries(load()).map((e) => e.id)).size).toBe(entries(load()).length);
 });
 
@@ -49,7 +49,6 @@ it('puts new things first in the news, then the nearest ones', () => {
 it('saves for one thing at a time, until it is bought', () => {
   const g = newGame();
   expect(savingFor(g)).toBeNull();
-  expect(toggleSaving(g, 'cow')).toBe(false);
   expect(toggleSaving(g, 'dragon')).toBe(false);
   toggleSaving(g, 'barn');
   toggleSaving(g, 'hen');

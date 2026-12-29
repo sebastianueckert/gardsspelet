@@ -5,7 +5,7 @@ import { Application } from 'pixi.js';
 import { ANIMALS, APPLES, BUILDINGS, CROPS, GOODS, MILL, RECIPES, SHOP } from './data/balance';
 import { sv } from './data/sv';
 import { actionsAt, hasRing, suggested, type Action } from './core/actions';
-import { buy, chooseGood, chooseRecipe, grantWish, houseStep, improve, freePlaces, improvements, letSit, move, pet, mangerFill, mangerNeed, rename, seedFrom, sell, sellAnimal, shear, shopStatus, stallJob, tick, toFetch, troughCalls, winterRests, type GameEvent } from './core/rules';
+import { buy, chooseGood, chooseRecipe, grantWish, grazerOf, nextStep, houseStep, improve, freePlaces, improvements, letSit, move, pet, mangerFill, mangerNeed, rename, seedFrom, sell, sellAnimal, shear, shopStatus, stallJob, tick, toFetch, troughCalls, winterRests, type GameEvent } from './core/rules';
 import { toggleSaving } from './core/catalogue';
 import { growSpot, placeProblem, sizeOf, suggestSpot } from './core/grid';
 import { newGame, type Animal, type GameState, type Thing } from './core/state';
@@ -93,6 +93,8 @@ async function start() {
   const player = new Player(localStorage), sounds = new FarmSounds(player, g, scene, crew), music = new Music(player, localStorage);
   scene.cluck = (kind, x, y) => sounds.cluck(kind, x, y);
 
+  /** What is said at the sheepfold or the cowshed. */
+  const foldWords = (t: Thing): Record<string, string> => (t.kind === 'cowshed' ? sv.shed : sv.fold);
   const nameOfHen = (id: number) => g.animals.find((a) => a.id === id)?.name || sv.aHen;
   function onEvents(events: GameEvent[]) {
     sounds.heard(events);
@@ -113,19 +115,20 @@ async function start() {
       else if (e.type === 'full') ui!.toast(sv.full(sv.goods[e.good]));
       else if (e.type === 'fed') {
         const t = g.things.find((q) => q.id === e.thing)!;
-        if (e.gift) ui!.toast(t.manger ? sv.fold.gift : sv.feedGift);
-        else if (t.manger && t.manger.feed >= mangerNeed(g, t)) ui!.toast(sv.fold.fed);
+        if (e.gift) ui!.toast(t.manger ? foldWords(t).gift : sv.feedGift);
+        else if (t.manger && t.manger.feed >= mangerNeed(g, t)) ui!.toast(foldWords(t).fed);
       }
       else if (e.type === 'milling') { const c = scene.center(e.thing); scene.burst(GOODS[MILL.from].icon, 4, c.x, c.y); if (e.first) ui!.toast(sv.mill.first); }
       else if (e.type === 'baking') { const c = scene.center(e.thing); for (const k in RECIPES[e.good].uses) scene.burst(GOODS[k].icon, 2, c.x, c.y); if (e.first) ui!.toast(sv.oven.first); }
       else if (e.type === 'recipe') ui!.toast(sv.oven.recipe(sv.goods[e.good]));
       else if (e.type === 'ate') scene.eat(e.animals);
       else if (e.type === 'hungry') ui!.toast(sv.hungry);
-      else if (e.type === 'season') { ui!.toast(sv.newSeason(sv.seasons[e.season], e.year)); ui!.toast(ui!.seasonNews(e.season)[0]); if (e.season === 'autumn' && winterRests(g)) ui!.toast(sv.beforeWinter); if (e.season === 'spring' && g.animals.some((a) => a.kind === 'ram') && !freePlaces(g, 'sheepfold')) ui!.toast(sv.noLambRoom); }
+      else if (e.type === 'season') { ui!.toast(sv.newSeason(sv.seasons[e.season], e.year)); ui!.toast(ui!.seasonNews(e.season)[0]); if (e.season === 'autumn' && winterRests(g)) ui!.toast(sv.beforeWinter); if (e.season === 'spring' && g.animals.some((a) => a.kind === 'ram') && !freePlaces(g, 'sheepfold')) ui!.toast(sv.noLambRoom); if (e.season === 'spring' && g.animals.some((a) => a.kind === 'cow')) ui!.toast(sv.cowsOut); if (e.season === 'spring' && g.things.some((t) => t.kind === 'cowshed' && nextStep(t) && !t.building) && !freePlaces(g, 'cowshed')) ui!.toast(sv.noCalfRoom); }
       else if (e.type === 'days') { if (e.days) ui!.toast(sv.days[e.days][1]); }
       else if (e.type === 'broody') ui!.toast(sv.broody(nameOfHen(e.animal)));
       else if (e.type === 'hatched') { scene.hearts(e.animal); ui!.toast(sv.hatched(e.chicks.length)); save(); }
       else if (e.type === 'lambs') { for (const id of e.lambs) scene.hearts(g.animals.find((a) => a.id === id)!.mother!); ui!.toast(sv.lambs(e.lambs.length)); save(); }
+      else if (e.type === 'calves') { for (const id of e.calves) scene.hearts(g.animals.find((a) => a.id === id)!.mother!); ui!.toast(sv.calves(e.calves.length)); save(); }
       else if (e.type === 'grown') { ui!.toast(sv.animals[e.kind].young!.grown(e.animals.length)); save(); }
       else if (e.type === 'built') {
         const t = g.things.find((q) => q.id === e.thing)!;
@@ -230,7 +233,7 @@ async function start() {
       if (placed.shop) ui!.stall(placed);
       if (placed.mill) ui!.toast(sv.mill.ready);
       if (placed.oven) ui!.toast(sv.oven.ready);
-      if (placed.manger && isNew) ui!.toast(sv.fold.ready);
+      if (placed.manger && isNew) ui!.toast(foldWords(placed).ready);
     },
     cancelPlace: stopPlacing,
     exportSave() { save(); download(store.export(g)); },
@@ -295,8 +298,8 @@ async function start() {
   function learnRing(again: boolean) { if (again || ++pressed >= 5) g.flags.knowsRing = true; }
   /** The button has a very short reason, this is the longer one. */
   function whyNot({ no, good }: Action): string {
-    const fold = g.things.find((q) => q.id === ui!.ring.thing)?.manger && (sv.fold as Record<string, unknown>)[no!];
-    if (typeof fold === 'string') return fold;
+    const t = g.things.find((q) => q.id === ui!.ring.thing), fold = t?.manger && foldWords(t)[no!];
+    if (fold) return fold;
     if (no === 'poor') return sv.seedPoor(sv.seeds[good!], CROPS[good!].seedCost);
     if (no?.startsWith('lack.')) return sv.oven.uses[good!];
     if (no === 'full') return sv.full(sv.goods[fullGood()]);
@@ -310,7 +313,7 @@ async function start() {
   function fullGood(): string {
     const t = g.things.find((q) => q.id === ui!.ring.thing);
     if (t?.mill) return MILL.to;
-    if (t?.manger) return ANIMALS.sheep.good;
+    if (t?.manger) return grazerOf(t).good;
     if (t?.oven) return t.oven.kind;
     return t?.crop?.kind ?? (t?.kind === 'appletree' ? APPLES.good : ANIMALS.hen.good);
   }
@@ -385,7 +388,9 @@ async function start() {
     if (!g.flags.troughFilled && troughCalls(g)) return sv.hints.trough;
     if (!g.made.egg && toFetch(g, 'henhouse')) return sv.hints.hen;
     if (!g.made.wool && toFetch(g, 'sheepfold')) return sv.hints.shear;
-    if (!g.flags.mangerFilled && g.things.some((t) => t.manger && mangerFill(g, t) > 0)) return sv.hints.manger;
+    if (!g.made.milk && toFetch(g, 'cowshed')) return sv.hints.milk;
+    const empty = !g.flags.mangerFilled && g.things.find((t) => t.manger && mangerFill(g, t) > 0);
+    if (empty) return empty.kind === 'cowshed' ? sv.hints.cowManger : sv.hints.manger;
     return null;
   }
 

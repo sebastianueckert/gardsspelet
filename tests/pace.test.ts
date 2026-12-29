@@ -17,7 +17,7 @@ const YEAR = 1200;
  */
 function play(years: number, fields: number, water: boolean, chicks: boolean, run: number, sheepFirst = false) {
   const PATIENCE = 6 + (run % 5);
-  let seed = run * 7919, stallTaps = 0, millTaps = 0, foldTaps = 0, ovenTaps = 0;
+  let seed = run * 7919, stallTaps = 0, millTaps = 0, foldTaps = 0, ovenTaps = 0, cowTaps = 0;
   const dice = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const g = newGame(), bought: [number, string][] = [], earned: number[] = [], jobs: number[] = [];
   let henTaps = 0, fieldsSince = Infinity;
@@ -53,8 +53,7 @@ function play(years: number, fields: number, water: boolean, chicks: boolean, ru
           if (n) return 1.5 + n / 2;
         }
       }
-      const fold = g.things.find((t) => t.manger);
-      if (fold && (foldCalls(g, fold) || (!fold.manger!.feed && mangerFill(g, fold) > 0)) && workFold(g, fold.id).some((e) => e.type === 'gain' || e.type === 'fed')) { foldTaps++; return 2; }
+      for (const fold of g.things) if (fold.manger && (foldCalls(g, fold) || (!fold.manger!.feed && mangerFill(g, fold) > 0)) && workFold(g, fold.id).some((e) => e.type === 'gain' || e.type === 'fed')) { if (fold.kind === 'cowshed') cowTaps++; else foldTaps++; return 2; }
       const mill = g.things.find((t) => t.mill);
       if (mill && millCalls(g, mill) && workMill(g, mill.id).some((e) => e.type !== 'full')) { millTaps++; return 2; }
       // Whatever there is the most of is baked.
@@ -65,7 +64,7 @@ function play(years: number, fields: number, water: boolean, chicks: boolean, ru
       }
       const stall = g.things.find((t) => t.shop);
       if (stall) {
-        for (const k of ['carrotcake', 'applecake', 'bread', 'flower', 'egg', 'carrot', 'flour', 'apple', 'wool', 'wheat']) if (g.made[k] && !stall.shop!.shelves.includes(k)) chooseGood(stall, k);
+        for (const k of ['cinnamonbun', 'carrotcake', 'applecake', 'bread', 'milk', 'flower', 'egg', 'carrot', 'flour', 'apple', 'wool', 'wheat']) if (g.made[k] && !stall.shop!.shelves.includes(k)) chooseGood(stall, k);
         if (wishReady(g, stall)) { grantWish(g, stall.id); stallTaps++; return 3; }
         if (stallCalls(g, stall)) { workStall(g, stall.id); stallTaps++; return 2; }
       }
@@ -77,7 +76,7 @@ function play(years: number, fields: number, water: boolean, chicks: boolean, ru
       const grain = mill && room(g, 'wheat') >= 12 ? 0 : Math.max(0, (g.stock.wheat ?? 0) - Math.max(8, feed) - seedReserve(g) - winterFeed(g, 'wheat'));
       const load: Record<string, number> = { ...g.stock, wheat: grain };
       // What the next cakes are made of stays at home, as long as there is room.
-      if (oven) for (const [k, n] of [['flour', 50], ['egg', 25], ['carrot', 25], ['apple', 25]] as const) if (room(g, k) >= 12) load[k] = Math.max(0, (load[k] ?? 0) - n);
+      if (oven) for (const [k, n] of [['flour', 50], ['egg', 25], ['milk', 25], ['carrot', 25], ['apple', 25]] as const) if (room(g, k) >= 12) load[k] = Math.max(0, (load[k] ?? 0) - n);
       const value = Object.keys(load).reduce((n, k) => n + load[k] * price(g, k), 0);
       const full = Object.keys(load).some((k) => load[k] > 0 && room(g, k) < 12);
       return value > 0 && (full || g.time < 200 || value >= (wish ? wish.cost - g.coins : 300)) && sell(g, load) ? 3 : 0;
@@ -93,7 +92,7 @@ function play(years: number, fields: number, water: boolean, chicks: boolean, ru
   earned[years - 1] += loadValue(g, g.stock);
   const at = (item: string) => bought.find((b) => b[1] === item)?.[0] ?? Infinity;
   const wait = Math.max(...bought.slice(1).map((b, i) => b[0] - bought[i][0]));
-  return { g, at, bought, earned, wait, stallTaps, millTaps, foldTaps, ovenTaps, henTaps, perMinute: jobs.map((n) => n / (YEAR / 60)) };
+  return { g, at, bought, earned, wait, stallTaps, millTaps, foldTaps, cowTaps, ovenTaps, henTaps, perMinute: jobs.map((n) => n / (YEAR / 60)) };
 }
 
 for (const [name, fields, water, chicks, sheepFirst] of [['a usual farm', 8, false, false], ['a farm that is watered too', 8, true, false], ['a farm with many fields', 24, false, false], ['a farm with chicks', 8, false, true], ['a farm with sheep before the mill', 8, false, false, true]] as [string, number, boolean, boolean, boolean?][])
@@ -157,4 +156,15 @@ it('sheep give wool with only a few trips a year, and leave the farm calm', () =
   expect(mean((p) => p.g.made.wool)).toBeGreaterThan(50);
   // Who leaves room for them gets lambs, as with the chicks.
   expect(runs.some((p) => p.g.animals.some((a) => a.kind === 'sheep' && a.mother !== null))).toBe(true);
+});
+
+it('cows come in the third year, fill the pails with few trips, and leave the farm calm', () => {
+  const runs = Array.from({ length: 6 }, (_, i) => play(4, 8, false, false, i + 1)), mean = (f: (p: (typeof runs)[number]) => number) => runs.reduce((n, p) => n + f(p) / runs.length, 0);
+  if (process.env.PACE) console.log('cows', [1, 2, 3].map((y) => [mean((p) => p.perMinute[y]).toFixed(2), Math.round(mean((p) => p.earned[y]))]), 'trips', mean((p) => p.cowTaps), 'milk', mean((p) => p.g.made.milk), 'buns', mean((p) => p.g.made.cinnamonbun ?? 0), runs[0].bought.filter((b) => /cow|milk/.test(b[1])).map((b) => `${b[1]}@${(b[0] / 60).toFixed(1)}`).join(' '));
+  expect(mean((p) => p.perMinute[3])).toBeLessThan(4.5);
+  expect(mean((p) => p.earned[3])).toBeGreaterThan(mean((p) => p.earned[2]));
+  // Before the milking machine comes it is one round for every milking, and afterwards fewer.
+  expect(mean((p) => (p.cowTaps / (p.g.time - p.at('cowshed'))) * YEAR)).toBeLessThan(7);
+  expect(mean((p) => p.g.made.milk)).toBeGreaterThan(120);
+  expect(mean((p) => p.g.made.cinnamonbun ?? 0)).toBeGreaterThan(0);
 });

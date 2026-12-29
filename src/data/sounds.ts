@@ -21,6 +21,7 @@ export const SOUNDS = {
   creak: { count: 3, loud: 0.1 },
   sack: { count: 2, loud: 0.25 },
   baa: { count: 3, loud: 0.22 },
+  moo: { count: 1, loud: 0.22 },
   crackle: { count: 3, loud: 0.12 },
 } as const;
 export type SoundName = keyof typeof SOUNDS;
@@ -34,7 +35,7 @@ export const BIRDSONG: Record<string, { every: Span; birds: readonly number[]; l
   winter: { every: [40, 90], birds: [8, 9], loud: 0.5, wind: [30, 70] },
 };
 /** Seconds between two sounds of the same kind, however many animals there are. */
-export const ANIMAL_CALLS = { cluck: [8, 18], peep: [7, 16], crow: [240, 420], hammer: [3, 7], creak: [5, 12], crackle: [6, 14], baa: [22, 50] } as const;
+export const ANIMAL_CALLS = { cluck: [8, 18], peep: [7, 16], crow: [240, 420], hammer: [3, 7], creak: [5, 12], crackle: [6, 14], baa: [22, 50], moo: [35, 80] } as const;
 /** Seconds after the start or a new season until the cock greets the morning. */
 export const MORNING: Span = [3, 6];
 
