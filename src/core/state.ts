@@ -67,6 +67,8 @@ export interface GameState {
   earned: number;
   /** Shop items the girls have already seen, so new ones can be marked. */
   seen: string[];
+  /** What the girls save up for: the id of a card in the catalogue, see src/core/catalogue.ts. */
+  savingFor: string | null;
   cart: { left: number; coins: number } | null;
   farmers: FarmerState[];
   /** Seconds until the next hen would like to sit. Only runs with a cock on the farm, see BROOD. */
@@ -98,7 +100,7 @@ export function newGame(): GameState {
     coins: START.coins,
     things: START.things.map((t) => newThing(nextId++, t.kind, t.x, t.y)),
     animals: [],
-    stock: {}, made: {}, bought: {}, earned: 0, seen: [],
+    stock: {}, made: {}, bought: {}, earned: 0, seen: [], savingFor: null,
     cart: null,
     farmers: START.farmers.map((f) => ({ ...f })),
     broodIn: BROOD.first,

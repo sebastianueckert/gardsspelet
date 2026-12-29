@@ -106,6 +106,28 @@ export class Art {
     return url;
   }
 
+  /** A small scene from the farm: a piece of the meadow with things on it, `[picture, x, y]` from the back to the front. */
+  scene(name: string, season: string, w: number, h: number, from: [number, number], things: [string, number, number][]): string {
+    const key = `scene.${name}.${season}`, known = this.urls.get(key);
+    if (known) return known;
+    const c = canvas(w, h), g = c.getContext('2d')!;
+    const put = (id: string | undefined, x: number, y: number) => {
+      const pic = id && this.pics.get(id), img = id && this.canvases.get(id);
+      if (pic && img) g.drawImage(img, x - pic.ax, y - pic.ay);
+    };
+    const meadow = this.pics.get(this.find('ground', season) ?? '')?.tex.source.resource as CanvasImageSource | undefined;
+    if (meadow) g.drawImage(meadow, from[0], from[1], w, h, 0, 0, w, h);
+    // Animals and people of one kind share a shadow, and their pictures end with the number of the frame.
+    for (const [id, x, y] of things) put(this.find(`${/^(farmer|hen|cock|chick|cat)\./.exec(id)?.[1] ?? id}.shadow`, season), x, y);
+    for (const [id, x, y] of things) {
+      const frame = id.replace(/\.(\d)$/, `.${season}.$1`);
+      put(frame !== id && this.pics.has(frame) ? frame : this.find(id, season), x, y);
+    }
+    const url = c.toDataURL();
+    this.urls.set(key, url);
+    return url;
+  }
+
   private standIn(name: string): Pic {
     this.missing.add(name);
     const [, w, h, colour] = STAND_IN.find(([r]) => r.test(name)) ?? [/./, 24, 24, '#b9a8c9'];

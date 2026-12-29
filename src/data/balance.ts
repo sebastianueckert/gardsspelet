@@ -209,7 +209,11 @@ export const STALL_CALLS = { left: 0.2, coins: 400, goods: 40 };
 /** The stall leaves enough feed at home for this many rounds. */
 export const KEEP_FEED_ROUNDS = 2;
 
+/** The parts of the catalogue, in the order of the tabs. One without anything in it does not show. */
+export const SECTIONS = ['fields', 'animals', 'houses', 'machines', 'decor'] as const;
+export type Section = (typeof SECTIONS)[number];
 export interface ShopItem {
+  section: Section;
   /** Every copy costs the same. */
   cost: number;
   /** Can be bought again as long as there is room: animals in their house, buildings on the land. Everything else is bought once. */
@@ -222,15 +226,18 @@ export interface ShopItem {
   icon: string;
 }
 export const SHOP: Record<string, ShopItem> = {
-  plot: { cost: 90, many: true, fromSeason: 0, needs: {}, gives: { kind: 'building', id: 'plot' }, icon: 'icon.plot' },
-  hen: { cost: 50, many: true, fromSeason: 0, needs: { wheat: 10 }, gives: { kind: 'animal', id: 'hen' }, icon: 'hen.white.idle' },
-  seeddrill: { cost: 120, fromSeason: 1, needs: { wheat: 40 }, gives: { kind: 'upgrade' }, icon: 'seeddrill' },
-  cock: { cost: 80, fromSeason: 1, needs: { egg: 10 }, gives: { kind: 'animal', id: 'cock' }, icon: 'cock.idle' },
-  carrots: { cost: 80, fromSeason: 1, needs: { wheat: 30 }, gives: { kind: 'upgrade' }, icon: 'icon.carrot' },
-  flowers: { cost: 120, fromSeason: 1, needs: { egg: 5 }, gives: { kind: 'upgrade' }, icon: 'icon.flower' },
-  barn: { cost: 250, fromSeason: 2, needs: { carrot: 10 }, gives: { kind: 'building', id: 'barn' }, icon: 'barn' },
-  stall: { cost: 350, fromSeason: 3, needs: { egg: 25 }, gives: { kind: 'building', id: 'stall' }, icon: 'stall' },
+  plot: { section: 'fields', cost: 90, many: true, fromSeason: 0, needs: {}, gives: { kind: 'building', id: 'plot' }, icon: 'icon.plot' },
+  hen: { section: 'animals', cost: 50, many: true, fromSeason: 0, needs: { wheat: 10 }, gives: { kind: 'animal', id: 'hen' }, icon: 'hen.white.idle' },
+  seeddrill: { section: 'machines', cost: 120, fromSeason: 1, needs: { wheat: 40 }, gives: { kind: 'upgrade' }, icon: 'seeddrill' },
+  cock: { section: 'animals', cost: 80, fromSeason: 1, needs: { egg: 10 }, gives: { kind: 'animal', id: 'cock' }, icon: 'cock.idle' },
+  carrots: { section: 'fields', cost: 80, fromSeason: 1, needs: { wheat: 30 }, gives: { kind: 'upgrade' }, icon: 'icon.carrot' },
+  flowers: { section: 'fields', cost: 120, fromSeason: 1, needs: { egg: 5 }, gives: { kind: 'upgrade' }, icon: 'icon.flower' },
+  barn: { section: 'houses', cost: 250, fromSeason: 2, needs: { carrot: 10 }, gives: { kind: 'building', id: 'barn' }, icon: 'barn' },
+  stall: { section: 'houses', cost: 350, fromSeason: 3, needs: { egg: 25 }, gives: { kind: 'building', id: 'stall' }, icon: 'stall' },
 };
+
+/** Shown as shadows in the catalogue, because they are not in the game yet. */
+export const COMING: Record<string, Section> = { mill: 'houses', cow: 'animals' };
 
 /** Room for each kind of goods without a barn. */
 export const STORAGE_BASE = 60;
