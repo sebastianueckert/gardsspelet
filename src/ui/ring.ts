@@ -1,4 +1,4 @@
-import { GOODS, MILL, OVEN } from '../data/balance';
+import { GOODS } from '../data/balance';
 import { sv } from '../data/sv';
 import type { Action } from '../core/actions';
 import type { Art } from '../view/art';
@@ -21,6 +21,8 @@ const NEAR = 30, SOON_MS = 1500;
 const BLIND_MS = 500;
 /** How long a ring stays in which nothing can be done. */
 const READ_MS = 4000;
+/** After a tap that can be repeated, the ring stays this long for one more. */
+const MORE_MS = 4000;
 
 /**
  * Where the buttons go, by their middles: in a bow over the thing, or on another side when there is no room.
@@ -78,6 +80,8 @@ export class Ring {
   /** When there was last something to do. */
   private idle = 0;
   private key = '';
+  /** When the ring closes by itself, 0 = not. */
+  private until = 0;
 
   constructor(private art: Art) {}
 
@@ -91,7 +95,10 @@ export class Ring {
     this.since = performance.now();
     this.refresh();
   }
+  /** Stays open for a moment, so that the same button can be tapped again. */
+  linger(): void { this.until = performance.now() + MORE_MS; }
   close(): void {
+    this.until = 0;
     if (!this.now) return;
     this.now = null;
     this.key = '';
@@ -112,7 +119,7 @@ export class Ring {
   refresh(): void {
     if (!this.now) return;
     const all = this.now.actions();
-    if (!all?.length) return this.close();
+    if (!all?.length || (this.until && performance.now() > this.until)) return this.close();
     const best = this.now.best(all);
     // Buttons that can do nothing are only there to be read, so they do not stay in the way.
     if (best) this.idle = performance.now();
@@ -127,14 +134,13 @@ export class Ring {
   private icon(name: string) { return h('img', { src: this.art.url(name), alt: '', draggable: 'false' }); }
 
   private button(a: Action, best: boolean, at: Spot): HTMLElement {
-    const part = a.id === 'portion' ? Math.max(0, [MILL, OVEN].map((k) => k.portions.indexOf(a.amount!)).find((i) => i >= 0) ?? 0) : 0;
     const words = sv.ring, good = a.good ? sv.goods[a.good] : '';
     // Several of the same kind lie side by side, so a grey one also says which one it is.
     const which = a.id === 'sow' || a.id === 'swap' || a.id === 'bake';
-    const icon = a.id === 'sow' || a.id === 'swap' ? `icon.seeds.${a.good}` : a.id === 'portion' ? '' : a.id === 'grant' || a.id === 'bake' ? GOODS[a.good!].icon : ICONS[a.id];
-    const text = a.id === 'sow' || a.id === 'swap' || a.id === 'take' || a.id === 'bake' ? words[a.id](good) : a.id === 'grant' ? words.grant(a.amount!, good) : a.id === 'portion' ? words.portion : words[a.id];
+    const icon = a.id === 'sow' || a.id === 'swap' ? `icon.seeds.${a.good}` : a.id === 'grant' || a.id === 'bake' ? GOODS[a.good!].icon : ICONS[a.id];
+    const text = a.id === 'sow' || a.id === 'swap' || a.id === 'take' || a.id === 'bake' ? words[a.id](good) : a.id === 'grant' ? words.grant(a.amount!, good) : words[a.id];
     // What it costs or gives.
-    const note: Child[] = a.id === 'portion' ? [words.atMost(a.amount!)] : a.no && a.no !== 'poor' ? [] : a.coins ? [this.icon('icon.coin'), ` ${a.id === 'sow' || a.id === 'swap' ? '' : '+'}${num(a.coins)}`] : a.seed === 'gift' ? [words.free] : a.seed === 'own' ? [this.icon(GOODS[a.good!].icon), ` ${a.amount}`] : a.amount && ['flour', 'grind', 'take', 'bake'].includes(a.id) ? [this.icon(GOODS[a.good!].icon), ` +${a.amount}`] : [];
+    const note: Child[] = a.no && a.no !== 'poor' ? [] : a.coins ? [this.icon('icon.coin'), ` ${a.id === 'sow' || a.id === 'swap' ? '' : '+'}${num(a.coins)}`] : a.seed === 'gift' ? [words.free] : a.seed === 'own' ? [this.icon(GOODS[a.good!].icon), ` ${a.amount}`] : a.amount && ['flour', 'grind', 'take', 'bake'].includes(a.id) ? [this.icon(GOODS[a.good!].icon), ` +${a.amount}`] : [];
     const uses = Object.entries(a.uses ?? {}), all = uses.reduce((n, [, v]) => n + v, 0);
     // What it takes from the storage.
     const takes = uses.length > 0 && h('em', { 'aria-label': words.takes(uses.map(([k, n]) => `${n} ${sv.goods[k].toLowerCase()}`).join(', ')) },
@@ -147,8 +153,8 @@ export class Ring {
         if (e.detail && performance.now() - this.since < BLIND_MS && this.again(e.clientX, e.clientY)) return this.repeat();
         this.now?.choose(a, false);
       },
-    }, h('i', { class: 'box' }, a.id === 'portion' ? h('i', { class: 'gauge', 'data-part': part }) : this.icon(icon), note.length > 0 && h('small', {}, ...note)),
+    }, h('i', { class: 'box' }, this.icon(icon), note.length > 0 && h('small', {}, ...note), !!a.ordered && h('small', { class: 'ordered', 'aria-label': words.ordered(a.ordered) }, `✓ ${a.ordered}`)),
     // The words say what happens. On a grey one there is only room for why it can not be done.
-    h('span', {}, ...(a.no ? [which && h('b', {}, good), whyText(a)] : a.id === 'portion' ? [text, h('b', {}, words.portions[part])] : [text, takes])));
+    h('span', {}, ...(a.no ? [which && h('b', {}, good), whyText(a)] : [text, takes])));
   }
 }

@@ -68,13 +68,10 @@ export const sv = {
   keepFeed: 'Spara lite vete till hönorna!', keepSeed: 'Spara lite vete att så!', keepBoth: 'Spara lite vete till hönorna och att så!',
   keepWinter: 'Inget växer i vinter. Spara vete till hönorna!',
   /** How much of a good stays at home, and why. Very short. */
-  kept: (n: number, animals: boolean, seed: boolean, chosen: boolean) => `${n} ${chosen ? 'stannar hemma' : animals && seed ? 'sparas till djuren och att så' : animals ? 'sparas till djuren' : 'sparas att så'}`,
+  kept: (n: number, animals: boolean, seed: boolean) => `${n} ${animals && seed ? 'sparas till djuren och att så' : animals ? 'sparas till djuren' : 'sparas att så'}`,
   /** The same in a whole sentence. `good` is the name of the good. */
-  keptWhy: (good: string, k: { animals: number; seed: number; chosen: boolean; all: number }) => k.chosen ? `Vi sparar ${k.all} ${good.toLowerCase()}. Så mycket har ni valt i förrådet.`
-    : `Vi sparar ${k.all} ${good.toLowerCase()}: ${[k.animals && `${k.animals} till djuren`, k.seed && `${k.seed} att så`].filter(Boolean).join(' och ')}.`,
-  /** In the storage, when a good has been tapped. */
-  keep: { choose: 'Stannar alltid hemma', less: 'färre', more: 'fler', need: (animals: number, seed: number) => `Vi sparar alltid ${[animals && `${animals} till djuren`, seed && `${seed} att så`].filter(Boolean).join(' och ')}.`,
-    hint: 'Tryck på en vara och välj hur mycket som alltid ska stanna hemma.', means: 'Det tar vi inte till kvarnen, ugnen eller ståndet.' },
+  keptWhy: (good: string, k: { animals: number; seed: number; all: number }) =>
+    `Vi sparar ${k.all} ${good.toLowerCase()}: ${[k.animals && `${k.animals} till djuren`, k.seed && `${k.seed} att så`].filter(Boolean).join(' och ')}.`,
   keepSheep: 'Spara vete till fåren i vinter!', keepCows: 'Spara vete till korna i vinter!', keepGrazers: 'Spara vete till fåren och korna i vinter!', keepWinterAll: 'Inget växer i vinter. Spara vete till djuren!',
   landFull: 'Resten av ängen sparar vi till djur och hus.',
   homeFull: { henhouse: 'Hönshuset är fullt', sheepfold: 'Fårhuset är fullt', cowshed: 'Kostallet är fullt' } as Record<string, string>,
@@ -126,8 +123,8 @@ export const sv = {
     take: (good: string) => `Hämta ${good.toLowerCase()}`, bake: (good: string) => `Baka ${good.toLowerCase()}`,
     sow: (good: string) => `Så ${good.toLowerCase()}`, swap: (good: string) => `Byt till ${good.toLowerCase()}`, grant: (n: number, good: string) => `Ge ${n} ${good.toLowerCase()}`,
     keeps: (n: number, good: string) => `${n} ${good.toLowerCase()} sparas`, takes: (what: string) => `tar ${what}`, manyGoods: (n: number) => `−${n} varor`,
-    /** How much goes into the mill or the oven on one visit. */
-    portion: 'Hur mycket?', portions: ['fullt', 'hälften', 'lite'], atMost: (n: number) => `högst ${n}`,
+    /** How many are on their way after a few taps. */
+    ordered: (n: number) => `${n} på väg`,
     free: 'gratis', what: 'Vad vill du göra?',
     why: {
       busy: 'på gång', poor: 'för få mynt', unripe: 'inte moget än', watered: 'redan vattnat', rests: 'vilar i vinter', full: 'förrådet är fullt', noHens: 'inga hönor',
