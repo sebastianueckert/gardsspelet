@@ -31,7 +31,7 @@ export interface Market { season: Season; from: number; to: number; prices: Reco
 export const MARKETS: Record<string, Market> = {
   midsummer: { season: 'summer', from: 0.35, to: 0.75, prices: { flower: 12 } },
   harvest: { season: 'autumn', from: 0.5, to: 0.9, prices: { wheat: 3, carrot: 7, apple: 6 } },
-  christmas: { season: 'winter', from: 0.2, to: 0.6, prices: { wheat: 3, egg: 9, apple: 8, flour: 8 } },
+  christmas: { season: 'winter', from: 0.2, to: 0.6, prices: { wheat: 3, egg: 9, apple: 8, flour: 8, wool: 15 } },
 };
 /** Every second summer, never the first, ends with dry weather. Plots without water grow slowly then, nothing withers. */
 export const DRY = { season: 'summer' as Season, from: 0.75, to: 1, everyYears: 2, growth: 0.5 };
@@ -51,6 +51,7 @@ export const GOODS: Record<string, Good> = {
   egg: { price: 6, icon: 'icon.egg' },
   apple: { price: 4, icon: 'icon.apple' },
   flour: { price: 6, icon: 'icon.flour' },
+  wool: { price: 12, icon: 'icon.wool' },
 };
 
 /**
@@ -81,19 +82,39 @@ export const FIELD_JOIN = 15;
 /** Watering takes away this share of the time that is left. */
 export const WATER_BONUS = 0.25;
 
-export interface AnimalKind { seconds: number; good: string; yield: number; feed: string; feedAmount: number; home: string }
+export interface AnimalKind {
+  seconds: number; good: string; yield: number; feed: string; feedAmount: number; home: string;
+  /** Finds its own food on the meadow from spring to autumn, and is only fed in winter, see GRAZING. */
+  grazes?: true;
+  /** Its goods are not fetched in this season. They wait, and nothing is lost. */
+  keepsIn?: Season;
+}
 export const ANIMALS: Record<string, AnimalKind> = {
   hen: { seconds: 100, good: 'egg', yield: 2, feed: 'wheat', feedAmount: 2, home: 'henhouse' },
+  // Shorn about once a season, all of them in one visit. In winter they need their wool themselves.
+  sheep: { seconds: SEASON_SECONDS, good: 'wool', yield: 4, feed: 'wheat', feedAmount: 2, home: 'sheepfold', grazes: true, keepsIn: 'winter' },
 };
 /** Animals that make no goods and need no feed, and where they live. They take no place there. */
-export const COMPANIONS: Record<string, { home: string }> = { cock: { home: 'henhouse' } };
+export const COMPANIONS: Record<string, { home: string }> = { cock: { home: 'henhouse' }, ram: { home: 'sheepfold' } };
 export const homeOf = (kind: string): string | undefined => ANIMALS[kind]?.home ?? COMPANIONS[kind]?.home;
 /**
  * The trough beside the henhouse. The hens eat from it by themselves whenever they start on their next eggs. It holds
  * food for this many rounds, for as many hens as there are, so that a single hen does not swallow the whole harvest.
  */
 export const FEED_ROUNDS = 4;
-/** So many rounds of eggs have room in the straw. A hen with more than that waits until the eggs are fetched. */
+/**
+ * Animals that graze (`grazes` in ANIMALS). Their house has a manger, which the girls fill with sheaves of wheat for the
+ * winter. It holds enough until spring, so that is one visit a year. The food is laid out in the autumn or when it is needed.
+ */
+export const GRAZING = {
+  /** The season without grass. */
+  fed: 'winter' as Season,
+  /** The season before it, when the manger can already be filled. */
+  ready: 'autumn' as Season,
+  /** Seconds between two meals. Every animal eats `feedAmount` each time. */
+  meal: 100,
+};
+/** So many rounds of eggs, or so many thick fleeces, have room. A hen with more than that waits until the eggs are fetched. */
 export const NEST_ROUNDS = 2;
 /** The first eggs on a farm are called out one round at a time, until this many have been fetched. */
 export const FIRST_EGGS = 10;
@@ -130,11 +151,34 @@ export const BROOD = {
   /** The part of that time in which it is a small chick that follows its mother. After that it is a young hen. */
   chick: 0.5,
 };
+/** The looks of the sheep that can be bought, and those of lambs that only are born here. */
+export const SHEEP_COLOURS = ['white', 'darkface', 'grey', 'black', 'brown', 'patched'] as const;
+export const LAMB_COLOURS = ['honey', 'freckled'] as const;
+export const LAMB_MIX: Record<string, string> = {
+  white: 'honey', darkface: 'freckled', grey: 'freckled', black: 'freckled', brown: 'honey', patched: 'freckled', honey: 'freckled', freckled: 'honey',
+};
+/** The looks of each kind that is sold in the catalogue, and what the first of two young ones looks like. */
+export const LOOKS: Record<string, readonly string[]> = { hen: HEN_COLOURS, sheep: SHEEP_COLOURS };
+export const RARE: Record<string, readonly string[]> = { hen: HATCH_COLOURS, sheep: LAMB_COLOURS };
+/**
+ * Lambs. With a ram on the farm some of the sheep have a lamb each, once every spring and by themselves, as long as
+ * there are places in the sheepfold. They grow as long as chicks do (BROOD.growing) and need no care.
+ */
+export const LAMBS = {
+  /** Seconds of spring until they are born, so that there is time to see that spring has come. */
+  after: 40,
+  /** Not more than this many in one spring. */
+  most: 3,
+};
+/** A sheep that is bought alone already has some wool: this share of the time is left until it can be shorn. */
+export const NEW_FLEECE = 0.5;
+/** The sheepfold only calls when at least this share of the sheep can be shorn. */
+export const SHEAR_CALLS = 0.5;
 /**
  * What the neighbour pays for a grown animal, one price for each heart. Always less than a new one costs in SHOP, so
  * buying and selling is no way to earn coins. Animals without hearts have one price.
  */
-export const ANIMAL_PRICES: Record<string, number[]> = { hen: [30, 34, 38, 42, 46], cock: [60] };
+export const ANIMAL_PRICES: Record<string, number[]> = { hen: [30, 34, 38, 42, 46], cock: [60], sheep: [76, 83, 90, 97, 104], ram: [100] };
 export const MAX_TRUST = 5;
 /** Trust points needed for each heart. One stroke session or one feeding gives points. */
 export const TRUST_PER_HEART = 10;
@@ -159,6 +203,7 @@ export const BUILDINGS: Record<string, Building> = {
   barn: { w: 5, h: 3, solid: true },
   stall: { w: 3, h: 2, solid: true },
   mill: { w: 3, h: 2, solid: true },
+  sheepfold: { w: 4, h: 2, solid: true },
   flagpole: { w: 1, h: 1, solid: true },
   appletree: { w: 1, h: 1, solid: true },
   laundry: { w: 3, h: 1, solid: true },
@@ -190,6 +235,11 @@ export const HOUSES: Record<string, HouseStep[]> = {
     { w: 5, h: 3, room: 150, cost: 0, needs: {}, seconds: 0 },
     { w: 6, h: 3, room: 300, cost: 450, needs: { carrot: 40 }, seconds: 20 },
     { w: 7, h: 3, room: 600, cost: 1200, needs: { carrot: 120 }, seconds: 40 },
+  ],
+  sheepfold: [
+    { w: 4, h: 2, room: 3, cost: 0, needs: {}, seconds: 0 },
+    { w: 5, h: 2, room: 5, cost: 600, needs: { wool: 16 }, seconds: 20 },
+    { w: 6, h: 3, room: 8, cost: 1500, needs: { wool: 60 }, seconds: 40 },
   ],
   // What each step sells and to how many is in SALES.
   stall: [
@@ -225,7 +275,7 @@ export const FIRST_NEIGHBOUR = 15;
  * Now and then a neighbour wishes for something special. The wish waits until the girls have it, however long it takes.
  * `chance` is for each neighbour who comes, `pays` a multiple of what the village pays.
  */
-export const WISHES = { chance: 0.08, goods: ['carrot', 'flower', 'egg', 'apple', 'flour'], amount: [6, 10] as [number, number], pays: 2.5 };
+export const WISHES = { chance: 0.08, goods: ['carrot', 'flower', 'egg', 'apple', 'flour', 'wool'], amount: [6, 10] as [number, number], pays: 2.5 };
 /** The stall asks for a girl when this share of the goods is left and there are this many coins, or to put out this many goods. */
 export const STALL_CALLS = { left: 0.2, coins: 400, goods: 40 };
 /** The stall leaves enough feed at home for this many rounds. */
@@ -270,6 +320,9 @@ export const SHOP: Record<string, ShopItem> = {
   barn: { section: 'houses', cost: 250, fromSeason: 2, needs: { carrot: 10 }, gives: { kind: 'building', id: 'barn' }, icon: 'barn' },
   stall: { section: 'houses', cost: 350, fromSeason: 3, needs: { egg: 25 }, gives: { kind: 'building', id: 'stall' }, icon: 'stall' },
   mill: { section: 'houses', cost: 800, fromSeason: 4, needs: { wheat: 200 }, gives: { kind: 'building', id: 'mill' }, icon: 'mill' },
+  sheepfold: { section: 'houses', cost: 500, fromSeason: 5, needs: { egg: 100 }, gives: { kind: 'building', id: 'sheepfold' }, icon: 'sheepfold' },
+  sheep: { section: 'animals', cost: 120, many: true, fromSeason: 5, needs: {}, gives: { kind: 'animal', id: 'sheep' }, icon: 'sheep.white.idle' },
+  ram: { section: 'animals', cost: 150, fromSeason: 5, needs: { wool: 8 }, gives: { kind: 'animal', id: 'ram' }, icon: 'ram.idle' },
 };
 
 /** Shown as shadows in the catalogue, because they are not in the game yet. */

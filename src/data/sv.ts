@@ -1,10 +1,25 @@
+/** What the girls read about one kind of animal. `hen` is also the pattern for the next one. */
+export interface AnimalWords {
+  /** Asked when a new one has come, and shown until she has a name. */
+  naming: string; noName: string; names: string[];
+  /** When a finger may stroke her, when she likes it, and when she has had enough. */
+  hint: string; happy: string; rest: string;
+  /** The same for a small one. */
+  young?: { noName: string; hint: string; happy: string; rest: string; growing: string; grown: (n: number) => string };
+  /** What she does with this many hearts. */
+  hearts?: Record<number, string>;
+  /** Only for the proud ones: what happens instead of stroking, and what he is good for. */
+  no?: string[]; helps?: string; waits?: string;
+  sale: { ask: string; The: string; home: string; keep: string; family?: string };
+}
+
 /** Every text in the game. Ids match src/data/balance.ts. */
 export const sv = {
   title: 'Liv på ängen',
   seasons: { spring: 'Vår', summer: 'Sommar', autumn: 'Höst', winter: 'Vinter' } as Record<string, string>,
   year: (n: number) => `år ${n}`,
   storage: 'Förråd', market: 'Marknad', catalogue: 'Katalog', menu: 'Meny', close: 'Stäng',
-  goods: { wheat: 'Vete', carrot: 'Morötter', flower: 'Blommor', egg: 'Ägg', apple: 'Äpplen', flour: 'Mjöl' } as Record<string, string>,
+  goods: { wheat: 'Vete', carrot: 'Morötter', flower: 'Blommor', egg: 'Ägg', apple: 'Äpplen', flour: 'Mjöl', wool: 'Ull' } as Record<string, string>,
   shop: {
     plot: ['Åkerlapp', 'Plats för mer att odla'],
     hen: ['Höna', 'Äter vete och värper ägg'],
@@ -15,6 +30,9 @@ export const sv = {
     barn: ['Lada', 'Mycket mer plats i förrådet'],
     stall: ['Gårdsstånd', 'Grannar köper och betalar bra'],
     mill: ['Väderkvarn', 'Maler vete till mjöl'],
+    sheepfold: ['Fårhus', 'Här kan får och lamm bo'],
+    sheep: ['Får', 'Betar på ängen och ger ull'],
+    ram: ['Bagge', 'Med en bagge föds det lamm på våren'],
   } as Record<string, [string, string]>,
   coming: { cow: 'Ko' } as Record<string, string>,
   /** The catalogue: the name and a line for each section, and what stands on the empty places. */
@@ -42,13 +60,20 @@ export const sv = {
   keepFeed: 'Spara lite vete till hönorna!', keepSeed: 'Spara lite vete att så!', keepBoth: 'Spara lite vete till hönorna och att så!',
   keepWinter: 'Inget växer i vinter. Spara vete till hönorna!',
   keptSeed: (n: number) => `${n} sparas att så`, keptWinter: (n: number) => `${n} sparas till hönorna och att så`,
+  keepSheep: 'Spara vete till fåren i vinter!', keepWinterAll: 'Inget växer i vinter. Spara vete till djuren!', keptAnimals: (n: number) => `${n} sparas till djuren och att så`,
   landFull: 'Resten av ängen sparar vi till djur och hus.',
-  homeFull: { henhouse: 'Hönshuset är fullt' } as Record<string, string>,
+  homeFull: { henhouse: 'Hönshuset är fullt', sheepfold: 'Fårhuset är fullt' } as Record<string, string>,
+  /** Before the house of an animal stands on the farm. */
+  needsHome: { sheepfold: 'Bygg ett fårhus först' } as Record<string, string>,
   /** Houses that can be improved, one name for each step. */
   houses: {
     henhouse: {
       name: 'Hönshuset', steps: ['Hönshus', 'Hönshus med hönsgård', 'Hönshus med torn'],
       room: (n) => `Plats för ${n} hönor`, started: 'Nu bygger vi! Hönorna värper som vanligt.', built: (n) => `Hönshuset är klart! Här får ${n} hönor plats.`,
+    },
+    sheepfold: {
+      name: 'Fårhuset', steps: ['Fårhus', 'Fårhus med höloft', 'Stort fårhus'],
+      room: (n) => `Plats för ${n} får`, started: 'Nu bygger vi! Fåren betar som vanligt.', built: (n) => `Fårhuset är klart! Här får ${n} får plats.`,
     },
     barn: {
       name: 'Ladan', steps: ['Lada', 'Lada med skjul', 'Storlada'],
@@ -65,7 +90,7 @@ export const sv = {
     choose: (n: number) => `Välj ${n} sorters varor som grannarna får köpa. Tryck på ståndet för att fylla på och hämta mynten.`,
     putOut: 'Ställ fram', takeIn: 'Ta in', noRoom: 'Fullt',
     wish: (n: number, good: string, use: string) => `En granne vill gärna ha ${n} ${good.toLowerCase()} ${use}.`,
-    uses: { carrot: 'till en soppa', flower: 'till ett kalas', egg: 'till en tårta', apple: 'till en paj', flour: 'till pannkakor' } as Record<string, string>,
+    uses: { carrot: 'till en soppa', flower: 'till ett kalas', egg: 'till en tårta', apple: 'till en paj', flour: 'till pannkakor', wool: 'till en tröja' } as Record<string, string>,
     have: (n: number, of: number) => `Du har ${n} av ${of}. Det är ingen brådska.`, give: 'Ge',
   },
   improve: 'Bygg ut', improving: 'Bygger …', haveIt: 'Klart', laterStep: 'Sedan',
@@ -78,7 +103,7 @@ export const sv = {
   /** The ring of buttons at a field or a house. Very short, because the buttons are small. */
   ring: {
     water: 'Vattna', harvest: 'Skörda', eggs: 'Hämta ägg', feed: 'Mata', pick: 'Plocka', stock: 'Fyll på', coins: 'Hämta mynt', choose: 'Välj varor',
-    flour: 'Hämta mjöl', grind: 'Mal vete',
+    flour: 'Hämta mjöl', grind: 'Mal vete', shear: 'Klipp fåren', winterFeed: 'Vintermat',
     sow: (good: string) => `Så ${good.toLowerCase()}`, swap: (good: string) => `Byt till ${good.toLowerCase()}`, grant: (n: number, good: string) => `Ge ${n} ${good.toLowerCase()}`,
     free: 'gratis', what: 'Vad vill du göra?',
     why: {
@@ -86,6 +111,7 @@ export const sv = {
       noEggs: 'inga ägg än', enough: 'maten räcker', noWheat: 'för lite vete', keepWheat: 'vetet sparas', later: 'mogna i höst', soon: 'fler kommer snart',
       counterFull: 'disken är full', noGoods: 'inga varor hemma', noShelves: 'välj varor först', wishFew: 'för få än',
       noFlour: 'inget mjöl än', grinding: 'mjölet mals nu', millFull: 'kvarnen är full', millWheat: 'för lite vete', millKeeps: 'vetet sparas',
+      noSheep: 'inga får', noWool: 'ullen växer', keepsWool: 'ullen värmer', grass: 'de äter gräs',
     } as Record<string, string>,
   },
   seeds: { wheat: 'Vetefrön', carrot: 'Morotsfrön', flower: 'Blomfrön' } as Record<string, string>,
@@ -98,6 +124,15 @@ export const sv = {
     ready: 'Kvarnen är på plats! Tryck på den och mal ditt vete.', first: 'Nu mal kvarnen av sig själv! Kom tillbaka när bubblan syns.',
     noWheat: 'Kvarnen behöver vete. Skörda mer först.', keeps: 'Vetet där hemma behövs till hönorna och att så.', full: 'Kvarnen är full och maler för fullt.', grinding: 'Kvarnen maler. Snart finns det mjöl.', noFlour: 'Häll i vete, så blir det mjöl.',
   },
+  fold: {
+    ready: 'Fårhuset är klart! Får finns i katalogen.', noSheep: 'Fårhuset är tomt. Får finns i katalogen.',
+    noWool: 'Ullen växer. Klipp fåren när bubblan syns.', keepsWool: 'I vinter behöver fåren sin ull. Klipp dem i vår.',
+    grass: 'Fåren äter gräs på ängen. De behöver bara vete på vintern.', enough: 'Maten räcker hela vintern.', noWheat: 'Fåren behöver vete. Skörda mer först.', keepWheat: 'Resten av vetet behövs till hönorna och att så.',
+    fed: 'Nu har fåren mat hela vintern!', gift: 'Grannen ger fåren lite vete.',
+  },
+  /** Shearing one sheep from near. */
+  shear: { start: 'Klipp ullen', hint: 'Dra saxen över ullen.', done: 'Så skönt! Nu är hon lätt och fin.', wait: 'Hennes ull växer.', warm: 'Hon behåller sin varma ull i vinter.' },
+  lambs: (n: number) => (n === 1 ? 'Ett lamm har fötts!' : `${n} lamm har fötts!`),
   feedGift: 'Grannen ger hönorna lite vete.',
   hungry: 'Hönorna är hungriga. De äter vete.',
   troughFull: 'Det finns gott om mat i tråget.', troughSaves: 'Resten av vetet sparar vi att så.',
@@ -113,6 +148,8 @@ export const sv = {
     autumn: ['Skördetid! Du får mer vete och fler morötter.', 'Äpplena mognar. Tryck på träden.'],
     winter: ['Det är kallt, så allt växer långsammare.', 'Djuren tycker extra mycket om att bli klappade.'],
   } as Record<string, string[]>,
+  /** Only with sheep on the farm. */
+  sheepNews: { spring: 'Fåren kan klippas igen. Med en bagge föds det lamm.', autumn: 'Lägg fram vete till fåren innan vintern kommer.', winter: 'Fåren behåller sin varma ull.' } as Record<string, string>,
   winterRest: 'Åkrarna vilar under snön till våren.', winterMill: 'Kvarnen maler vete hela vintern.',
   beforeWinter: 'I vinter vilar åkrarna. Spara vete till kvarnen och hönorna!',
   summerDry: 'Ibland blir det torrt. Vattna åkrarna då.',
@@ -123,27 +160,49 @@ export const sv = {
   days: {
     midsummer: ['Midsommar', 'Glad midsommar! Alla vill köpa blommor.'],
     harvest: ['Skördemarknad', 'Skördemarknad! Vete, morötter och äpplen ger mer betalt.'],
-    christmas: ['Julmarknad', 'Julmarknad! Vete, mjöl, ägg och äpplen ger mer betalt.'],
+    christmas: ['Julmarknad', 'Julmarknad! Vete, mjöl, ägg, äpplen och ull ger mer betalt.'],
     dry: ['Torka', 'Det är torrt. Vattna åkrarna, så växer de bra.'],
   } as Record<string, [string, string]>,
-  nameHen: 'Vad ska hönan heta?', nameLabel: 'Namn', suggest: 'Föreslå', done: 'Klar', noName: 'Höna utan namn',
-  petHint: 'Stryk hönan med fingret.', petHappy: 'Hon kluckar nöjt!', petRest: 'Hon är nöjd just nu.',
-  /** What she does with this many hearts. */
-  heartDoes: { 2: 'Hon tittar upp och kluckar när vi kommer.', 3: 'Hon springer fram och hälsar på oss.', 4: 'Hon följer med oss en stund.', 5: 'Ibland värper hon ett extra ägg som är guldbrunt.' } as Record<number, string>,
+  nameLabel: 'Namn', suggest: 'Föreslå', done: 'Klar',
   nextHeart: 'Nästa hjärta:', newHeart: 'Hon har fått ett nytt hjärta!',
   goldenEgg: (name: string) => `${name} tycker så mycket om er att hon har värpt ett extra ägg, alldeles guldbrunt!`,
-  henNames: ['Pärla', 'Majros', 'Saffran', 'Kanel', 'Lakrits', 'Doris', 'Snöflinga', 'Kackelina', 'Blenda', 'Sigrid', 'Tuva', 'Dagny'],
-  nameChick: 'Kyckling utan namn', petChickHint: 'Stryk kycklingen försiktigt med fingret.', petChickHappy: 'Pip, pip! Den myser.', petChickRest: 'Den är nöjd just nu.',
-  growing: 'Växer upp till en höna',
+  animals: {
+    hen: {
+      naming: 'Vad ska hönan heta?', noName: 'Höna utan namn', names: ['Pärla', 'Majros', 'Saffran', 'Kanel', 'Lakrits', 'Doris', 'Snöflinga', 'Kackelina', 'Blenda', 'Sigrid', 'Tuva', 'Dagny'],
+      hint: 'Stryk hönan med fingret.', happy: 'Hon kluckar nöjt!', rest: 'Hon är nöjd just nu.',
+      young: { noName: 'Kyckling utan namn', hint: 'Stryk kycklingen försiktigt med fingret.', happy: 'Pip, pip! Den myser.', rest: 'Den är nöjd just nu.', growing: 'Växer upp till en höna', grown: (n) => (n === 1 ? 'Kycklingen har blivit en stor höna.' : 'Kycklingarna har blivit stora hönor.') },
+      hearts: { 2: 'Hon tittar upp och kluckar när vi kommer.', 3: 'Hon springer fram och hälsar på oss.', 4: 'Hon följer med oss en stund.', 5: 'Ibland värper hon ett extra ägg som är guldbrunt.' },
+      sale: { ask: 'hönan', The: 'Hönan', home: 'Hon flyttar till grannens gård och får det bra där. Hon kommer inte tillbaka.', keep: 'Nej, hon stannar', family: 'Hennes kycklingar är små och behöver henne. Hon kan flytta när de har blivit lite större.' },
+    },
+    cock: {
+      naming: 'Vad ska tuppen heta?', noName: 'Tupp utan namn', names: ['Kungen', 'Tuppe', 'Baronen', 'Gustav', 'Maestro', 'Kapten Kam', 'Sixten', 'Greven', 'Tage'],
+      hint: 'Han vill inte bli klappad. Eller?', happy: '', rest: '',
+      no: ['Hallå! Inte röra fjädrarna!', 'Han har viktigare saker för sig.', 'Kuckeli-nej!', 'Han låtsas att han inte såg dig.', 'En tupp går sin egen väg.', 'Akta frisyren!'],
+      helps: 'Nu kan hönorna få kycklingar.', waits: 'Hönshuset är fullt. När det finns plats kan hönorna få kycklingar.',
+      sale: { ask: 'tuppen', The: 'Tuppen', home: 'Han flyttar till grannens gård och får det bra där. Han kommer inte tillbaka.', keep: 'Nej, han stannar' },
+    },
+    sheep: {
+      naming: 'Vad ska fåret heta?', noName: 'Får utan namn', names: ['Ulla', 'Bulla', 'Molly', 'Tussan', 'Vanilj', 'Ljunga', 'Wilma', 'Bomull', 'Krusan', 'Dimma', 'Rosa', 'Stickan'],
+      hint: 'Stryk fåret med fingret.', happy: 'Bää! Hon lutar sig mot dig.', rest: 'Hon är nöjd just nu.',
+      young: { noName: 'Lamm utan namn', hint: 'Stryk lammet försiktigt med fingret.', happy: 'Bä! Lammet viftar på svansen.', rest: 'Det är nöjt just nu.', growing: 'Växer upp till ett får', grown: (n) => (n === 1 ? 'Lammet har blivit ett stort får.' : 'Lammen har blivit stora får.') },
+      hearts: { 2: 'Hon tittar upp och bräker när vi kommer.', 3: 'Hon springer fram och hälsar på oss.', 4: 'Hon följer med oss en stund.', 5: 'Hon ger lite extra ull varje gång.' },
+      sale: { ask: 'fåret', The: 'Fåret', home: 'Hon flyttar till grannens gård och får det bra där. Hon kommer inte tillbaka.', keep: 'Nej, hon stannar', family: 'Hennes lamm är litet och behöver henne. Hon kan flytta när det har blivit lite större.' },
+    },
+    ram: {
+      naming: 'Vad ska baggen heta?', noName: 'Bagge utan namn', names: ['Bosse', 'Ragnar', 'Knut', 'Rulle', 'Hugo', 'Bamse', 'Kruse', 'Torsten'],
+      hint: 'Han vill hellre leka än bli klappad.', happy: '', rest: '',
+      no: ['Han buffar på dig!', 'Bää! En gång till!', 'Han visar sina fina horn.', 'Han låtsas att han är jättestark.', 'Hoppsan! Han vill brottas.', 'Han skuttar i väg och kommer tillbaka.'],
+      helps: 'I vår föds det lamm.', waits: 'När det finns får och plats i fårhuset föds det lamm på våren.',
+      sale: { ask: 'baggen', The: 'Baggen', home: 'Han flyttar till grannens gård och får det bra där. Han kommer inte tillbaka.', keep: 'Nej, han stannar' },
+    },
+  } as Record<string, AnimalWords>,
   aHen: 'En höna',
   /** Selling an animal to the neighbour. */
   sale: {
-    open: 'Sälj', ask: (name: string) => `Sälja ${name}?`, hen: 'hönan', cock: 'tuppen', theHen: 'Hönan', theCock: 'Tuppen',
-    home: { hen: 'Hon flyttar till grannens gård och får det bra där. Hon kommer inte tillbaka.', cock: 'Han flyttar till grannens gård och får det bra där. Han kommer inte tillbaka.' } as Record<string, string>,
+    open: 'Sälj', ask: (name: string) => `Sälja ${name}?`,
     rare: 'Hennes färger finns inte i katalogen.',
-    pays: (n: number) => `Grannen betalar ${n} mynt.`, hearts: 'Fler hjärtan ger mer betalt.',
-    keep: { hen: 'Nej, hon stannar', cock: 'Nej, han stannar' } as Record<string, string>, hold: 'Håll in för att sälja',
-    eggs: 'Hon ruvar just nu. Hon kan flytta när kycklingarna har kläckts och blivit lite större.', chicks: 'Hennes kycklingar är små och behöver henne. Hon kan flytta när de har blivit lite större.',
+    pays: (n: number) => `Grannen betalar ${n} mynt.`, hearts: 'Fler hjärtan ger mer betalt.', hold: 'Håll in för att sälja',
+    eggs: 'Hon ruvar just nu. Hon kan flytta när kycklingarna har kläckts och blivit lite större.',
     gone: (name: string) => `${name} flyttar till grannen. Hej då!`,
   },
   /** Hatching. */
@@ -153,13 +212,8 @@ export const sv = {
   sitting: (n: number) => `Hon ruvar på ${n === 1 ? 'ett ägg' : `${n} ägg`}`,
   sits: 'Nu ruvar hon. Snart kommer det kycklingar!',
   hatched: (n: number) => (n === 1 ? 'En kyckling har kläckts!' : `${n} kycklingar har kläckts!`),
-  grown: (n: number) => (n === 1 ? 'Kycklingen har blivit en stor höna.' : 'Kycklingarna har blivit stora hönor.'),
   withEggs: 'med äggen i redet',
-  /** The cock. */
-  nameCock: 'Vad ska tuppen heta?', noNameCock: 'Tupp utan namn', cockHint: 'Han vill inte bli klappad. Eller?', cockHere: 'Han bor redan här',
-  cockHelps: 'Nu kan hönorna få kycklingar.', cockWaits: 'Hönshuset är fullt. När det finns plats kan hönorna få kycklingar.',
-  cockNo: ['Hallå! Inte röra fjädrarna!', 'Han har viktigare saker för sig.', 'Kuckeli-nej!', 'Han låtsas att han inte såg dig.', 'En tupp går sin egen väg.', 'Akta frisyren!'],
-  cockNames: ['Kungen', 'Tuppe', 'Baronen', 'Gustav', 'Maestro', 'Kapten Kam', 'Sixten', 'Greven', 'Tage'],
+  livesHere: 'Han bor redan här',
   hints: {
     ring: 'Välj en knapp. Eller tryck en gång till på samma ställe, så görs det gula.',
     sow: 'Tryck på en åker och så vete. Du kan också dra fingret över flera åkrar.',
@@ -170,6 +224,8 @@ export const sv = {
     shop: 'Nu räcker mynten till något nytt. Öppna katalogen!',
     trough: 'Tryck på hönshuset och välj Mata, så fylls tråget med vete.',
     hen: 'Hönorna har värpt! Tryck på hönshuset och hämta äggen.',
+    shear: 'Fåren har tjock ull! Tryck på fårhuset, eller på ett får och klipp själv.',
+    manger: 'Snart är det vinter. Tryck på fårhuset och lägg fram vete till fåren.',
   },
   exportSave: 'Spara en säkerhetskopia', importSave: 'Öppna en säkerhetskopia',
   importAsk: 'Gården på surfplattan byts ut mot den i filen. Den gamla sparas som reserv. Vill du fortsätta?',

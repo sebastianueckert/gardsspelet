@@ -81,7 +81,7 @@ describe('what can be heard', () => {
   });
   it('things far outside the picture are silent', () => {
     const f = farm();
-    f.sounds.cluck(50, 50); f.sounds.cluck(120, 50); f.sounds.cluck(300, 50);
+    f.sounds.cluck('hen', 50, 50); f.sounds.cluck('hen', 120, 50); f.sounds.cluck('hen', 300, 50);
     const [near, edge, far] = f.heard.map((q) => q.o.loud!);
     expect(near).toBeGreaterThan(edge); expect(edge).toBeGreaterThan(0); expect(far).toBe(0);
   });

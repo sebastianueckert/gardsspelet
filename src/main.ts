@@ -5,7 +5,7 @@ import { Application } from 'pixi.js';
 import { ANIMALS, APPLES, BUILDINGS, CROPS, GOODS, MILL, SHOP } from './data/balance';
 import { sv } from './data/sv';
 import { actionsAt, hasRing, suggested, type Action } from './core/actions';
-import { buy, chooseGood, grantWish, houseStep, improve, improvements, letSit, move, pet, rename, seedFrom, sell, sellAnimal, shopStatus, stallJob, tick, toFetch, troughCalls, winterRests, type GameEvent } from './core/rules';
+import { buy, chooseGood, grantWish, houseStep, improve, improvements, letSit, move, pet, mangerFill, mangerNeed, rename, seedFrom, sell, sellAnimal, shear, shopStatus, stallJob, tick, toFetch, troughCalls, winterRests, type GameEvent } from './core/rules';
 import { toggleSaving } from './core/catalogue';
 import { growSpot, placeProblem, sizeOf, suggestSpot } from './core/grid';
 import { newGame, type Animal, type GameState, type Thing } from './core/state';
@@ -91,7 +91,7 @@ async function start() {
   const crew = new Crew(g, seedFor, onEvents, () => ui!.toast(sv.noWay));
   const scene = new Scene(app, art, g, crew);
   const player = new Player(localStorage), sounds = new FarmSounds(player, g, scene, crew), music = new Music(player, localStorage);
-  scene.cluck = (_id, x, y) => sounds.cluck(x, y);
+  scene.cluck = (kind, x, y) => sounds.cluck(kind, x, y);
 
   const nameOfHen = (id: number) => g.animals.find((a) => a.id === id)?.name || sv.aHen;
   function onEvents(events: GameEvent[]) {
@@ -111,7 +111,11 @@ async function start() {
       else if (e.type === 'golden') { scene.goldenEgg(e.animal); if (e.first) ui!.toast(sv.goldenEgg(nameOfHen(e.animal))); }
       else if (e.type === 'heart') scene.hearts(e.animal);
       else if (e.type === 'full') ui!.toast(sv.full(sv.goods[e.good]));
-      else if (e.type === 'fed') { if (e.gift) ui!.toast(sv.feedGift); }
+      else if (e.type === 'fed') {
+        const t = g.things.find((q) => q.id === e.thing)!;
+        if (e.gift) ui!.toast(t.manger ? sv.fold.gift : sv.feedGift);
+        else if (t.manger && t.manger.feed >= mangerNeed(g, t)) ui!.toast(sv.fold.fed);
+      }
       else if (e.type === 'milling') { const c = scene.center(e.thing); scene.burst(GOODS[MILL.from].icon, 4, c.x, c.y); if (e.first) ui!.toast(sv.mill.first); }
       else if (e.type === 'ate') scene.eat(e.animals);
       else if (e.type === 'hungry') ui!.toast(sv.hungry);
@@ -119,7 +123,8 @@ async function start() {
       else if (e.type === 'days') { if (e.days) ui!.toast(sv.days[e.days][1]); }
       else if (e.type === 'broody') ui!.toast(sv.broody(nameOfHen(e.animal)));
       else if (e.type === 'hatched') { scene.hearts(e.animal); ui!.toast(sv.hatched(e.chicks.length)); save(); }
-      else if (e.type === 'grown') { ui!.toast(sv.grown(e.animals.length)); save(); }
+      else if (e.type === 'lambs') { for (const id of e.lambs) scene.hearts(g.animals.find((a) => a.id === id)!.mother!); ui!.toast(sv.lambs(e.lambs.length)); save(); }
+      else if (e.type === 'grown') { ui!.toast(sv.animals[e.kind].young!.grown(e.animals.length)); save(); }
       else if (e.type === 'built') {
         const t = g.things.find((q) => q.id === e.thing)!;
         scene.dust(t.id);
@@ -194,12 +199,13 @@ async function start() {
       ui!.redraw(); save();
     },
     grant(id) { const got = grantWish(g, id); if (got.length) onEvents(got); },
-    pet(id) { const ok = pet(g, id); if (ok) { sounds.stroked(g.animals.find((a) => a.id === id)!.grow !== null); save(); } return ok; },
+    pet(id) { const ok = pet(g, id); if (ok) { const a = g.animals.find((q) => q.id === id)!; sounds.stroked(a.kind, a.grow !== null); save(); } return ok; },
+    shear(id) { const got = shear(g, id); onEvents(got); if (got.length) save(); return got.some((e) => e.type === 'gain'); },
     letSit(id, yes) { if (letSit(g, id, yes)) { if (yes) ui!.toast(sv.sits); save(); } },
     sellAnimal(id) {
       const a = g.animals.find((q) => q.id === id), got = a && sellAnimal(g, id);
       if (!got) return;
-      ui!.toast(sv.sale.gone(a.name || (a.kind === 'cock' ? sv.sale.theCock : sv.sale.theHen)));
+      ui!.toast(sv.sale.gone(a.name || sv.animals[a.kind].sale.The));
       scene.farewell(a);
       onEvents(got);
       save();
@@ -217,9 +223,11 @@ async function start() {
       }
       const ok = placing.item ? buy(g, placing.item, q) : move(g, placing.id!, q.x, q.y);
       if (!ok) return checkGhost();
+      const placed = ok as Thing, isNew = !!placing.item;
       stopPlacing(); crew.rethink(); scene.neighbours.rethink(); save();
-      if ((ok as Thing).shop) ui!.stall(ok as Thing);
-      if ((ok as Thing).mill) ui!.toast(sv.mill.ready);
+      if (placed.shop) ui!.stall(placed);
+      if (placed.mill) ui!.toast(sv.mill.ready);
+      if (placed.manger && isNew) ui!.toast(sv.fold.ready);
     },
     cancelPlace: stopPlacing,
     exportSave() { save(); download(store.export(g)); },
@@ -283,6 +291,8 @@ async function start() {
   function learnRing(again: boolean) { if (again || ++pressed >= 5) g.flags.knowsRing = true; }
   /** The button has a very short reason, this is the longer one. */
   function whyNot({ no, good }: Action): string {
+    const fold = g.things.find((q) => q.id === ui!.ring.thing)?.manger && (sv.fold as Record<string, unknown>)[no!];
+    if (typeof fold === 'string') return fold;
     if (no === 'poor') return sv.seedPoor(sv.seeds[good!], CROPS[good!].seedCost);
     if (no === 'full') return sv.full(sv.goods[fullGood()]);
     const long: Record<string, string> = { noHens: sv.noHens, noWheat: sv.hungry, enough: sv.troughFull, keepWheat: sv.troughSaves, rests: sv.fieldRests, later: sv.applesLater, soon: sv.applesSoon,
@@ -294,6 +304,7 @@ async function start() {
   function fullGood(): string {
     const t = g.things.find((q) => q.id === ui!.ring.thing);
     if (t?.mill) return MILL.to;
+    if (t?.manger) return ANIMALS.sheep.good;
     return t?.crop?.kind ?? (t?.kind === 'appletree' ? APPLES.good : ANIMALS.hen.good);
   }
   const moveGhost = (sx: number, sy: number) => {
@@ -366,6 +377,8 @@ async function start() {
     if (!g.bought.plot && !g.bought.hen && (shopStatus(g, 'plot') === 'ready' || shopStatus(g, 'hen') === 'ready')) return sv.hints.shop;
     if (!g.flags.troughFilled && troughCalls(g)) return sv.hints.trough;
     if (!g.made.egg && toFetch(g, 'henhouse')) return sv.hints.hen;
+    if (!g.made.wool && toFetch(g, 'sheepfold')) return sv.hints.shear;
+    if (!g.flags.mangerFilled && g.things.some((t) => t.manger && mangerFill(g, t) > 0)) return sv.hints.manger;
     return null;
   }
 

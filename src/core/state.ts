@@ -1,4 +1,4 @@
-import { BROOD, FIRST_NEIGHBOUR, HOUSES, MILL, START } from '../data/balance';
+import { ANIMALS, BROOD, FIRST_NEIGHBOUR, HOUSES, LAMBS, MILL, START } from '../data/balance';
 
 /** Saved as is. Changing its shape means a new SAVE_VERSION and a migration in src/save/migrations.ts. */
 export interface Thing {
@@ -20,6 +20,8 @@ export interface Thing {
   shop?: Shop;
   /** Only the mill: the wheat that is not ground yet, the flour that is ready, and seconds until the next flour. */
   mill?: { wheat: number; flour: number; left: number };
+  /** Only houses of animals that graze: the winter food in the manger, and seconds until the next meal, 0 = they are hungry. */
+  manger?: { feed: number; left: number };
 }
 export interface Shop {
   /** The kinds of goods the girls have chosen to sell here. */
@@ -42,7 +44,7 @@ export interface Animal {
   trust: number;
   /** Seconds until petting counts again. */
   petRest: number;
-  /** Seconds left until the next product is ready, 0 = no room for more until it is fetched, null = hungry. */
+  /** Seconds left until the next product is ready. Null = hungry, but only for those who eat from the trough. 0 = no room for more until it is fetched. */
   left: number | null;
   /** Rounds of the product that are ready and wait to be fetched. */
   waiting: number;
@@ -79,6 +81,8 @@ export interface GameState {
   farmers: FarmerState[];
   /** Seconds until the next hen would like to sit. Only runs with a cock on the farm, see BROOD. */
   broodIn: number;
+  /** The last year in which lambs were born, and seconds of spring until the next ones come, see LAMBS. */
+  lambs: { year: number; left: number };
   flags: Record<string, boolean>;
 }
 
@@ -90,6 +94,7 @@ export function newThing(id: number, kind: string, x: number, y: number): Thing 
   if (HOUSES[kind]) { t.level = 1; t.building = null; }
   if (kind === 'trough') t.feed = 0;
   if (kind === 'stall') t.shop = { shelves: [], goods: {}, box: 0, next: FIRST_NEIGHBOUR, wish: null };
+  if (Object.values(ANIMALS).some((k) => k.grazes && k.home === kind)) t.manger = { feed: 0, left: 0 };
   if (kind === 'mill') t.mill = { wheat: 0, flour: 0, left: MILL.seconds };
   return t;
 }
@@ -112,6 +117,7 @@ export function newGame(): GameState {
     cart: null,
     farmers: START.farmers.map((f) => ({ ...f })),
     broodIn: BROOD.first,
+    lambs: { year: 0, left: LAMBS.after },
     flags: {},
     nextId,
   };
