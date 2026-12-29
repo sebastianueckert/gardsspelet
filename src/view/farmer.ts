@@ -211,7 +211,7 @@ export class Crew {
   ordered(id: number): number { return this.tasks.reduce((n, q) => n + (q.ids.includes(id) ? q.most ?? 0 : 0), 0); }
   /** Another tap on the same button, before the girl has done it: she takes more along on the same trip. */
   order(id: number, most: number): void {
-    const task = this.tasks.find((q) => q.ids.includes(id) && q.most);
+    const task = this.tasks.find((q) => q.ids.includes(id) && q.most !== undefined);
     if (task) task.most! += most; else this.send(id, null, most);
   }
   private share(): void {

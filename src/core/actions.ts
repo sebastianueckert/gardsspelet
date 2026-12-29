@@ -72,7 +72,7 @@ function feed(g: GameState, queued: Queued, ordered: (thing: number) => number):
 function henhouseActions(g: GameState, t: Thing, queued: Queued, ordered: (thing: number) => number): Action[] {
   const { good, yield: n } = ANIMALS.hen;
   const no: Why | null = !g.animals.some((a) => ANIMALS[a.kind]?.home === t.kind) ? 'noHens' : !toFetch(g, t.kind) ? 'noEggs' : queued(t.id).length ? 'busy' : room(g, good) < n ? 'full' : null;
-  // She also fills a trough that is nearly empty.
+  // She also fills a trough that is nearly empty, and then the button says so.
   return [{ id: 'eggs', target: t.id, ...(no ? { no } : food(g, ANIMALS.hen.feed, feedOnTheWay(g))) }, ...feed(g, queued, ordered)];
 }
 
@@ -94,18 +94,18 @@ function stallActions(g: GameState, t: Thing, queued: string[]): Action[] {
 }
 
 /**
- * Whichever is chosen, one visit does both: fetches the flour and pours in more wheat. Every tap pours in one portion, and
- * more taps before the girl has done it are added to the same trip. `ordered` is what she carries already.
+ * To fetch the flour uses nothing. To grind pours in one portion for every tap, and takes home the flour that is ready on
+ * the same visit. More taps before the girl has done it are added to the same trip. `ordered` is what she carries already.
  */
 function millActions(g: GameState, t: Thing, queued: string[], ordered: number): Action[] {
   const { wheat, flour } = t.mill!, blocked = flour > room(g, MILL.to), busy = queued.length > 0;
   const more = Math.max(0, Math.min(MILL.portion, millFill(g, t) - ordered));
   const noFlour: Why | null = !flour ? (wheat ? 'grinding' : 'noFlour') : busy ? 'busy' : room(g, MILL.to) < 1 ? 'full' : null;
-  const noWheat: Why | null = busy && !ordered ? 'busy' : wheat + ordered >= MILL.holds ? 'millFull' : !more ? ((g.stock[MILL.from] ?? 0) > ordered ? 'kept' : 'millWheat') : blocked ? 'full' : null;
+  const noWheat: Why | null = wheat + ordered >= MILL.holds ? 'millFull' : !more ? ((g.stock[MILL.from] ?? 0) > ordered ? 'kept' : 'millWheat') : blocked ? 'full' : null;
   // No wheat is poured in while flour has to stay in the mill.
   const pour = blocked ? 0 : more, takes = { most: pour, ...(pour && { uses: { [MILL.from]: pour } }) };
   return [
-    { id: 'flour', target: t.id, good: MILL.to, ...(flour ? { amount: flour } : {}), ...(noFlour ? { no: noFlour } : takes) },
+    { id: 'flour', target: t.id, good: MILL.to, ...(flour ? { amount: flour } : {}), ...(noFlour ? { no: noFlour } : { most: 0 }) },
     { id: 'grind', target: t.id, good: MILL.to, ...(more ? { amount: more } : {}), ...(ordered && { ordered }), ...(noWheat === 'kept' ? keeps(g, MILL.from) : noWheat ? { no: noWheat } : takes) },
   ];
 }
@@ -124,7 +124,7 @@ function foldActions(g: GameState, t: Thing, queued: string[]): Action[] {
   ];
 }
 
-/** To fetch what is ready, and one button for each recipe. All of them fetch, and put in one portion of what was chosen last. More taps are added as at the mill. */
+/** To fetch what is ready, and one button for each recipe. To fetch uses nothing. To bake puts in one portion, and takes home what is ready on the same visit. More taps are added as at the mill. */
 function ovenActions(g: GameState, t: Thing, queued: string[], ordered: number): Action[] {
   const { choice, kind, dough, ready } = t.oven!, full = ready > room(g, kind), busy = queued.length > 0;
   /** What she carries already of this kind. */
@@ -140,12 +140,12 @@ function ovenActions(g: GameState, t: Thing, queued: string[], ordered: number):
       const [k, each] = missing!, need = each * (has + 1);
       return (g.stock[k] ?? 0) < need ? `lack.${k}` : spare(g, k) < need ? 'kept' : 'forWish';
     };
-    const no: Why | null = dough && kind !== good ? 'ovenOther' : ovenRoom(t, good) <= has ? 'ovenFull' : busy && !has ? 'busy' : missing ? lack() : full ? 'full' : null;
+    const no: Why | null = dough && kind !== good ? 'ovenOther' : ovenRoom(t, good) <= has ? 'ovenFull' : ordered && !has ? 'busy' : missing ? lack() : full ? 'full' : null;
     return { id: 'bake', target: t.id, good, ...(n ? { amount: n } : {}), ...(has && { ordered: has }), ...(good === choice && !ready ? { usual: true as const } : {}), ...(no === 'kept' ? keeps(g, missing![0]) : no ? { no } : takes(good)) };
   });
   if (!dough && !ready) return bake;
   const no: Why | null = !ready ? 'baking' : busy ? 'busy' : room(g, kind) < 1 ? 'full' : null;
-  return [{ id: 'take', target: t.id, good: kind, ...(ready ? { amount: ready, usual: true as const } : {}), ...(no ? { no } : takes(choice)) }, ...bake];
+  return [{ id: 'take', target: t.id, good: kind, ...(ready ? { amount: ready, usual: true as const } : {}), ...(no ? { no } : { most: 0 }) }, ...bake];
 }
 
 /** What the girls can do at a thing now, and what they can not do yet. */
