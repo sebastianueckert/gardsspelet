@@ -10,7 +10,7 @@ import { placeProblem, sizeOf, suggestSpot } from './core/grid';
 import { newGame, type Animal, type GameState } from './core/state';
 import { Store } from './save/store';
 import { Art } from './view/art';
-import { Farmer } from './view/farmer';
+import { Crew, type Task } from './view/farmer';
 import { Scene, TILE } from './view/scene';
 import { touch } from './view/touch';
 import { UI, h } from './ui/ui';
@@ -70,8 +70,8 @@ async function start() {
     }
   }
 
-  const farmer = new Farmer(g, () => ui!.seed, onEvents, () => ui!.toast(sv.noWay));
-  const scene = new Scene(app, art, g, farmer);
+  const crew = new Crew(g, () => ui!.seed, onEvents, () => ui!.toast(sv.noWay));
+  const scene = new Scene(app, art, g, crew);
 
   function onEvents(events: GameEvent[]) {
     for (const e of events) {
@@ -126,7 +126,7 @@ async function start() {
       if (!q || !placing) return;
       const ok = placing.item ? buy(g, placing.item, q) : move(g, placing.id!, q.x, q.y);
       if (!ok) return checkGhost();
-      stopPlacing(); farmer.rethink(); save();
+      stopPlacing(); crew.rethink(); save();
     },
     cancelPlace: stopPlacing,
     exportSave() { save(); download(store.export(g)); },
@@ -139,6 +139,8 @@ async function start() {
 
   // --- fingers ----------------------------------------------------------------------
   let swipeJob: string | null = null;
+  /** What the finger has given the girls since it landed. */
+  let task: Task | null = null;
   let grab = { x: 0, y: 0 };
   /** The hen under the finger when it landed. She may walk on before it is lifted. */
   let hen: Animal | undefined;
@@ -148,7 +150,7 @@ async function start() {
     if (!t) return;
     const job = plotJob(t);
     // One swipe does one kind of work, so harvesting does not water the neighbours. Sowing goes with harvesting.
-    if (job && (job === swipeJob || (swipeJob !== 'water' && job !== 'water'))) farmer.send(t.id);
+    if (job && (job === swipeJob || (swipeJob !== 'water' && job !== 'water'))) task = crew.send(t.id, task);
   }
   const moveGhost = (sx: number, sy: number) => {
     const p = scene.toWorld(sx, sy), q = scene.ghost!;
@@ -158,6 +160,7 @@ async function start() {
   touch(app.canvas, {
     down(x, y) {
       const q = scene.ghost;
+      task = null;
       hen = q ? undefined : scene.henAt(scene.toWorld(x, y));
       if (q) {
         const p = scene.toWorld(x, y), s = sizeOf(q.kind);
@@ -182,7 +185,7 @@ async function start() {
       if (t.kind === 'plot') sendToPlot(x, y);
       else if (t.kind === 'henhouse') {
         if (!g.animals.length) ui!.toast(sv.noHens);
-        else if (g.animals.some((a) => a.left === 0 || a.left === null)) farmer.send(t.id);
+        else if (g.animals.some((a) => a.left === 0 || a.left === null)) crew.send(t.id);
         else ui!.toast(sv.henHappy);
       } else if (t.kind === 'cart' || t.kind === 'stall') ui!.market();
       else if (t.kind === 'barn') ui!.storage();
@@ -221,7 +224,7 @@ async function start() {
     if (document.hidden) return;
     const dt = Math.min(0.25, t.deltaMS / 1000);
     onEvents(tick(g, dt));
-    farmer.update(dt);
+    crew.update(dt, ui!.isLoading);
     scene.loading = ui!.isLoading;
     scene.update(dt);
     ui!.refresh();
@@ -236,7 +239,7 @@ async function start() {
   window.addEventListener('pagehide', save);
   // Asks Android not to clear the farm when space runs low.
   void navigator.storage?.persist?.();
-  if (import.meta.env.DEV) Object.assign(window, { game: { g, scene, farmer, ui, art } });
+  if (import.meta.env.DEV) Object.assign(window, { game: { g, scene, crew, ui, art } });
 }
 
 let ui: UI | null = null;

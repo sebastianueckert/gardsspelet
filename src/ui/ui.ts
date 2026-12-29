@@ -238,15 +238,7 @@ export class UI {
       this.open('menu', sv.importSave, h('p', {}, sv.importAsk), h('div', { class: 'choices' },
         h('button', { class: 'box green', onclick: () => { this.close(); this.act.importSave(text); } }, sv.yes), h('button', { class: 'box', onclick: () => this.close() }, sv.no)));
     });
-    const look = this.icon(`farmer.${this.g.farmer.look}.idle.down`, 'art');
     this.open('menu', sv.menu, h('div', { class: 'choices' },
-      h('button', {
-        class: 'box', onclick: () => {
-          this.g.farmer.look = this.g.farmer.look === 'a' ? 'b' : 'a';
-          look.setAttribute('src', this.art.url(`farmer.${this.g.farmer.look}.idle.down`));
-          this.act.changed();
-        },
-      }, look, sv.farmer),
       h('button', { class: 'box', onclick: () => this.act.exportSave() }, sv.exportSave),
       h('button', { class: 'box', onclick: () => file.click() }, sv.importSave),
       this.act.update && h('button', { class: 'box green', onclick: () => this.act.update!() }, sv.update), file),

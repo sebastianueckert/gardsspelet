@@ -212,8 +212,8 @@ export class Outfit {
     }
   }
 
-  /** `left` is what remains of a trip, or null. `wanted` means the girls are loading the cart. */
-  update(dt: number, park: Point, left: number | null, wanted: boolean): void {
+  /** `left` is what remains of a trip, or null. `wanted` means the girls are loading the cart, `aboard` that the driver sits on it. */
+  update(dt: number, park: Point, left: number | null, wanted: boolean, aboard = true): void {
     const spot = harnessSpot(park);
     const stand = () => { this.mode = 'ready'; this.way = []; this.speed = 0; this.grazing = false; this.horse = { ...spot, a: LEFT }; };
     if (left !== null) {
@@ -227,7 +227,7 @@ export class Outfit {
         this.step(dt);
         if (!this.way.length || t > 1) stand();
       }
-      if (this.mode === 'ready' && t >= WAIT) { this.trip = new Trip(this.g, park); this.start = this.new ? WAIT : t; this.mode = 'drive'; }
+      if (this.mode === 'ready' && t >= WAIT && (aboard || t > 1)) { this.trip = new Trip(this.g, park); this.start = this.new ? WAIT : t; this.mode = 'drive'; }
       if (this.mode === 'drive') {
         const p = this.trip!.at(t, this.start), was = this.cart ?? { ...park, a: LEFT };
         this.speed = dt > 0 ? far(ground(was), ground(p.cart)) / dt : 0;

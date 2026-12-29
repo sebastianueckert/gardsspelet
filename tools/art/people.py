@@ -1,5 +1,8 @@
 """People: the two farmer girls, drawn from one rig so that they share every pose.
 
+Girl a is a bit taller than girl b. The whole figure is drawn at her own size, with everything
+she holds, so hands and tools fit both.
+
 A Pose says where the hips, chest, head, feet and hands are; draw() turns it into
 pixels for one girl. All coordinates are those of sprites.girl(): the body stands
 at x = 13, the shoulders are at y = 16 and the soles at y = 43.
@@ -12,20 +15,32 @@ import numpy as np
 from PIL import Image
 
 from atlas import Atlas, Sheet, ground_shadow
-from sprites import (BLU, BRN, GOLD, GRN2, H, HAIRA, HAIRB, OR, RED, SKIN, TAN, TEAL, WHITE, WOOD, WOOL, Sp, ramp)
+from sprites import (BLU, BRN, GOLD, GRN2, H, OR, RED, SKIN, TAN, TEAL, WHITE, WOOD, WOOL, Sp, ramp)
 
-K = 0.82  # size in the approved picture
+SIZE = {"a": 0.9, "b": 0.8}  # real pixels per body unit
+K = SIZE["a"]  # the size of the girl being drawn, set by size()
 P = 1 / K  # one real pixel, in body units
 OX, OY = 24, 16  # free pixels to the left and above; multiples of 4 keep the dithering of girl()
-W, HT = 74, 56  # canvas in pixels
-AX, AY = OX + 12, OY + 36  # the anchor: between the feet, on the ground
-SEAT = OY + 23  # the anchor of a sitting girl: the seat under her
+W, HT = 80, 60  # canvas in pixels
 STEEL = ramp("#4a5868", "#74879a", "#a3b4bf", "#cfdadb", "#f0f5f0")
 EYE, MOUTH, CHEEK = "#2a1820", "#b05a52", "#ea9e86"
 
+DARK_BLOND = ramp("#3a271d", "#5d4029", "#84603a", "#a67f4b", "#c8a069")
+
+
+def size(who):
+    global K, P
+    K, P = SIZE[who], 1 / SIZE[who]
+
+
+def anchor(seated=False):
+    """Between the feet on the ground, or the seat under a sitting girl."""
+    return OX + round(13 * K) + 1, OY + round((26.8 if seated else 42.8) * K) + 1
+
+
 LOOKS = {
-    "a": dict(hair=HAIRA, top=RED, over=GRN2, legs=BLU, boots=BRN, tie="#c8483c", hand=SKIN, pack=BRN),
-    "b": dict(hair=HAIRB, top=TAN, over=TEAL, legs=BRN, boots=RED, tie="#c8483c", hand=SKIN, pack=None),
+    "a": dict(hair=DARK_BLOND, top=RED, over=GRN2, legs=BLU, boots=BRN, tie="#97bcd8", hand=SKIN, dress=False),
+    "b": dict(hair=DARK_BLOND, top=WHITE, over=TEAL, legs=BRN, boots=RED, tie="#c8483c", hand=SKIN, dress=True),
 }
 WINTER = {
     "a": dict(top=GRN2, hat=RED, cuff=WOOL, scarf=TAN, hand=RED),
@@ -45,7 +60,7 @@ class Pose:
     head: tuple = (0, 0)
     feet: tuple = ((0, 0), (0, 0))
     hands: tuple = ((6.2, 27, 1), (20.8, 26.8, 4))
-    hair: float = 0  # swing of the plait or ponytail
+    hair: float = 0  # swing of the ponytail
     face: str = "calm"  # calm, blink or happy
     turned: bool = False  # body from the side, but the face half towards us
     props: list = field(default_factory=list)  # functions that draw on the Figure
@@ -89,7 +104,7 @@ def arm(f, look, shoulder, hand, side, z, dark=1.0, most=3.0):
     ex, ey = bend(shoulder, hand, 5.5, side, most)
     hx, hy, hz = hand
     wx, wy = hx + (ex - hx) * 0.25, hy + (ey - hy) * 0.25
-    f.cap([(*shoulder, z, 2 + r), (ex, ey, (z + hz) / 2, 1.7 + r), (wx, wy, hz, 1.4 + r)], look["top"] * dark)
+    f.cap([(*shoulder, z, 1.65 + r), (ex, ey, (z + hz) / 2, 1.4 + r), (wx, wy, hz, 1.2 + r)], look["top"] * dark)
     f.e(hx, hy, hz + 0.5, 1.5, 1.5, 1.4, look["hand"] * dark)
 
 
@@ -97,8 +112,8 @@ def leg(f, look, hip, foot, z, side, most, toe=0.0, dark=1.0):
     """foot is the ankle; toe makes the boot point to the right."""
     kx, ky = bend(hip, foot, 6.1, side, most)
     x, y = foot
-    f.cap([(*hip, z, 2.7), (kx, ky, z + 1, 2.2), (x, y, z, 1.8)], look["legs"] * dark)
-    f.cap([(x, y + 0.2, z + 1, 2.05), (x - toe * 0.1, y + (3 if toe else 3.4), z + 2, 2.15)], look["boots"] * dark)
+    f.cap([(*hip, z, 2.2), (kx, ky, z + 1, 1.8), (x, y, z, 1.5)], look["legs"] * dark)
+    f.cap([(x, y + 0.2, z + 1, 1.8), (x - toe * 0.1, y + (3 if toe else 3.4), z + 2, 1.95)], look["boots"] * dark)
     if toe:
         f.e(x + toe, y + 3.6, z + 2, 2.4, 1.65, 2, look["boots"] * dark)
 
@@ -106,31 +121,24 @@ def leg(f, look, hip, foot, z, side, most, toe=0.0, dark=1.0):
 def head(f, look, view, x, y, face, swing):
     """x, y: how far the head has moved from its place in girl()."""
     hair, hat = look["hair"], "hat" in look
-    plait = look["pack"] is not None
     e = lambda px, py, *r, **o: f.e(px + x, py + y, *r, **o)
     cap = lambda pts, col: f.cap([(px + x, py + y, z, r) for px, py, z, r in pts], col)
     px = lambda px_, py, *r: f.px(px_ + x, py + y, *r)
 
     if view == "up":
         e(13, 7.4, 3, 5.3, 5.5, 4, hair)
-        if plait:
-            cap([(12, 11, 6, 2), (10.4 + swing * 0.3, 14, 8, 1.7), (9.8 + swing * 0.7, 18, 9, 1.5), (10 + swing, 21.5, 9, 0.9)], hair)
-            px(9.8 + swing * 0.8, 19.6, look["tie"], 2)
-        else:
-            cap([(13, 4.6, 6, 1.7), (13.6 + swing * 0.3, 8, 9, 2.1), (13.8 + swing * 0.7, 12, 9, 1.8), (13.6 + swing, 15.6, 9, 0.8)], hair)
-            if not hat:
-                px(12.2, 4, look["tie"], 2)
+        cap([(13, 4.6, 6, 1.6), (13.5 + swing * 0.3, 8, 9, 1.9), (13.7 + swing * 0.7, 12.5, 9, 1.7), (13.6 + swing, 17.4, 9, 0.8)], hair)
+        if not hat:
+            px(12.2, 4, look["tie"], 2)
     elif view == "right":
         e(12.2, 7.4, -1, 5.3, 5.5, 4, hair)
         e(15, 8.6, 2, 3.4, 4.3, 3, SKIN)
         e(17.5, 9.4, 3, 1.3, 1.5, 1, SKIN)  # nose
         e(13.6, 4.3, 5, 4.4, 2.2, 2, hair, rot=8)
         e(11, 8, 4, 2.5, 4, 2, hair)
-        if plait:
-            cap([(10, 10.5, 5, 1.7), (9.6 + swing * 0.4, 14, 7, 1.6), (9.8 + swing * 0.8, 18, 8, 1.4), (10.2 + swing, 21, 8, 0.8)], hair)
-            px(9.4 + swing * 0.9, 19.4, look["tie"], 2)
-        else:
-            cap([(8, 4.6, 0, 1.7), (5.2 + swing * 0.3, 6, 0, 2), (4.2 + swing * 0.7, 10.5, 0, 1.7), (4.6 + swing, 14, 0, 0.8)], hair)
+        cap([(8, 4.6, 0, 1.6), (5.4 + swing * 0.3, 6, 0, 1.9), (4.4 + swing * 0.7, 11, 0, 1.6), (4.8 + swing, 15.6, 0, 0.8)], hair)
+        if not hat:
+            px(6.8, 4, look["tie"], 1, 2)
         eyes(px, (16,), face)
         px(16.6, 11, MOUTH)
         px(14.6, 10, CHEEK)
@@ -140,14 +148,12 @@ def head(f, look, view, x, y, face, swing):
         e(13 + t * 0.6, 8.4, 3, 4.2, 4.6, 3, SKIN)
         e(11.2, 4.4, 5, 3.4, 2.2, 2, hair, rot=-22)
         e(15.6, 4.4, 5, 2.7, 2.1, 2, hair, rot=28)
-        if plait:
-            q = -9.4 if t else 0  # half turned, the plait lies on the near shoulder
-            cap([(17.4 + q, 9, 1, 1.6), (18.6 + q + swing * 0.3, 13, 5, 1.6), (18.2 + q + swing * 0.7, 17, 7, 1.5), (17.8 + q + swing, 20, 7, 0.9)], hair)
-            px(17.4 + q + swing * 0.9, 18.6, look["tie"], 2)
-        elif t:
-            cap([(8, 4.6, -2, 1.7), (5.2 + swing * 0.3, 6, -2, 2), (4.4 + swing * 0.7, 10.5, -2, 1.6), (4.8 + swing, 14, -2, 0.8)], hair)
+        if t:
+            cap([(8, 4.6, -2, 1.6), (5.4 + swing * 0.3, 6, -2, 1.9), (4.5 + swing * 0.7, 11, -2, 1.6), (4.9 + swing, 15.6, -2, 0.8)], hair)
         else:
-            cap([(17, 4, -2, 1.8), (20.4 + swing * 0.3, 6, -2, 2), (20.6 + swing * 0.7, 11, -2, 1.6), (19.6 + swing, 14, -2, 0.8)], hair)
+            cap([(17, 4, -2, 1.7), (20.2 + swing * 0.3, 6, -2, 1.9), (20.6 + swing * 0.7, 11, -2, 1.6), (19.8 + swing, 15.6, -2, 0.8)], hair)
+        if not hat:
+            px(6.8 if t else 18.4, 4, look["tie"], 1, 2)
         eyes(px, (11 + t, 15 + t), face)
         px(12 + t, 11, MOUTH, 2, 2 if face == "happy" else 1)
         px(10 + t, 10, CHEEK)
@@ -196,35 +202,28 @@ def facing(f, look, pose, hx, hy, cx, cy):
     """The body from the front or from behind."""
     back, winter = pose.view == "up", "hat" in look
     s = -1 if back else 1  # swaps near and far
-    for i, (x, ankle, side) in enumerate(((10.6, 9.8, 1), (15.4, 16.2, -1))):
+    for i, (x, ankle, side) in enumerate(((11, 10.4, 1), (15, 15.6, -1))):
         dx, dy = pose.feet[i]
         leg(f, look, (x + hx, 26 + hy), (ankle + dx, 38.4 + round(dy * K) * P), -1 + i * 0.5, side, 0.3)
     mx, my, tall = 13 + (hx + cx) / 2, 20.5 + (hy + cy) / 2, 7.2 + (hy - cy) / 2
     wide = 0.5 if winter else 0
-    f.e(mx, my, 1, 5 + wide, tall + wide, 3.6 + wide, look["top"])
+    f.e(mx, my, 1, 4.1 + wide, tall + wide, 3.6 + wide, look["top"])
     if winter:
-        f.e(mx, my + 5.4, 1.2, 5.3, 2, 4, look["top"] * 0.9)  # the hem of the jacket
+        f.e(mx, my + 5.4, 1.2, 4.5, 2, 4, look["top"] * 0.9)  # the hem of the jacket
         if not back:
             f.px(mx + 0.4, my + 0.5, "#f1d9a8")
             f.px(mx + 0.4, my + 4, "#f1d9a8")
-    elif look["pack"] is not None:
+    elif not look["dress"]:
         if back:
-            f.e(mx, my, 2, 5.1, tall, 3.6, look["over"], lift=-0.1)
+            f.e(mx, my, 2, 4.2, tall, 3.6, look["over"], lift=-0.1)
         else:
-            f.e(mx - 3.4, my - 0.5, 3, 2, 6, 2.4, look["over"], lift=-0.15)
-            f.e(mx + 3.4, my - 0.5, 3, 2, 6, 2.4, look["over"], lift=-0.15)
+            f.e(mx - 2.8, my - 0.5, 3, 1.7, 6, 2.4, look["over"], lift=-0.15)
+            f.e(mx + 2.8, my - 0.5, 3, 1.7, 6, 2.4, look["over"], lift=-0.15)
     else:
-        f.cap([(mx, my + (2 if back else -1.5), 3, 2.6), (mx, my + 3, 3, 3.7), (13 + hx, 27.6 + hy, 3, 4.2)], look["over"])
+        f.cap([(mx, my + (2 if back else -1.5), 3, 2.3), (mx, my + 3, 3, 2.9), (13 + hx, 27.6 + hy, 3, 3.7)], look["over"])
         for a, b in ((-2, -2), (2.2, 2.2)) if not back else ((-2.6, 0.6), (2.6, -0.6)):
             f.cap([(mx + a, my - 4.5, 5, 0.6), (mx + b, my + 1, 5, 0.6)], look["over"])
-    if look["pack"] is not None:
-        if back:
-            f.e(mx, my - 0.6, 6, 4.6, 5.8, 3, look["pack"], lift=0.06)
-            f.e(mx, my + 2.4, 8.4, 2.8, 2.2, 1.4, look["pack"], lift=0.12)
-            f.px(mx, my - 1, "#e2c597")
-        else:
-            f.e(mx, my - 0.5, -4, 6.4, 6.2, 3, look["pack"])
-    for i, (x, side) in enumerate(((8.4, 1), (17.6, -1))):
+    for i, (x, side) in enumerate(((9.1, 1), (16.9, -1))):
         a, b, c = pose.hands[i]
         arm(f, look, (x + cx, 16.6 + cy), (a, b, c * s), side, (0, 2)[i] * s, most=0.8)
 
@@ -232,7 +231,7 @@ def facing(f, look, pose, hx, hy, cx, cy):
 def side_on(f, look, pose, hx, hy, cx, cy):
     """The body from the side, facing right."""
     winter = "hat" in look
-    r = 3.9 + (0.4 if winter else 0)
+    r = 3.2 + (0.4 if winter else 0)
     for i, (z, dark) in enumerate(((-4, 0.78), (1, 1))):
         dx, dy = pose.feet[i]
         leg(f, look, (12.6 + hx, 26 + hy), (12.6 + dx, 38.4 + round(dy * K) * P), z, -1, 9, 1.5, dark)
@@ -243,14 +242,11 @@ def side_on(f, look, pose, hx, hy, cx, cy):
     f.cap([(*chest, 1, r - 0.5), (*hip, 1, r)], look["top"])
     if winter:
         f.cap([(*on(d + 1.6, -2.4), 1.5, 1.7), (*on(d + 1.6, 2.4), 1.5, 1.7)], look["top"] * 0.9)
-    elif look["pack"] is not None:
-        f.cap([(*on(0, -0.8), 3, 2.7), (*on(d + 0.5, -0.6), 3, 3.2)], look["over"], lift=-0.1)
+    elif not look["dress"]:
+        f.cap([(*on(0, -0.7), 3, 2.3), (*on(d + 0.5, -0.5), 3, 2.6)], look["over"], lift=-0.1)
     else:
-        f.cap([(*on(2, 1.4), 3, 2), (*on(d, 0.6), 3, 3.5), (*on(d + 3.4, 0), 3, 3.9)], look["over"])
+        f.cap([(*on(2, 1.1), 3, 1.7), (*on(d, 0.5), 3, 2.9), (*on(d + 3.4, 0), 3, 3.4)], look["over"])
         f.cap([(*on(-1, -1.2), 5, 0.6), (*on(3, 1), 5, 0.6)], look["over"])
-    if look["pack"] is not None:
-        f.cap([(*on(0.6, -5.2), 0, 2.6), (*on(5.4, -5.4), 0, 3.1)], look["pack"])
-        f.cap([(*on(5, -6.6), 2, 1.5), (*on(6, -6.6), 2, 1.5)], look["pack"], lift=0.12)
     a, b, c = pose.hands[0]
     arm(f, look, (13.4 + cx, 17 + cy), (a, b, c), 1, -4, 0.8)
     a, b, c = pose.hands[1]
@@ -486,7 +482,7 @@ def portrait(who, winter=False):
     a, hair = who == "a", look["hair"]
     s = Sp(38, 38)
     dy = 3
-    s.e(19, 42, 0, 14, 13, 6, look["top"])  # shoulders
+    s.e(19, 42, 0, 12, 12.4, 6, look["top"])  # shoulders
     if winter:
         s.cap([(12.5, 30.5, 9, 2.8), (19, 32, 12, 3), (25.5, 30.5, 9, 2.8)], look["scarf"])
         s.cap([(15, 32, 13, 2.3), (14.4, 38, 13, 2.3)], look["scarf"])
@@ -501,11 +497,9 @@ def portrait(who, winter=False):
     s.e(19, 17 + dy, 3, 8.8, 9.8, 6, SKIN)
     s.e(14.4, 8 + dy, 8, 7.4, 4.2, 4, hair, rot=-26).e(25, 8 + dy, 8, 5.8, 4, 4, hair, rot=32)
     s.cap([(10, 12 + dy, 6, 1.8), (9.8, 18 + dy, 5, 1.2)], hair)
-    if a:
-        for i in range(5):  # the plait, knot by knot
-            s.e(28.8 + (0, 0.9, 1.1, 0.8, 0.2)[i], 18 + dy + i * 3.8, 10 + i, 2.9 - i * 0.12, 2.6, 2.4, hair, rot=(24, -24)[i % 2])
-    else:
-        s.cap([(28, 8 + dy, -4, 3), (33, 11 + dy, -4, 3.4), (33.6, 19 + dy, -4, 3), (31.6, 26 + dy, -4, 1.2)], hair)
+    s.cap([(28, 8 + dy, -4, 2.8), (32.6, 11 + dy, -4, 3.1), (33.6, 20 + dy, -4, 2.7), (31.8, 29 + dy, -4, 1.2)], hair)
+    if not winter:
+        s.px(29, 7 + dy, look["tie"], 2, 4)
     if winter:
         s.e(19, 9.6, 12, 11.4, 6.6, 6, look["hat"])
         s.cap([(9.4, 12.6, 16, 2.5), (19, 13.6, 19, 2.5), (28.6, 12.6, 16, 2.5)], look["cuff"])
@@ -514,7 +508,7 @@ def portrait(who, winter=False):
         s.e(19, 3.4, 14, 3, 2.4, 2.6, look["cuff"])
     for x in (14, 22):
         s.px(x, 16 + dy, EYE, 2, 3).px(x, 16 + dy, "#fff6ea")
-        s.px(x - (x < 19), 14 + dy, "#553327" if a else "#a87440", 3)
+        s.px(x - (x < 19), 14 + dy, "#80603a", 3)
     s.px(18, 20 + dy, "#d08a6c", 2).px(16, 22 + dy, MOUTH).px(17, 23 + dy, MOUTH, 4).px(21, 22 + dy, MOUTH)
     for x in (12, 23):
         s.px(x, 20 + dy, CHEEK, 3, 1).px(x, 21 + dy, "#f0ac90", 3)
@@ -525,11 +519,12 @@ def main():
     at = Atlas("people")
     at.add("farmer.shadow", *ground_shadow(14))
     for who in LOOKS:
+        size(who)
         for season in ("", ".winter"):
             for name, (pose, count, ms) in ANIMS.items():
                 full = f"farmer.{who}.{name}{season}"
                 for n in range(count):
-                    at.add(f"{full}.{n}", draw(who, pose(n), season != ""), AX, AY if not name.startswith("drive") else SEAT)
+                    at.add(f"{full}.{n}", draw(who, pose(n), season != ""), *anchor(name.startswith("drive")))
                 at.anim(full, [f"{full}.{n}" for n in range(count)], ms)
             im = portrait(who, season != "")
             at.add(f"farmer.{who}.portrait{season}", im, im.width // 2, im.height - 1, trim=False)
