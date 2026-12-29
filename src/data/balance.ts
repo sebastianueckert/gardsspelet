@@ -101,6 +101,8 @@ export const GOODS: Record<string, Good> = {
 };
 /** All goods, group by group. */
 export const GOODS_IN_ORDER: string[] = GROUPS.flatMap((g) => Object.keys(GOODS).filter((k) => GOODS[k].group === g));
+/** The girls choose in steps of this many how much of a good always stays at home. */
+export const KEEP_STEP = 5;
 /** So many goods are shown on the farm screen at the same time. */
 export const ROW_GOODS = 6;
 
@@ -367,6 +369,8 @@ export const MILL = {
   seconds: 2.5,
   /** An empty mill asks for wheat when there is at least this much to pour in. */
   calls: 30,
+  /** The most a girl pours in on one visit: a lot, half or a little. The girls choose, and the first one is the usual. */
+  portions: [100, 50, 20],
 };
 
 /**
@@ -391,6 +395,8 @@ export const OVEN = {
   seconds: 10,
   /** An empty oven asks for a girl when there is enough at home for this many. */
   calls: 8,
+  /** The most a girl puts in on one visit, as for the mill. */
+  portions: [25, 12, 5],
 };
 
 /** The parts of the catalogue, in the order of the tabs. One without anything in it does not show. */

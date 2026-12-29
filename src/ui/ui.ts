@@ -1,7 +1,7 @@
-import { ANIMALS, BROOD, COMPANIONS, CROPS, DRY, GOODS, GOODS_IN_ORDER, GROUPS, homeOf, HOUSES, ILL, MARKETS, RARE, SHOP, SEASONS, MAX_TRUST } from '../data/balance';
+import { ANIMALS, BROOD, COMPANIONS, DRY, GOODS, GOODS_IN_ORDER, GROUPS, homeOf, HOUSES, ILL, KEEP_STEP, MARKETS, RARE, SHOP, SEASONS, MAX_TRUST } from '../data/balance';
 import { sv, type AnimalWords } from '../data/sv';
 import { canWish, entries, isNew, isSecret, news, savingFor, sections, type Entry } from '../core/catalogue';
-import { animalPrice, calendar, capacity, clutch, feedNeeded, feedRounds, fieldsRest, hearts, houseStatus, houseStep, lambRoom, living, loadValue, nextColour, places, price, room, sale, salesOf, seedReserve, shearable, specialDays, stallPrice, stockNote, winterFeed, winterRests, wishReady } from '../core/rules';
+import { animalPrice, calendar, capacity, clutch, feedNeeded, feedRounds, fieldsRest, hearts, houseStatus, houseStep, kept, lambRoom, living, loadValue, nextColour, places, price, room, sale, salesOf, seedReserve, shearable, specialDays, stallPrice, stockNote, winterFeed, winterRests, wishReady } from '../core/rules';
 import type { Animal, GameState, Thing } from '../core/state';
 import { ageOf, animalPicture, pictureOf, type Art } from '../view/art';
 import { Book, type Card } from './book';
@@ -24,6 +24,20 @@ const bars = '<svg viewBox="0 0 14 14" width="28" height="28" shape-rendering="c
 /** Panels to read or choose in. Time stands still behind them, so that nobody has to hurry. An animal and the stall are watched live. */
 const CALM = ['market', 'catalogue', 'plans', 'storage', 'seasons', 'sale', 'menu'];
 
+/** A tap counts one. As long as the finger stays it goes on, slowly at first and then in bigger steps. `f` gets how many. */
+const HOLD_ON_MS = 450, AGAIN_MS = 110, FAST_AFTER = 8;
+function held(b: HTMLElement, f: (n: number) => void): HTMLElement {
+  let timer = 0, times = 0;
+  const again = () => { if (!b.isConnected || (b as HTMLButtonElement).disabled) return stop(); f(++times > FAST_AFTER ? 5 : 1); timer = window.setTimeout(again, AGAIN_MS); };
+  const stop = () => { clearTimeout(timer); timer = 0; };
+  b.addEventListener('pointerdown', () => { stop(); times = 0; timer = window.setTimeout(again, HOLD_ON_MS); });
+  for (const type of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(type, stop);
+  // The click after a long press does not count once more.
+  b.addEventListener('click', () => { if (!times) f(1); times = 0; });
+  b.addEventListener('contextmenu', (e) => e.preventDefault());
+  return b;
+}
+
 /** How long a button that can not be undone has to be held. */
 const HOLD_MS = 1200;
 
@@ -34,6 +48,8 @@ export interface Actions {
   saveFor(id: string): void;
   sell(load: Record<string, number>): boolean;
   choose(id: number, good: string): void;
+  /** How much of a good always stays at home. */
+  keep(good: string, n: number): void;
   grant(id: number): void;
   pet(id: number): boolean;
   /** The girls have shorn a sheep or milked a cow themselves. */
@@ -235,14 +251,40 @@ export class UI {
     })));
   }
 
+  /** What is said about the part of a good that stays at home. */
+  private keptText(good: string) {
+    const k = kept(this.g, good), n = Math.min(this.g.stock[good] ?? 0, k.all);
+    return n ? sv.kept(n, k.animals > 0, k.seed > 0, k.chosen) : '';
+  }
+  /** The good that was tapped in the storage. */
+  private keeping: string | null = null;
+
+  /** Everything there is at home. A tap on a good opens the place where the girls choose how much always stays. */
   storage() {
     const goods = GOODS_IN_ORDER.filter((k) => (this.g.stock[k] ?? 0) > 0 || (this.g.made[k] ?? 0) > 0);
-    const cap = capacity(this.g);
+    const cap = capacity(this.g), part = (n: number) => `width:${Math.min(100, (n / cap) * 100)}%`;
     this.open('storage', sv.storage, goods.length ? this.grouped(goods, (k) => {
-      const n = this.g.stock[k] ?? 0, note = stockNote(this.g, k);
-      return h('div', { class: 'row', 'data-note': note ?? undefined }, this.icon(GOODS[k].icon, 'big'),
-        h('span', { class: 'col' }, h('span', {}, sv.goods[k], note && h('small', {}, sv.stockNote[note])), h('span', { class: 'bar' }, h('i', { style: `width:${Math.min(100, (n / cap) * 100)}%` }))), h('b', {}, num(n)));
-    }) : h('p', {}, sv.empty), h('p', { class: 'dim' }, sv.storageHint(cap)));
+      const n = this.g.stock[k] ?? 0, note = stockNote(this.g, k), open = this.keeping === k;
+      const stays = h('i', { class: 'stays' }), text = h('small', { class: 'dim' });
+      const draw = () => { stays.style.cssText = part(Math.min(n, kept(this.g, k).all)); text.textContent = this.keptText(k); };
+      const row = h('button', { class: 'row', 'data-note': note ?? undefined, 'aria-expanded': open ? 'true' : 'false', onclick: () => { this.keeping = open ? null : k; this.redraw(); } }, this.icon(GOODS[k].icon, 'big'),
+        h('span', { class: 'col' }, h('span', {}, sv.goods[k], note && h('small', {}, sv.stockNote[note])), h('span', { class: 'bar' }, h('i', { style: part(n) }), stays), text), h('b', {}, num(n)));
+      draw();
+      return open ? h('div', { class: 'keeping' }, row, this.keepRow(k, draw)) : row;
+    }) : h('p', {}, sv.empty), h('p', { class: 'dim' }, sv.storageHint(cap), goods.length > 0 && ` ${sv.keep.hint}`));
+  }
+  private keepRow(good: string, changed: () => void): HTMLElement {
+    const n = h('b', { class: 'count' }), { animals, seed } = kept(this.g, good), least = animals + seed;
+    const step = (sign: number) => (times: number) => {
+      const at = kept(this.g, good).all / KEEP_STEP;
+      this.act.keep(good, ((sign > 0 ? Math.floor(at) : Math.ceil(at)) + sign * Math.min(2, times)) * KEEP_STEP);
+      draw();
+    };
+    const button = (t: string, sign: number, label: string) => held(h('button', { class: 'box step', 'aria-label': `${sv.goods[good]} ${label}` }, t), step(sign)) as HTMLButtonElement;
+    const less = button('−', -1, sv.keep.less), more = button('+', 1, sv.keep.more);
+    const draw = () => { const { all } = kept(this.g, good); n.textContent = num(all); less.disabled = all <= least; more.disabled = all >= capacity(this.g); changed(); };
+    draw();
+    return h('div', { class: 'keep' }, h('span', {}, sv.keep.choose), h('div', {}, less, n, more), h('small', {}, least > 0 && `${sv.keep.need(animals, seed)} `, sv.keep.means));
   }
 
   /** The goods under the heading of their group, side by side when there are many. The same everywhere, so that a good is easy to find. */
@@ -278,9 +320,13 @@ export class UI {
     return t && h('button', { class: 'box', onclick: () => this.stall(t) }, sv.houses.stall.name);
   }
 
-  market() {
+  /** What lies on the cart. */
+  private load: Record<string, number> = {};
+  /** `load` is what was chosen before, when something else on the farm has changed. */
+  market(load: Record<string, number> = {}) {
+    this.load = load;
     if (this.g.cart) { this.open('market', sv.market, h('p', {}, sv.cartAway), h('footer', {}, this.toStall())); return; }
-    const load: Record<string, number> = {};
+    for (const k in load) load[k] = Math.min(load[k], this.g.stock[k] ?? 0);
     const goods = GOODS_IN_ORDER.filter((k) => (this.g.stock[k] ?? 0) > 0);
     const total = h('b', {}), send = h('button', {
       class: 'box green wide', onclick: () => { if (this.act.sell(load)) this.close(); },
@@ -291,8 +337,8 @@ export class UI {
     const rest = fieldsRest(this.g), eaten = feedNeeded(this.g, 'wheat', rest ? feedRounds(this.g) : 1);
     const sheep = winterFeed(this.g, 'wheat');
     const [flock, herd] = ['sheepfold', 'cowshed'].map((kind) => this.g.things.some((t) => t.kind === kind)), keepGrazers = flock && herd ? sv.keepGrazers : herd ? sv.keepCows : sv.keepSheep;
-    /** "Allt" leaves some wheat to sow. The girls can still send that too, with the plus button. */
-    const kept = (k: string) => (CROPS[k]?.ownSeed ? Math.min(this.g.stock[k] ?? 0, seedReserve(this.g) + (rest ? eaten : 0) + sheep) : 0);
+    /** "Allt" leaves what stays at home. The girls can still send that too, with the plus button. */
+    const stays = (k: string) => Math.min(this.g.stock[k] ?? 0, kept(this.g, k).all);
     const sum = () => {
       const v = loadValue(this.g, load);
       total.textContent = num(v);
@@ -306,10 +352,10 @@ export class UI {
     const row = (k: string) => {
       const n = h('b', { class: 'count' });
       draws.push(() => { n.textContent = `${load[k] ?? 0} / ${this.g.stock[k] ?? 0}`; });
-      const b = (t: string, f: () => void, label: string) => h('button', { class: 'box step', 'aria-label': `${sv.goods[k]} ${label}`, onclick: f }, t);
-      return h('div', { class: 'row' }, this.icon(GOODS[k].icon, 'big'), h('span', { class: 'grow' }, sv.goods[k], h('small', {}, this.icon('icon.coin'), ` ${price(this.g, k)}`, price(this.g, k) > GOODS[k].price && h('em', {}, sv.days[specialDays(this.g)!][0])), kept(k) > 0 && h('small', {}, sheep ? sv.keptAnimals(kept(k)) : rest && eaten ? sv.keptWinter(kept(k)) : sv.keptSeed(kept(k)))),
-        b('−', () => set(k, (load[k] ?? 0) - 1), '−1'), n, b('+', () => set(k, (load[k] ?? 0) + 1), '+1'),
-        h('button', { class: 'box step', disabled: kept(k) >= this.g.stock[k], onclick: () => { const all = this.g.stock[k] - kept(k); set(k, (load[k] ?? 0) >= all ? 0 : all); } }, sv.loadAll));
+      const b = (t: string, sign: number, label: string) => held(h('button', { class: 'box step', 'aria-label': `${sv.goods[k]} ${label}` }, t), (n) => set(k, (load[k] ?? 0) + sign * n));
+      return h('div', { class: 'row' }, this.icon(GOODS[k].icon, 'big'), h('span', { class: 'grow' }, sv.goods[k], h('small', {}, this.icon('icon.coin'), ` ${price(this.g, k)}`, price(this.g, k) > GOODS[k].price && h('em', {}, sv.days[specialDays(this.g)!][0])), stays(k) > 0 && h('small', {}, this.keptText(k))),
+        b('−', -1, '−1'), n, b('+', 1, '+1'),
+        h('button', { class: 'box step', disabled: stays(k) >= this.g.stock[k], onclick: () => { const all = this.g.stock[k] - stays(k); set(k, (load[k] ?? 0) >= all ? 0 : all); } }, sv.loadAll));
     };
     if (!goods.length) { this.open('market', sv.market, h('p', {}, sv.empty), h('footer', {}, this.toStall())); return; }
     this.open('market', sv.market, this.grouped(goods, row), h('footer', {}, this.toStall(), feed, this.icon('icon.coin', 'big'), total, send));
@@ -687,7 +733,7 @@ export class UI {
   redraw() {
     const at = this.sheet?.firstElementChild?.scrollTop ?? 0;
     if (this.openKind === 'stall') this.stall(this.stallOf!);
-    else if (this.openKind === 'market') this.market();
+    else if (this.openKind === 'market') this.market(this.load);
     else if (this.openKind === 'storage') this.storage();
     else if (this.openKind === 'plans') this.plans(this.plansOf!);
     // Whoever has scrolled down stays there.

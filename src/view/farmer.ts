@@ -15,7 +15,7 @@ const YARD = { x0: 7, y0: 8, x1: 25, y1: 14 };
 export type Facing = 'down' | 'up' | 'left' | 'right';
 export type Job = NonNullable<ReturnType<typeof jobAt>>;
 /** One tap, or everything under one stroke of the finger: one kind of work, and the same girl does all of it. */
-export interface Task { ids: number[]; job: Job; who?: Girl; /** The seed that was chosen when the finger landed. */ seed: string | null }
+export interface Task { ids: number[]; job: Job; who?: Girl; /** The seed that was chosen when the finger landed. */ seed: string | null; /** The most she puts in there, if a button has said so. */ most?: number }
 
 const far = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 
@@ -181,7 +181,7 @@ export class Crew {
     const now = jobAt(this.g, t);
     return now === job || (now === 'harvest' && (job === 'sow' || job === 'water')) ? now : null;
   }
-  done(t: Thing, task: Task) { this.emit(workAt(this.g, t, task.seed)); }
+  done(t: Thing, task: Task) { this.emit(workAt(this.g, t, task.seed, task.most)); }
   /** What a finger on a thing asks for. A field that waits for the harvest can already be sown: that is done right after it. */
   wish(t: Thing): Job | null {
     const all = this.queued(t.id);
@@ -198,10 +198,10 @@ export class Crew {
   private idle(q: Girl) { return !q.task && q !== this.driver; }
 
   /** Adds a thing to a task, or to a new one. Gives back the task, so that one stroke stays together. */
-  send(id: number, task: Task | null = null): Task | null {
+  send(id: number, task: Task | null = null, most?: number): Task | null {
     const t = this.thing(id), job = t && this.wish(t);
     if (!job || (task && task.job !== job)) return task;
-    task ??= { ids: [], job, seed: this.seed(job) };
+    task ??= { ids: [], job, seed: this.seed(job), most };
     task.ids.push(id);
     if (!this.waiting.includes(task) && !this.girls.some((q) => q.task === task)) this.waiting.push(task);
     this.share();

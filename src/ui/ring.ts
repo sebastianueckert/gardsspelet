@@ -1,4 +1,4 @@
-import { GOODS } from '../data/balance';
+import { GOODS, MILL, OVEN } from '../data/balance';
 import { sv } from '../data/sv';
 import type { Action } from '../core/actions';
 import type { Art } from '../view/art';
@@ -54,6 +54,10 @@ export function ringSpots(n: number, thing: Box, tap: Spot, view: Box): Spot[] {
 }
 
 const ICONS = { mend: 'icon.hammer', board: 'icon.hammer', ladybirds: 'icon.ladybird', water: 'icon.water', harvest: 'icon.sickle', eggs: 'icon.egg', feed: 'icon.feed', pick: 'icon.apple', stock: 'icon.basket', coins: 'icon.coin', choose: 'icon.stall', flour: 'icon.flour', grind: 'icon.mill', take: 'icon.basket', shear: 'icon.shears', winterFeed: 'icon.feed', milk: 'icon.pail', feedCows: 'icon.feed' };
+/** The most kinds of goods that have room under the words. */
+const MOST_USES = 3;
+/** The very short reason on a grey button. */
+export const whyText = (a: Action) => (a.keeps ? sv.ring.keeps(a.keeps.amount, sv.goods[a.keeps.good]) : sv.ring.why[a.no!]);
 
 export interface Open {
   thing: number;
@@ -123,22 +127,28 @@ export class Ring {
   private icon(name: string) { return h('img', { src: this.art.url(name), alt: '', draggable: 'false' }); }
 
   private button(a: Action, best: boolean, at: Spot): HTMLElement {
+    const part = a.id === 'portion' ? Math.max(0, [MILL, OVEN].map((k) => k.portions.indexOf(a.amount!)).find((i) => i >= 0) ?? 0) : 0;
     const words = sv.ring, good = a.good ? sv.goods[a.good] : '';
     // Several of the same kind lie side by side, so a grey one also says which one it is.
     const which = a.id === 'sow' || a.id === 'swap' || a.id === 'bake';
-    const icon = a.id === 'sow' || a.id === 'swap' ? `icon.seeds.${a.good}` : a.id === 'grant' || a.id === 'bake' ? GOODS[a.good!].icon : ICONS[a.id];
-    const text = a.id === 'sow' || a.id === 'swap' || a.id === 'take' || a.id === 'bake' ? words[a.id](good) : a.id === 'grant' ? words.grant(a.amount!, good) : words[a.id];
+    const icon = a.id === 'sow' || a.id === 'swap' ? `icon.seeds.${a.good}` : a.id === 'portion' ? '' : a.id === 'grant' || a.id === 'bake' ? GOODS[a.good!].icon : ICONS[a.id];
+    const text = a.id === 'sow' || a.id === 'swap' || a.id === 'take' || a.id === 'bake' ? words[a.id](good) : a.id === 'grant' ? words.grant(a.amount!, good) : a.id === 'portion' ? words.portion : words[a.id];
     // What it costs or gives.
-    const note: Child[] = a.no && a.no !== 'poor' ? [] : a.coins ? [this.icon('icon.coin'), ` ${a.id === 'sow' || a.id === 'swap' ? '' : '+'}${num(a.coins)}`] : a.seed === 'gift' ? [words.free] : a.seed === 'own' ? [this.icon(GOODS[a.good!].icon), ` ${a.amount}`] : a.amount && ['flour', 'grind', 'take', 'bake', 'winterFeed', 'feedCows'].includes(a.id) ? [this.icon(GOODS[a.good!].icon), ` ${a.amount}`] : [];
+    const note: Child[] = a.id === 'portion' ? [words.atMost(a.amount!)] : a.no && a.no !== 'poor' ? [] : a.coins ? [this.icon('icon.coin'), ` ${a.id === 'sow' || a.id === 'swap' ? '' : '+'}${num(a.coins)}`] : a.seed === 'gift' ? [words.free] : a.seed === 'own' ? [this.icon(GOODS[a.good!].icon), ` ${a.amount}`] : a.amount && ['flour', 'grind', 'take', 'bake'].includes(a.id) ? [this.icon(GOODS[a.good!].icon), ` +${a.amount}`] : [];
+    const uses = Object.entries(a.uses ?? {}), all = uses.reduce((n, [, v]) => n + v, 0);
+    // What it takes from the storage.
+    const takes = uses.length > 0 && h('em', { 'aria-label': words.takes(uses.map(([k, n]) => `${n} ${sv.goods[k].toLowerCase()}`).join(', ')) },
+      ...(uses.length > MOST_USES ? [words.manyGoods(all)] : uses.map(([k, n]) => h('i', {}, `−${n}`, this.icon(GOODS[k].icon)))));
     return h('button', {
-      class: best ? 'best' : undefined, style: `left:${Math.round(at.x)}px;top:${Math.round(at.y)}px`, 'aria-disabled': a.no && 'true', 'aria-label': a.no ? `${text}: ${words.why[a.no]}` : text,
+      class: best ? 'best' : undefined, style: `left:${Math.round(at.x)}px;top:${Math.round(at.y)}px`, 'aria-disabled': a.no && 'true', 'aria-label': a.no ? `${text}: ${whyText(a)}` : undefined,
       onclick: (e: MouseEvent) => {
+        this.idle = performance.now();
         // At the edge of the screen a button may lie where the finger already was.
         if (e.detail && performance.now() - this.since < BLIND_MS && this.again(e.clientX, e.clientY)) return this.repeat();
         this.now?.choose(a, false);
       },
-    }, h('i', { class: 'box' }, this.icon(icon), note.length > 0 && h('small', {}, ...note)),
+    }, h('i', { class: 'box' }, a.id === 'portion' ? h('i', { class: 'gauge', 'data-part': part }) : this.icon(icon), note.length > 0 && h('small', {}, ...note)),
     // The words say what happens. On a grey one there is only room for why it can not be done.
-    h('span', {}, ...(a.no ? [which && h('b', {}, good), words.why[a.no]] : [text])));
+    h('span', {}, ...(a.no ? [which && h('b', {}, good), whyText(a)] : a.id === 'portion' ? [text, h('b', {}, words.portions[part])] : [text, takes])));
   }
 }

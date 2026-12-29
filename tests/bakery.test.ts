@@ -10,7 +10,8 @@ import { decode } from '../src/save/store';
 const farm = (time = 5 * S): GameState => Object.assign(newGame(), { time, coins: 5000, flags: { sown: true }, made: { wheat: 999, flour: 100 } });
 const build = (g: GameState) => { const t = buy(g, 'bakery', { x: 24, y: 17 }) as Thing; g.things.push(newThing(98, 'barn', 5, 15)); return t; };
 const run = (g: GameState, seconds: number) => { for (let i = 0; i < seconds * 4; i++) tick(g, 0.25, () => 0.5); };
-const short = (all: Action[]) => all.map((a) => [a.id, a.good, a.amount, a.no].filter((v) => v !== undefined).join(' '));
+/** Without the button for how much, which is always the last one. */
+const short = (all: Action[]) => all.filter((a) => a.id !== 'portion').map((a) => [a.id, a.good, a.amount, a.no].filter((v) => v !== undefined).join(' '));
 
 it('comes after the mill, once', () => {
   expect(shopStatus(farm(4 * S), 'bakery')).toBe('later');

@@ -5,7 +5,7 @@ import { Application } from 'pixi.js';
 import { ANIMALS, APPLES, BUILDINGS, CROPS, GOODS, MILL, RECIPES, SHOP, SPRINKLER } from './data/balance';
 import { sv } from './data/sv';
 import { actionsAt, hasRing, suggested, type Action } from './core/actions';
-import { buy, chooseGood, chooseRecipe, grantWish, grazerOf, has, nurse, nextStep, houseStep, improve, freePlaces, improvements, letSit, move, pet, mangerFill, mangerNeed, rename, seedFrom, sell, sellAnimal, shear, shopStatus, stallJob, tick, toFetch, troughCalls, winterRests, type GameEvent } from './core/rules';
+import { buy, chooseGood, chooseRecipe, grantWish, grazerOf, has, nurse, nextStep, houseStep, improve, kept, nextPortion, setKeep, freePlaces, improvements, letSit, move, pet, mangerFill, mangerNeed, rename, seedFrom, sell, sellAnimal, shear, shopStatus, stallJob, tick, toFetch, troughCalls, winterRests, type GameEvent } from './core/rules';
 import { toggleSaving } from './core/catalogue';
 import { growSpot, placeProblem, sizeOf, suggestSpot } from './core/grid';
 import { newGame, type Animal, type GameState, type Thing } from './core/state';
@@ -214,6 +214,7 @@ async function start() {
       if (stallJob(g, t)) crew.send(id);
       ui!.redraw(); save();
     },
+    keep(good, n) { setKeep(g, good, n); save(); },
     grant(id) { const got = grantWish(g, id); if (got.length) onEvents(got); },
     pet(id) { const ok = pet(g, id); if (ok) { const a = g.animals.find((q) => q.id === id)!; sounds.stroked(a.kind, a.grow !== null); save(); } return ok; },
     shear(id) { const got = shear(g, id); onEvents(got); if (got.length) save(); return got.some((e) => e.type === 'gain'); },
@@ -297,6 +298,8 @@ async function start() {
     ui!.setHint(hint());
   }
   function act(t: Thing, a: Action) {
+    // The numbers on the other buttons change at once, so the ring stays open.
+    if (a.id === 'portion') { nextPortion(t); save(); return; }
     ui!.ring.close();
     if (a.id === 'choose') return ui!.stall(t);
     if (a.id === 'grant') { onEvents(grantWish(g, t.id)); save(); return; }
@@ -304,20 +307,21 @@ async function start() {
     if (a.id === 'sow' || a.id === 'swap') sowing = a.good!;
     if (a.id === 'swap') swap = { seed: a.good!, until: performance.now() + SWAP_MS };
     else if (a.id === 'harvest') swap = null;
-    crew.send(a.target);
+    crew.send(a.target, null, a.most);
   }
   /** The hint about the second tap stays until they have done it, or have chosen a button a few times. */
   let pressed = 0;
   function learnRing(again: boolean) { if (again || ++pressed >= 5) g.flags.knowsRing = true; }
   /** The button has a very short reason, this is the longer one. */
-  function whyNot({ no, good }: Action): string {
+  function whyNot({ no, good, keeps }: Action): string {
     const t = g.things.find((q) => q.id === ui!.ring.thing), fold = t?.manger && foldWords(t)[no!];
     if (fold) return fold;
     if (no === 'poor') return sv.seedPoor(sv.seeds[good!], CROPS[good!].seedCost);
+    if (keeps) return sv.keptWhy(sv.goods[keeps.good], kept(g, keeps.good));
     if (no?.startsWith('lack.')) return sv.oven.uses[good!];
     if (no === 'full') return sv.full(sv.goods[fullGood()]);
     const long: Record<string, string> = { noHens: sv.noHens, noWheat: sv.hungry, enough: sv.troughFull, keepWheat: sv.troughSaves, rests: sv.fieldRests, later: sv.applesLater, soon: sv.applesSoon,
-      noFlour: sv.mill.noFlour, grinding: sv.mill.grinding, millFull: sv.mill.full, millWheat: sv.mill.noWheat, millKeeps: sv.mill.keeps,
+      noFlour: sv.mill.noFlour, grinding: sv.mill.grinding, millFull: sv.mill.full, millWheat: sv.mill.noWheat,
       baking: sv.oven.baking(sv.goods[good!] ?? ''), ovenOther: sv.oven.other, ovenFull: sv.oven.full, forWish: sv.oven.wish };
     const short = sv.ring.why[no!];
     return long[no!] ?? `${short[0].toUpperCase()}${short.slice(1)}.`;

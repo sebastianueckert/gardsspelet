@@ -7,7 +7,7 @@ import { newGame, type GameState } from '../core/state';
  *  2. Put a real save of the old version in tests/saves/. Those files are never deleted.
  *  3. Never change a step that has been released.
  */
-export const SAVE_VERSION = 15;
+export const SAVE_VERSION = 16;
 
 type Raw = Record<string, any>;
 export const MIGRATIONS: Record<number, (state: Raw) => Raw> = {
@@ -48,6 +48,8 @@ export const MIGRATIONS: Record<number, (state: Raw) => Raw> = {
   13: (s) => s,
   // The fox came, and the same is true for the board it works loose.
   14: (s) => s,
+  // The girls choose how much of a good always stays at home, and how much goes into the mill and the oven. Nothing is chosen yet.
+  15: (s) => ({ ...s, keep: {} }),
 };
 
 export function upgrade(state: Raw, from: number, to = SAVE_VERSION, steps = MIGRATIONS): Raw {
