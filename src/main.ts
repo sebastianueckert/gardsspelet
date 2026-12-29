@@ -218,6 +218,7 @@ async function start() {
     const dt = Math.min(0.25, t.deltaMS / 1000);
     onEvents(tick(g, dt));
     farmer.update(dt);
+    scene.loading = ui!.isLoading;
     scene.update(dt);
     ui!.refresh();
     if ((sinceLook += dt) > 0.4) {

@@ -9,7 +9,7 @@ from PIL import Image
 from atlas import OUT, Sheet
 
 SQ = 24
-SHEETS = [Sheet(n) for n in ("ground", "things", "people", "animals")]
+SHEETS = [Sheet(n) for n in ("ground", "things", "people", "animals", "horse")]
 
 
 def scene(season):
@@ -26,7 +26,7 @@ def scene(season):
     hens = [("white", "peck", 170, 262), ("brown", "walk", 200, 250), ("black", "idle", 228, 266), ("white", "sit", 262, 246)]
     items = [  # name, x and y of the ground point
         ("house", 14 * SQ, 7 * SQ), ("henhouse", 8.5 * SQ, 9 * SQ), ("barn", 22.5 * SQ, 8 * SQ),
-        ("stall", 28.5 * SQ, 18 * SQ), ("cart.full", 19 * SQ, 19 * SQ), ("flagpole", 18.7 * SQ, 7.2 * SQ),
+        ("stall", 28.5 * SQ, 18 * SQ), ("cart.full", 20 * SQ, 19 * SQ), ("horse.graze.4.0", 13.5 * SQ, 19 * SQ), ("flagpole", 18.7 * SQ, 7.2 * SQ),
         ("appletree", 9.3 * SQ, 6 * SQ), ("laundry", 14.5 * SQ, 15 * SQ), ("beehive", 29.5 * SQ, 12 * SQ),
         ("bench", 10.6 * SQ, 8.4 * SQ), ("bales", 26 * SQ, 8.3 * SQ), ("well", 13 * SQ, 10.6 * SQ),
         ("birch.0", 30 * SQ, 8 * SQ), ("bush.rose", 10.2 * SQ, 7.4 * SQ), ("nest.2", 7 * SQ, 9.6 * SQ),
