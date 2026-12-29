@@ -1,5 +1,5 @@
 import {
-  ANIMALS, ANIMAL_PRICES, APPLES, BROOD, CALF_MIX, CALVES, CART_SECONDS, CROPS, DRY, FEED_ROUNDS, FIELD_JOIN, FIRST_CROP_SECONDS, FIRST_EGGS, FULL_TRUST_BONUS_EVERY, FULL_WINTER_FROM_YEAR, GOODS, GRAZING, GROWTH, HAND_MILK, ILL, MEDICINE, SPRINKLER, TROUBLE,
+  ANIMALS, ANIMAL_PRICES, APPLES, BROOD, CALF_MIX, CALVES, CART_SECONDS, CROPS, DRY, FEED_ROUNDS, FIELD_JOIN, FIRST_CROP_SECONDS, FIRST_EGGS, FULL_TRUST_BONUS_EVERY, FULL_WINTER_FROM_YEAR, GOODS, GRAZING, GROWTH, HAND_MILK, ILL, MEDICINE, SPRINKLER, PESTS, STORM, TROUBLE,
   HARVEST_EXTRA, homeOf, HOUSES, INDOOR_WORK, KEEP_FEED_ROUNDS, LAMB_MIX, LAMBS, LOOKS, MARKETS, MAX_TRUST, MILKER, MILL, MIX, NEARLY_FULL, NEST_ROUNDS, NEW_FLEECE, OVEN, PET_REST, RECIPES, ROUND_JOIN,
   SALES, SEASONS, SEASON_SECONDS, SEED_DRILL, SEED_KEPT, SHEAR_CALLS, SHOP, STALL_CALLS, STORAGE_BASE, TRUST_FEED, TRUST_PER_HEART, TRUST_PET, WATER_BONUS, WINTER_PET, WISHES,
   type HouseStep, type Sales, type Season,
@@ -52,6 +52,12 @@ export type GameEvent =
   | { type: 'calves'; calves: number[] }
   /** Chicks have become hens, lambs have become sheep, or calves have become cows. */
   | { type: 'grown'; kind: string; animals: number[] }
+  /** Aphids have come to these fields, and ladybirds have eaten those of one field. */
+  | { type: 'pests'; things: number[] }
+  | { type: 'ladybirds'; thing: number }
+  /** A storm begins, it has damaged a house, and the house is mended. */
+  | { type: 'storm' }
+  | { type: 'damaged' | 'mended'; thing: number }
   /** An animal is poorly, or well again. */
   | { type: 'ill' | 'well'; animal: number }
   /** Good days at the market or dry weather begin, null = they are over. */
@@ -104,8 +110,10 @@ type Crop = NonNullable<Thing['crop']>;
 export const thirsty = (g: GameState, crop: Pick<Crop, 'watered'>) => specialDays(g) === 'dry' && !crop.watered && !has(g, SPRINKLER);
 /** It has been without water for too long, and gives less. Water still helps until it is ripe. */
 export const withered = (crop: Crop) => (crop.dry ?? 0) >= DRY.patience;
+/** Aphids have eaten of it for too long. */
+export const nibbled = (crop: Crop) => (crop.pests ?? 0) >= PESTS.patience;
 /** What a field gives when it is harvested now. */
-export const harvestOf = (g: GameState, crop: Crop) => CROPS[crop.kind].yield + (HARVEST_EXTRA[calendar(g).season]?.[crop.kind] ?? 0) - (withered(crop) ? DRY.loses : 0);
+export const harvestOf = (g: GameState, crop: Crop) => CROPS[crop.kind].yield + (HARVEST_EXTRA[calendar(g).season]?.[crop.kind] ?? 0) - (withered(crop) ? DRY.loses : nibbled(crop) ? PESTS.loses : 0);
 
 /** What lies in the trough. */
 const TROUGH_GOOD = ANIMALS.hen.feed;
@@ -189,6 +197,7 @@ export function tick(g: GameState, dt: number, dice: () => number = Math.random)
   if (days !== 'dry') for (const t of g.things) if (t.wet) delete t.wet;
   for (const { crop } of g.things) if (crop && crop.left > 0) {
     if (thirsty(g, crop)) crop.dry = (crop.dry ?? 0) + dt; else if (crop.dry && (days === 'dry' || !withered(crop))) crop.dry = 0;
+    if (crop.pests !== undefined) crop.pests += dt;
     crop.left = Math.max(0, crop.left - dt * growth(g, crop));
   }
   const fed = graze(g, dt, ev);
@@ -238,10 +247,14 @@ export function tick(g: GameState, dt: number, dice: () => number = Math.random)
 // --- small setbacks ---------------------------------------------------------------
 /** Settles what will go wrong in the season that begins now, if anything. */
 function planTrouble(g: GameState, dice: () => number): void {
-  const c = calendar(g), busy = g.animals.some((a) => a.ill);
-  const comes = c.year >= TROUBLE.fromYear && TROUBLE.seasons.includes(c.season) && !busy && !drySummer(g) && dice() < TROUBLE.chance;
-  g.trouble = { kind: comes ? 'ill' : null, wait: comes ? SEASON_SECONDS * (TROUBLE.from + dice() * (TROUBLE.to - TROUBLE.from)) : 0, busy };
+  const c = calendar(g), busy = g.animals.some((a) => a.ill) || g.things.some((t) => t.damaged);
+  const kinds = TROUBLE.kinds[c.season].filter((k) => k !== 'ill' || g.animals.some(works));
+  const comes = c.year >= TROUBLE.fromYear && kinds.length > 0 && !busy && !drySummer(g) && dice() < TROUBLE.chance;
+  g.trouble = { kind: comes ? one(kinds, dice) : null, wait: comes ? SEASON_SECONDS * (TROUBLE.from + dice() * (TROUBLE.to - TROUBLE.from)) : 0, busy };
 }
+const one = <T>(from: T[], dice: () => number): T => from[Math.min(from.length - 1, Math.floor(dice() * from.length))];
+/** Is there a storm now? */
+export const storming = (g: GameState) => g.trouble.kind === 'storm' && g.trouble.wait <= STORM.blows;
 function trouble(g: GameState, dt: number, dice: () => number): GameEvent[] {
   const ev: GameEvent[] = [], plan = g.trouble;
   for (const a of g.animals) if (a.ill?.cared && (a.ill.left -= dt) <= 0) {
@@ -251,10 +264,28 @@ function trouble(g: GameState, dt: number, dice: () => number): GameEvent[] {
     if (a.left) a.left = roundLeft(g, a) ?? a.left;
     ev.push({ type: 'well', animal: a.id });
   }
-  if (!plan.kind || (plan.wait -= dt) > 0) return ev;
+  if (!plan.kind) return ev;
+  const calmBefore = !storming(g);
+  plan.wait -= dt;
+  if (calmBefore && storming(g)) {
+    ev.push({ type: 'storm' });
+    if (!fieldsRest(g)) for (const t of g.things) if (t.crop && t.crop.left > 0 && !t.crop.watered) waterCrop(t.crop);
+  }
+  if (plan.wait > 0) return ev;
   if (plan.kind === 'ill') {
-    const all = g.animals.filter((a) => works(a) && !a.broody), a = all[Math.min(all.length - 1, Math.floor(dice() * all.length))];
+    const all = g.animals.filter((a) => works(a) && !a.broody), a = one(all, dice);
     if (a) { a.ill = { cared: false, left: ILL.rest * (has(g, MEDICINE.item) ? MEDICINE.rest : 1) }; ev.push({ type: 'ill', animal: a.id }); }
+  } else if (plan.kind === 'pests') {
+    const all = g.things.filter((t) => t.crop && t.crop.left > PESTS.patience / 2);
+    // They wait until something grows.
+    if (!all.length) return ev;
+    const first = one(all, dice), far = (t: Thing) => Math.hypot(t.x - first.x, t.y - first.y);
+    const hit = all.sort((a, b) => far(a) - far(b)).slice(0, PESTS.fields);
+    for (const t of hit) t.crop!.pests = 0;
+    ev.push({ type: 'pests', things: hit.map((t) => t.id) });
+  } else if (plan.kind === 'storm') {
+    const house = one(g.things.filter((t) => STORM.hits.includes(t.kind) && !t.building), dice);
+    if (house) { house.damaged = true; ev.push({ type: 'damaged', thing: house.id }); }
   }
   g.trouble = { ...plan, kind: null, wait: 0 };
   return ev;
@@ -358,6 +389,12 @@ function ripeTogether(g: GameState, crop: string, watered: boolean): number {
   return best;
 }
 
+function waterCrop(c: Crop): void {
+  c.watered = true;
+  c.dry = 0;
+  c.left *= 1 - WATER_BONUS;
+}
+
 function sow(g: GameState, plot: Thing, crop: string, drill: boolean): GameEvent[] {
   const seed = seedFrom(g, crop), first = firstRound(g, crop);
   if (!seed) return [{ type: 'noseed', crop }];
@@ -381,12 +418,11 @@ export function workPlot(g: GameState, id: number, seed: string | null): GameEve
   if (!plot.crop) return sow(g, plot, wish ?? 'wheat', false);
   const c = plot.crop;
   if (c.left > 0) {
+    if (c.pests !== undefined) { delete c.pests; return [{ type: 'ladybirds', thing: id }]; }
     if (c.watered || fieldsRest(g)) return [];
-    c.watered = true;
-    c.dry = 0;
+    waterCrop(c);
     // Once is enough for the whole dry spell.
     if (specialDays(g) === 'dry') plot.wet = true;
-    c.left *= 1 - WATER_BONUS;
     return [{ type: 'watered', thing: id }];
   }
   const amount = harvestOf(g, c);
@@ -399,9 +435,10 @@ export function workPlot(g: GameState, id: number, seed: string | null): GameEve
 }
 
 /** What tapping a plot would do right now. Null means nothing to do. */
-export function plotJob(g: GameState, plot: Thing): 'sow' | 'water' | 'harvest' | null {
+export function plotJob(g: GameState, plot: Thing): 'sow' | 'water' | 'ladybirds' | 'harvest' | null {
   if (!plot.crop) return 'sow';
   if (plot.crop.left <= 0) return 'harvest';
+  if (plot.crop.pests !== undefined) return 'ladybirds';
   return plot.crop.watered || fieldsRest(g) ? null : 'water';
 }
 
@@ -418,7 +455,8 @@ export function pickApples(g: GameState, id: number): GameEvent[] {
 }
 
 /** What the farmer would do at a thing right now, null means nothing. */
-export function jobAt(g: GameState, t: Thing): 'sow' | 'water' | 'harvest' | 'collect' | 'feed' | 'shear' | 'milk' | 'stock' | null {
+export function jobAt(g: GameState, t: Thing): 'sow' | 'water' | 'harvest' | 'collect' | 'feed' | 'shear' | 'milk' | 'stock' | 'ladybirds' | 'mend' | null {
+  if (t.damaged) return 'mend';
   if (t.kind === 'plot') return plotJob(g, t);
   if (t.kind === 'appletree') return applesReady(g, t) ? 'harvest' : null;
   if (t.shop) return stallJob(g, t) ? 'stock' : null;
@@ -429,6 +467,11 @@ export function jobAt(g: GameState, t: Thing): 'sow' | 'water' | 'harvest' | 'co
   return toFetch(g, t.kind) || (troughCalls(g) && troughFill(g) > 0) ? 'collect' : null;
 }
 export function workAt(g: GameState, t: Thing, seed: string | null): GameEvent[] {
+  if (t.damaged) {
+    delete t.damaged;
+    // She does what else there is to do on the same visit.
+    return [{ type: 'mended', thing: t.id }, ...(jobAt(g, t) ? workAt(g, t, seed) : [])];
+  }
   if (t.kind === 'plot') return workPlot(g, t.id, seed);
   if (t.shop) return workStall(g, t.id);
   if (t.mill) return workMill(g, t.id);
@@ -1000,6 +1043,7 @@ export function improve(g: GameState, id: number, at: { x: number; y: number }):
   const from = { x: t.x, y: t.y };
   t.x = at.x; t.y = at.y;
   t.level = level;
+  delete t.damaged;
   if (t.kind === 'henhouse') followHome(g, t, from);
   t.building = step.seconds;
   stepAside(g);

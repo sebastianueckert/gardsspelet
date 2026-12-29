@@ -281,6 +281,22 @@ def droop(im, limp):
     return Image.fromarray(out.astype(np.uint8))
 
 
+def nibble(im):
+    """Aphids have been here: holes in the leaves with a yellow edge."""
+    a, r = np.array(im), np.random.default_rng(7)
+    h, w = a.shape[:2]
+    for _ in range(95):
+        x, y = r.integers(1, w - 2), r.integers(2, h - 3)
+        if not a[y, x, 3]:
+            continue
+        for dx, dy in ((-1, 0), (2, 0), (0, -1), (0, 1)):
+            q = a[y + dy, min(w - 1, x + dx)]
+            if q[3]:
+                q[:3] = q[:3] * 0.4 + np.array((214, 196, 96)) * 0.6
+        a[y, x:x + 2, 3] = 0
+    return Image.fromarray(a)
+
+
 def cracked(im):
     """Dry soil with cracks in it."""
     a, r = np.array(im).astype(np.float32), np.random.default_rng(12)
@@ -399,6 +415,7 @@ def build():
                 if stage < 4:
                     at.add(name + ".thirsty", droop(im, 1), *foot)
                 at.add(name + ".withered", droop(im, 2), *foot)
+                at.add(name + ".nibbled", nibble(im), *foot)
             if stage >= 2:
                 for f in range(1, 4):
                     at.add(f"{name}.sway.{f}", sway(im, f), *foot)

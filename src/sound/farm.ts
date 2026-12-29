@@ -1,6 +1,6 @@
 import { MILL, RECIPES } from '../data/balance';
 import { ANIMAL_CALLS, BIRDSONG, MORNING, type SoundName } from '../data/sounds';
-import { calendar, type GameEvent } from '../core/rules';
+import { calendar, storming, type GameEvent } from '../core/rules';
 import type { GameState } from '../core/state';
 import type { Crew } from '../view/farmer';
 import type { Neighbours, Visitor } from '../view/neighbours';
@@ -67,7 +67,8 @@ export class FarmSounds {
       else if (e.type === 'golden') { if (!golden) at('coin', { later: 0.7, loud: 0.7 }); golden = true; }
       else if (e.type === 'coins') at('coin');
       else if (e.type === 'bought') at('coin', { loud: 0.45 });
-      else if (e.type === 'built') this.knock(x, y);
+      else if (e.type === 'built' || e.type === 'mended') this.knock(x, y);
+      else if (e.type === 'ladybirds') at('sow', { loud: 0.5 });
     }
   }
   private knock(x: number, y: number) { for (let i = 0; i < 3; i++) this.at('hammer', x, y, { later: i * 0.34, loud: 1 - i * 0.12 }); }
@@ -90,6 +91,7 @@ export class FarmSounds {
     }
     // The last long wait of the winter must not reach into the spring.
     this.wait.bird = Math.min(this.wait.bird, now.every[1]);
+    if (storming(this.g)) { if ((this.wait.wind -= dt) < 0 || this.wait.wind > 5) { this.wait.wind = 2 + this.dice() * 2; this.out.play('gust', { loud: 2, pan: this.dice() - 0.5 }); } return; }
     if (now.wind && (this.wait.wind -= dt) < 0) { this.wait.wind = this.between(now.wind); this.out.play('gust', { pan: this.dice() - 0.5 }); }
   }
 

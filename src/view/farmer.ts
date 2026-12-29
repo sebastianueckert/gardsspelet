@@ -6,7 +6,7 @@ import type { FarmerState, GameState, Thing } from '../core/state';
 const SPEED = 7; // squares per second
 const LONGEST_WALK = 1.8; // seconds, so walking never slows the farm down
 const STROLL = 1.7; // squares per second when there is nothing to do
-const WORK_SECONDS: Record<string, number> = { sow: 0.35, water: 0.35, harvest: 0.45, collect: 0.6, feed: 0.7, shear: 1.4, milk: 1.4, stock: 0.9 };
+const WORK_SECONDS: Record<string, number> = { sow: 0.35, water: 0.35, harvest: 0.45, collect: 0.6, feed: 0.7, shear: 1.4, milk: 1.4, stock: 0.9, ladybirds: 0.5, mend: 2 };
 /** Seconds after "send" when the driver has to sit on the cart. */
 const ON_BOARD = 0.9;
 /** Where they stroll: between the house and the road, out of the way of the horse and the cart. */
@@ -84,7 +84,7 @@ export class Girl extends Walker {
         // The girls do not stand on the same square, unless there is no other.
         const all = workSpots(t), other = this.crew.girls.find((q) => q !== this)!.end;
         // The stall, the mill, the oven and the manger are filled from the front, where one can see it.
-        const front = all.slice(0, sizeOf(t.kind, t.level).w), spots = (t.shop || t.mill || t.oven || t.manger) && findPath(this.crew.g.things, this.at, front) ? front : all;
+        const front = all.slice(0, sizeOf(t.kind, t.level).w), spots = (t.damaged || t.shop || t.mill || t.oven || t.manger) && findPath(this.crew.g.things, this.at, front) ? front : all;
         const work = () => this.work();
         if (this.go(spots.filter((p) => far(p, other) > 0.5), work) || this.go(spots, work)) {
           // Goods for the stall, wheat for the mill and flour for the oven are carried in a basket.

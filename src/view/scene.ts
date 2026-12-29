@@ -1,6 +1,6 @@
 import { Application, Container, Graphics, Sprite, Texture } from 'pixi.js';
 import { ANIMALS, APPLES, GOODS, GRAZING, MILL, OVEN, SPRINKLER, WORLD, homeOf, isWild, onPath } from '../data/balance';
-import { applesReady, calendar, has, thirsty, withered, foldCalls, grazerOf, hasDrill, hasMilker, hearts, homeCalls, houseStep, isShorn, mealsLeft, millCalls, oneRound, ovenCalls, roundsLeft, specialDays, stallCalls, troughCalls, troughOf, wishReady } from '../core/rules';
+import { applesReady, calendar, has, nibbled, storming, thirsty, withered, foldCalls, grazerOf, hasDrill, hasMilker, hearts, homeCalls, houseStep, isShorn, mealsLeft, millCalls, oneRound, ovenCalls, roundsLeft, specialDays, stallCalls, troughCalls, troughOf, wishReady } from '../core/rules';
 import { inYard, placeProblem, sizeOf, thingAt, type Point } from '../core/grid';
 import type { Animal, GameState, Thing } from '../core/state';
 import { ageOf, animalPicture, pictureOf, shadowOf, type Anim, type Art, type Pic } from './art';
@@ -15,6 +15,8 @@ const MAX_ZOOM = 10;
 const TROUGH = ['trough', 'trough.1', 'trough.2', 'trough.3', 'trough.full'];
 /** Seconds that a hen stands at the trough. */
 const EATS = 6;
+/** Where the storm makes a hole: parts of the width and the height of the picture. */
+const HOLE: Record<string, [number, number]> = { henhouse: [0.3, 0.3], sheepfold: [0.3, 0.3], cowshed: [0.3, 0.3], stall: [0.4, 0.2], mill: [0.5, 0.2], bakery: [0.35, 0.35], 'henhouse.3': [0.3, 0.5], 'sheepfold.3': [0.25, 0.4], 'cowshed.3': [0.43, 0.42] };
 /** Seconds until one can see that a plant is thirsty. */
 const DROOPS = 4;
 /** Where the hens stand, seen from the middle of the front of the trough. Those on the left half look to the right. */
@@ -38,7 +40,7 @@ const BODY: Record<string, { up: number; reach: number; head: number }> = {
 /** Sheep walk so far from their house to find grass, in squares, and stay so near in winter. */
 const PASTURE = 6.5, WINTER_YARD = 3;
 
-interface Look { body: Sprite; shadow?: Sprite; soil?: Sprite; /** Goods on the stall, and its box. Or the sails and the sacks of the mill, or the fire, the flour and what is ready at the bakehouse, or the manger. */ wares?: Sprite[]; /** Seconds until the next smoke of the bakehouse. */ smokeIn?: number; /** How far the sails have turned, in pictures, and how fast. */ sails?: { at: number; speed: number } }
+interface Look { body: Sprite; /** The hole in the roof and what lies on the ground after a storm. */ damage?: Sprite[]; shadow?: Sprite; soil?: Sprite; /** Goods on the stall, and its box. Or the sails and the sacks of the mill, or the fire, the flour and what is ready at the bakehouse, or the manger. */ wares?: Sprite[]; /** Seconds until the next smoke of the bakehouse. */ smokeIn?: number; /** How far the sails have turned, in pictures, and how fast. */ sails?: { at: number; speed: number } }
 interface HenLook { body: Sprite; shadow: Sprite; x: number; y: number; tx: number; ty: number; wait: number; left: boolean; act: string; t: number; young: boolean; kind: string; shorn: boolean; /** Where she was a moment ago, for fingers that come a little late. */ was: Point; /** Seconds she goes on eating from the trough, and her place there. */ eats?: { left: number; place: number }; /** Seconds she still jumps for joy. */ joy?: number }
 interface Fly { node: Container; x: number; y: number; t: number; life: number; rise: number; along: number; anim?: Anim }
 
@@ -56,6 +58,8 @@ export class Scene {
   private shadows = new Container();
   private things = new Container({ sortableChildren: true });
   private bubbles = new Container();
+  /** Dark clouds over the farm. */
+  private clouds = new Graphics();
   private overlay = new Container();
   private fx = new Container();
   private looks = new Map<number, Look>();
@@ -102,7 +106,7 @@ export class Scene {
   constructor(private app: Application, private art: Art, private g: GameState, private crew: Crew) {
     app.stage.addChild(this.world);
     this.overlay.addChild(this.ghostGrid, this.ghostSprite);
-    this.world.addChild(this.oldGround, this.ground, this.flat, this.marks, this.shadows, this.things, this.overlay, this.bubbles, this.fx);
+    this.world.addChild(this.oldGround, this.ground, this.flat, this.marks, this.shadows, this.things, this.clouds, this.overlay, this.bubbles, this.fx);
     this.girls = crew.girls.map(() => ({ body: new Sprite(), shadow: new Sprite() }));
     for (const q of [...this.girls, this.cat]) { this.shadows.addChild(q.shadow); this.things.addChild(q.body); }
     this.shadows.addChild(this.decor.shadow);
@@ -115,6 +119,8 @@ export class Scene {
     const dpr = window.devicePixelRatio || 1;
     this.zoom = this.fit(Math.round((Math.min(innerWidth / 640, innerHeight / 400)) * dpr));
     this.camX = 17 * TILE; this.camY = 10.85 * TILE;
+    this.clouds.rect(0, 0, WORLD.w * TILE, WORLD.h * TILE).fill(0x1b2338);
+    this.clouds.alpha = 0;
     this.setSeason(true);
   }
 
@@ -249,14 +255,17 @@ export class Scene {
       const body = new Sprite();
       this.fly(body, (house.x + s.w / 2) * TILE + dx, (house.y + s.h) * TILE + dy, 3, 26, this.art.anim('fx.smoke'));
     }
-    const [kind, want] = ({ spring: ['butterfly.yellow', 4], summer: ['butterfly.white', 6], autumn: ['fx.leaf', 12], winter: ['fx.snow.0', 60] } as Record<string, [string, number]>)[this.season];
+    const storm = storming(this.g);
+    this.clouds.alpha = Math.max(0, Math.min(0.42, this.clouds.alpha + (storm ? dt : -dt) * 0.2));
+    const [kind, want] = storm ? ['fx.rain', 260] as const : ({ spring: ['butterfly.yellow', 4], summer: ['butterfly.white', 6], autumn: ['fx.leaf', 12], winter: ['fx.snow.0', 60] } as Record<string, [string, number]>)[this.season];
     if (!this.art.has(kind)) return;
+    const rain = kind === 'fx.rain';
     const W = WORLD.w * TILE, H = WORLD.h * TILE, flutter = kind.startsWith('butterfly');
     this.bits = this.bits.filter((b) => { if (b.kind !== kind) b.body.destroy(); return b.kind === kind; });
     while (this.bits.length < want) {
       const body = new Sprite();
       this.fx.addChild(body);
-      this.bits.push({ body, kind, x: Math.random() * W, y: Math.random() * H, vx: flutter ? 12 : 8, vy: flutter ? 0 : kind === 'fx.leaf' ? 16 : 22, t: Math.random() * 9 });
+      this.bits.push({ body, kind, x: Math.random() * W, y: Math.random() * H, vx: rain ? -110 : flutter ? 12 : 8, vy: rain ? 420 : flutter ? 0 : kind === 'fx.leaf' ? 16 : 22, t: Math.random() * 9 });
     }
     for (const [i, b] of this.bits.entries()) {
       b.t += dt;
@@ -302,7 +311,7 @@ export class Scene {
         if (t.crop) {
           const c = t.crop, stage = c.left <= 0 ? 4 : Math.min(3, Math.floor((1 - c.left / c.total) * 4));
           const crop = `crop.${c.kind}.${stage}`;
-          const poor = dry ? `${crop}.${withered(c) ? 'withered' : 'thirsty'}` : '';
+          const poor = dry ? `${crop}.${withered(c) ? 'withered' : 'thirsty'}` : nibbled(c) ? `${crop}.nibbled` : '';
           if (poor && this.art.has(poor)) put(l.body, this.art.pic(poor));
           else put(l.body, this.art.has(`${crop}.sway`) ? this.frame(this.art.anim(`${crop}.sway`), this.clock + t.x * 0.23) : this.art.pic(crop));
         }
@@ -316,18 +325,22 @@ export class Scene {
         if (t.mill) this.drawMill(l, t, dt);
         if (t.oven) this.drawBakery(l, t, dt);
         if (t.manger) this.drawManger(l, t);
+        this.drawDamage(l, t);
         if (l.shadow) { put(l.shadow, this.art.pic(`${t.mill || t.oven ? `${t.kind}.body` : pictureOf(t.kind, t.level)}.shadow`, this.season)); l.shadow.position.set(x, y); }
       }
     }
-    for (const [id, l] of this.looks) if (!alive.has(id)) { l.body.destroy(); l.soil?.destroy(); l.shadow?.destroy(); l.wares?.forEach((w) => w.destroy()); this.looks.delete(id); }
+    for (const [id, l] of this.looks) if (!alive.has(id)) { l.body.destroy(); l.soil?.destroy(); l.shadow?.destroy(); l.wares?.forEach((w) => w.destroy()); l.damage?.forEach((w) => w.destroy()); this.looks.delete(id); }
   }
 
-  /** In a dry spell the sprinklers turn on the fields. True when there is one here. */
+  /** The aphids on the plants, and in a dry spell the sprinkler that turns on the field. True when there is one here. */
   private drawSprinkler(l: Look, t: Thing, dt: number): boolean {
     const on = !!t.crop && t.crop.left > 0 && has(this.g, SPRINKLER) && specialDays(this.g) === 'dry';
-    if (on && !l.wares) { l.wares = [new Sprite()]; this.things.addChild(l.wares[0]); }
-    const s = l.wares?.[0];
-    if (!s) return on;
+    const pests = !!t.crop && t.crop.pests !== undefined;
+    if ((on || pests) && !l.wares) { l.wares = [new Sprite(), new Sprite()]; this.things.addChild(...l.wares); }
+    if (!l.wares) return on;
+    const [s, bugs] = l.wares;
+    bugs.visible = pests;
+    if (pests) { put(bugs, this.frame(this.art.anim('pests.crawl'), this.clock + t.x * 0.3)); bugs.position.set(l.body.x, l.body.y); bugs.zIndex = l.body.zIndex + 0.01; bugs.alpha = l.body.alpha; }
     s.visible = on;
     if (!on) return false;
     put(s, this.frame(this.art.anim('sprinkler.turn'), this.clock + t.x * 0.13));
@@ -336,6 +349,19 @@ export class Scene {
     s.alpha = l.body.alpha;
     if (Math.random() < dt * 2) this.drops((t.x + 0.4 + Math.random() * 1.2) * TILE, (t.y + 1.6) * TILE, 0x9fd4ec);
     return on;
+  }
+
+  /** The hole that the storm has made in a roof, and tiles on the ground. */
+  private drawDamage(l: Look, t: Thing) {
+    if (!t.damaged) { l.damage?.forEach((s) => s.destroy()); l.damage = undefined; return; }
+    if (!l.damage) { l.damage = [new Sprite(), new Sprite()]; this.things.addChild(...l.damage); }
+    const [hole, tiles] = l.damage, [fx, fy] = HOLE[`${t.kind}.${t.level}`] ?? HOLE[t.kind] ?? HOLE.henhouse, { body } = l;
+    put(hole, this.art.pic('damage')); put(tiles, this.art.pic('damage.tiles'));
+    hole.position.set(Math.round(body.x - body.pivot.x + body.texture.width * fx), Math.round(body.y - body.pivot.y + body.texture.height * fy));
+    hole.zIndex = body.zIndex + 0.05;
+    tiles.position.set(Math.round(body.x - body.texture.width * 0.22), body.y + 7);
+    tiles.zIndex = body.y + 5;
+    hole.alpha = tiles.alpha = body.alpha;
   }
 
   /** What lies on the counter now, and the coins in the box. */
@@ -728,7 +754,7 @@ export class Scene {
 
   private syncGirls() {
     for (const [i, f] of this.crew.girls.entries()) {
-      const { body, shadow } = this.girls[i], me = `farmer.${f.look}`, act = f.action === 'shear' || f.action === 'milk' ? 'collect' : f.action;
+      const { body, shadow } = this.girls[i], me = `farmer.${f.look}`, act = f.action === 'ladybirds' ? 'sow' : f.action === 'shear' || f.action === 'milk' || f.action === 'mend' ? 'collect' : f.action;
       body.visible = shadow.visible = !(f === this.crew.driver && this.riding);
       if (!body.visible) continue;
       const side = f.facing === 'left' || f.facing === 'right';
@@ -778,11 +804,17 @@ export class Scene {
   }
 
   private syncBubbles() {
-    // One bubble is enough for all the thirsty fields.
+    // One bubble is enough for all the fields with aphids, and for all the thirsty ones.
+    const bugs = this.g.things.find((t) => t.crop && t.crop.left > 0 && t.crop.pests !== undefined && !this.crew.ids.includes(t.id));
     const dry = this.g.things.find((t) => t.crop && t.crop.left > 0 && (t.crop.dry ?? 0) > DROOPS && thirsty(this.g, t.crop) && !this.crew.ids.includes(t.id));
     for (const t of this.g.things) {
-      if (t.kind === 'plot') { this.bubble(t.id, t === dry ? 'icon.water' : null, (t.x + 1) * TILE, t.y * TILE + 22); continue; }
+      if (t.kind === 'plot') { this.bubble(t.id, t === dry ? 'icon.water' : t === bugs ? 'icon.ladybird' : null, (t.x + 1) * TILE, t.y * TILE + 22); continue; }
       if (t.kind === 'appletree') { this.bubble(t.id, applesReady(this.g, t) ? 'icon.apple' : null, (t.x + 0.5) * TILE, (t.y + 1) * TILE - 52); continue; }
+      if (t.damaged) {
+        const l = this.looks.get(t.id);
+        this.bubble(t.id, 'icon.hammer', (t.x + sizeOf(t.kind, t.level).w / 2) * TILE, (l ? l.body.y - l.body.pivot.y : t.y * TILE) + 6);
+        continue;
+      }
       if (t.shop) {
         // Only when it is worth going there. The coins wait as long as it takes.
         const l = this.looks.get(t.id), call = stallCalls(this.g, t), icon = wishReady(this.g, t) ? 'icon.star' : call && (call === 'coins' ? 'icon.coin' : 'icon.basket');
@@ -852,6 +884,11 @@ export class Scene {
   }
   drops(x: number, y: number, colour: number) {
     for (let i = 0; i < 10; i++) this.fly(new Graphics().rect(0, 0, 2, 3).fill(colour), x + (Math.random() - 0.5) * 40, y - 24 + Math.random() * 10, 0.3 + Math.random() * 0.3, -18);
+  }
+  /** Ladybirds fly out over a field. */
+  ladybirds(id: number) {
+    const c = this.center(id);
+    for (let i = 0; i < 9; i++) this.fly(new Sprite(), c.x - 30 + Math.random() * 40, c.y - 14 + Math.random() * 34, 1.1 + Math.random() * 1.2, 8 + Math.random() * 14, this.art.anim('ladybird.fly'), 12 + Math.random() * 22);
   }
   /** The seed drill rolls over a field that has just been harvested. */
   drill(id: number) {

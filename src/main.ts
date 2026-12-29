@@ -126,6 +126,11 @@ async function start() {
       else if (e.type === 'hungry') ui!.toast(sv.hungry);
       else if (e.type === 'season') { ui!.toast(sv.newSeason(sv.seasons[e.season], e.year)); ui!.toast(ui!.seasonNews(e.season)[0]); if (e.season === 'autumn' && winterRests(g)) ui!.toast(sv.beforeWinter); if (e.season === 'spring' && g.animals.some((a) => a.kind === 'ram') && !freePlaces(g, 'sheepfold')) ui!.toast(sv.noLambRoom); if (e.season === 'spring' && g.animals.some((a) => a.kind === 'cow')) ui!.toast(sv.cowsOut); if (e.season === 'spring' && g.things.some((t) => t.kind === 'cowshed' && nextStep(t) && !t.building) && !freePlaces(g, 'cowshed')) ui!.toast(sv.noCalfRoom); }
       else if (e.type === 'days') { if (e.days) ui!.toast(e.days === 'dry' && has(g, SPRINKLER) ? sv.sprinkling : sv.days[e.days][1]); }
+      else if (e.type === 'pests') { ui!.toast(sv.pests); save(); }
+      else if (e.type === 'ladybirds') { scene.ladybirds(e.thing); ui!.toast(sv.ladybirds); }
+      else if (e.type === 'storm') ui!.toast(sv.storm);
+      else if (e.type === 'damaged') { scene.dust(e.thing); ui!.toast(sv.damaged(sv.roofs[g.things.find((q) => q.id === e.thing)!.kind])); save(); }
+      else if (e.type === 'mended') { scene.dust(e.thing); ui!.toast(sv.mended); save(); }
       else if (e.type === 'ill') { ui!.toast(sv.ill.now(calledBy(e.animal))); save(); }
       else if (e.type === 'well') { scene.hearts(e.animal); ui!.toast(sv.ill.well(calledBy(e.animal))); save(); }
       else if (e.type === 'broody') ui!.toast(sv.broody(nameOfHen(e.animal)));

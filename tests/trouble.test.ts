@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { newAnimal, newGame, type Animal, type GameState } from '../src/core/state';
-import { buy, growth, harvestOf, isShorn, nurse, pet, price, sale, sellAnimal, specialDays, tick, troughCalls, withered, workPlot, works, type GameEvent } from '../src/core/rules';
-import { actionsAt } from '../src/core/actions';
-import { ANIMALS, CROPS, DRY, ILL, MEDICINE, SEASON_SECONDS as S, SPRINKLER, TROUBLE } from '../src/data/balance';
+import { newAnimal, newGame, newThing, type Animal, type GameState } from '../src/core/state';
+import { buy, growth, harvestOf, isShorn, jobAt, nibbled, nurse, pet, price, sale, sellAnimal, specialDays, storming, tick, troughCalls, withered, workAt, workPlot, works, type GameEvent } from '../src/core/rules';
+import { actionsAt, hasRing, suggested } from '../src/core/actions';
+import { ANIMALS, CROPS, DRY, ILL, MEDICINE, PESTS, STORM, SEASON_SECONDS as S, SPRINKLER, TROUBLE } from '../src/data/balance';
 import { sv } from '../src/data/sv';
 
 const YEAR = 4 * S, DROUGHT = YEAR + S * (1 + DRY.from);
@@ -75,7 +75,7 @@ describe('a poorly animal', () => {
     }
     // Spring and autumn of year 2 and 4, and three seasons of year 3.
     expect(seasons).toEqual([4, 6, 8, 9, 10, 12, 14]);
-    expect(TROUBLE.seasons).not.toContain('winter');
+    expect(TROUBLE.kinds.winter).toEqual([]);
   });
   it('does not always come', () => {
     expect(run(at(YEAR - 1), YEAR, never).filter((e) => e.type === 'ill')).toEqual([]);
@@ -131,8 +131,69 @@ describe('a poorly animal', () => {
   });
   it('finds nobody on a farm without animals', () => {
     const g = at(YEAR - 1, 0);
-    run(g, S - 5);
-    expect(g.trouble.kind).toBeNull();
+    expect(run(g, S - 5).some((e) => e.type === 'ill')).toBe(false);
+  });
+});
+
+describe('aphids', () => {
+  const infested = (left: number) => { const g = at(YEAR + 10), p = field(g, left); g.trouble = { kind: 'pests', wait: 0, busy: false }; return { g, p }; };
+  it('come to a few growing fields, and wait until something grows', () => {
+    const g = at(YEAR + 10), plots = g.things.filter((t) => t.kind === 'plot');
+    g.trouble = { kind: 'pests', wait: 0, busy: false };
+    expect(run(g, 5).some((e) => e.type === 'pests')).toBe(false);
+    for (const p of plots) p.crop = { kind: 'carrot', left: 90, total: 100, watered: false };
+    expect(run(g, 5).filter((e) => e.type === 'pests')).toHaveLength(1);
+    expect(plots.filter((p) => p.crop!.pests !== undefined)).toHaveLength(PESTS.fields);
+  });
+  it('leave a smaller harvest if nobody helps', () => {
+    const { g, p } = infested(60);
+    run(g, 60);
+    expect(nibbled(p.crop!)).toBe(true);
+    expect(workPlot(g, p.id, null)[0]).toMatchObject({ type: 'gain', amount: CROPS.wheat.yield - PESTS.loses });
+    expect(p.crop).toBeNull();
+  });
+  it('are eaten by ladybirds, and the plants recover', () => {
+    const { g, p } = infested(90);
+    run(g, PESTS.patience + 5);
+    expect([jobAt(g, p), actionsAt(g, p).map((a) => a.id)]).toEqual(['ladybirds', ['ladybirds', 'harvest']]);
+    expect(workPlot(g, p.id, null)).toEqual([{ type: 'ladybirds', thing: p.id }]);
+    expect([nibbled(p.crop!), harvestOf(g, p.crop!), jobAt(g, p)]).toEqual([false, CROPS.wheat.yield, 'water']);
+  });
+});
+
+describe('the storm', () => {
+  it('comes only in autumn, waters the fields, and then makes a hole in one roof', () => {
+    expect(Object.entries(TROUBLE.kinds).filter(([, k]) => k.includes('storm')).map(([s]) => s)).toEqual(['autumn']);
+    const g = at(YEAR + 2 * S + 40), p = field(g, 90);
+    g.trouble = { kind: 'storm', wait: STORM.blows + 2, busy: false };
+    expect(run(g, 1).some((e) => e.type === 'storm')).toBe(false);
+    expect(storming(g)).toBe(false);
+    expect(run(g, 2)).toContainEqual({ type: 'storm' });
+    expect([storming(g), p.crop!.watered]).toEqual([true, true]);
+    const ev = run(g, STORM.blows), house = g.things.find((t) => t.damaged)!;
+    expect(house.kind).toBe('henhouse');
+    expect(ev).toContainEqual({ type: 'damaged', thing: house.id });
+    expect(storming(g)).toBe(false);
+  });
+  it('takes nothing away: the hens lay as before, and one visit mends the roof and fetches the eggs', () => {
+    const g = at(YEAR + 10), house = g.things.find((t) => t.kind === 'henhouse')!;
+    house.damaged = true;
+    run(g, 110, never);
+    expect(suggested(actionsAt(g, house), 'wheat')?.id).toBe('mend');
+    expect(jobAt(g, house)).toBe('mend');
+    const ev = workAt(g, house, null);
+    expect(ev[0]).toEqual({ type: 'mended', thing: house.id });
+    expect(ev.some((e) => e.type === 'gain')).toBe(true);
+    expect(house.damaged).toBeUndefined();
+  });
+  it('is followed by nothing new until the roof is mended', () => {
+    const g = at(YEAR + 3 * S - 5), house = g.things.find((t) => t.kind === 'henhouse')!;
+    house.damaged = true;
+    expect(run(g, 2 * S).some((e) => ['ill', 'pests', 'storm'].includes(e.type))).toBe(false);
+    expect(g.trouble.busy).toBe(true);
+  });
+  it('can only hit houses that the texts and the ring know', () => {
+    for (const k of STORM.hits) { expect(sv.roofs[k], k).toBeTruthy(); expect(hasRing(newThing(1, k, 0, 0)), k).toBe(true); }
   });
 });
 

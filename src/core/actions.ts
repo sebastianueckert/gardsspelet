@@ -7,7 +7,7 @@ export type Why = 'busy' | 'poor' | 'unripe' | 'watered' | 'rests' | 'full' | 'n
 
 /** One button of the ring that opens at a thing. */
 export interface Action {
-  id: 'sow' | 'swap' | 'water' | 'harvest' | 'eggs' | 'feed' | 'pick' | 'stock' | 'coins' | 'choose' | 'grant' | 'flour' | 'grind' | 'shear' | 'winterFeed' | 'milk' | 'feedCows' | 'take' | 'bake';
+  id: 'mend' | 'ladybirds' | 'sow' | 'swap' | 'water' | 'harvest' | 'eggs' | 'feed' | 'pick' | 'stock' | 'coins' | 'choose' | 'grant' | 'flour' | 'grind' | 'shear' | 'winterFeed' | 'milk' | 'feedCows' | 'take' | 'bake';
   /** Where the girl goes. The henhouse also offers to fill the trough. */
   target: number;
   /** What is sown, baked or given away. */
@@ -44,6 +44,7 @@ function plotActions(g: GameState, t: Thing, queued: string[]): Action[] {
     return busy([{ id: 'harvest', target: t.id, ...full }, ...(drill ? seeds('swap', kind).map((a) => ({ ...a, ...full })) : [])]);
   }
   const no: Why | null = queued.length ? 'busy' : fieldsRest(g) ? 'rests' : t.crop.watered ? 'watered' : null;
+  if (t.crop.pests !== undefined) return [{ id: 'ladybirds', target: t.id, ...(queued.length && { no: 'busy' as const }) }, { id: 'harvest', target: t.id, no: 'unripe' }];
   return [{ id: 'water', target: t.id, ...(no && { no }) }, { id: 'harvest', target: t.id, no: 'unripe' }];
 }
 
@@ -117,6 +118,11 @@ function ovenActions(g: GameState, t: Thing, queued: string[]): Action[] {
 
 /** What the girls can do at a thing now, and what they can not do yet. */
 export function actionsAt(g: GameState, t: Thing, queued: Queued = () => []): Action[] {
+  // Whatever is chosen at a damaged house, she mends the roof on the same visit.
+  if (t.damaged) return [{ id: 'mend', target: t.id, ...(queued(t.id).length && { no: 'busy' as const }) }, ...usualActions(g, t, queued)];
+  return usualActions(g, t, queued);
+}
+function usualActions(g: GameState, t: Thing, queued: Queued): Action[] {
   if (t.kind === 'plot') return plotActions(g, t, queued(t.id));
   if (t.kind === 'henhouse') return henhouseActions(g, t, queued);
   if (t.kind === 'trough') return feed(g, queued);
@@ -130,5 +136,5 @@ export function actionsAt(g: GameState, t: Thing, queued: Queued = () => []): Ac
 /** The action that a second tap does: the most useful one that is possible. `seed` is what was sown last. */
 export function suggested(all: Action[], seed: string): Action | undefined {
   const can = all.filter((a) => !a.no);
-  return can.find((a) => a.id === 'grant') ?? can.find((a) => a.id === 'sow' && a.good === seed) ?? can.find((a) => a.usual) ?? can[0];
+  return can.find((a) => a.id === 'mend') ?? can.find((a) => a.id === 'grant') ?? can.find((a) => a.id === 'sow' && a.good === seed) ?? can.find((a) => a.usual) ?? can[0];
 }

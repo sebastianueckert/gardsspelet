@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { newGame, type Thing } from '../src/core/state';
-import { nurse, pet, thirsty, foldCalls, mangerFill, winterFeed, workFold, applesReady, feedRounds, fieldsRest, millCalls, workMill, chooseRecipe, ovenCalls, ovenFill, recipes, workOven, fillTrough, feedNeeded, homeCalls, troughCalls, buy, chooseGood, grantWish, houseStatus, improve, letSit, loadValue, nextStep, pickApples, price, room, seedReserve, sell, shopStatus, stallCalls, tick, wishReady, workHome, workPlot, workStall } from '../src/core/rules';
+import { nurse, pet, workAt, thirsty, foldCalls, mangerFill, winterFeed, workFold, applesReady, feedRounds, fieldsRest, millCalls, workMill, chooseRecipe, ovenCalls, ovenFill, recipes, workOven, fillTrough, feedNeeded, homeCalls, troughCalls, buy, chooseGood, grantWish, houseStatus, improve, letSit, loadValue, nextStep, pickApples, price, room, seedReserve, sell, shopStatus, stallCalls, tick, wishReady, workHome, workPlot, workStall } from '../src/core/rules';
 import { growSpot, suggestSpot } from '../src/core/grid';
 import { SHOP } from '../src/data/balance';
 
@@ -36,9 +36,13 @@ function play(years: number, fields: number, water: boolean, chicks: boolean, ru
     const wish = wishes[0];
 
     const work = (): number => {
-      // Setbacks: medicine and one stroke for whoever is poorly, and water when plants begin to droop.
+      // Setbacks: medicine and one stroke for whoever is poorly, ladybirds, a mended roof, and water when plants begin to droop.
       const ill = g.animals.find((a) => a.ill && !a.ill.cared);
       if (ill) { nurse(g, ill.id); pet(g, ill.id); troubles++; return 5; }
+      const roof = g.things.find((t) => t.damaged);
+      if (roof) { workAt(g, roof, null); troubles++; return 3; }
+      const eaten = g.things.filter((t) => t.crop && t.crop.left > 0 && t.crop.pests !== undefined);
+      if (eaten.length) { for (const t of eaten) workPlot(g, t.id, null); troubles++; return 3; }
       const thirst = g.things.filter((t) => t.crop && t.crop.left > 0 && (t.crop.dry ?? 0) > 5 && thirsty(g, t.crop));
       if (thirst.length) { for (const t of thirst) workPlot(g, t.id, null); troubles++; return 1.5 + thirst.length / 2; }
       const broody = g.animals.find((a) => a.broody);
