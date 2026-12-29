@@ -1,6 +1,6 @@
 import {
   ANIMALS, ANIMAL_PRICES, APPLES, BROOD, CART_SECONDS, CROPS, DRY, FEED_ROUNDS, FIELD_JOIN, FIRST_CROP_SECONDS, FIRST_EGGS, FULL_TRUST_BONUS_EVERY, FULL_WINTER_FROM_YEAR, GOODS, GROWTH,
-  HARVEST_EXTRA, HEN_COLOURS, homeOf, HOUSES, INDOOR_WORK, KEEP_FEED_ROUNDS, MARKETS, MAX_TRUST, MIX, NEST_ROUNDS, PET_REST, ROUND_JOIN,
+  HARVEST_EXTRA, HEN_COLOURS, homeOf, HOUSES, INDOOR_WORK, KEEP_FEED_ROUNDS, MARKETS, MAX_TRUST, MIX, NEARLY_FULL, NEST_ROUNDS, PET_REST, ROUND_JOIN,
   SALES, SEASONS, SEASON_SECONDS, SEED_DRILL, SEED_KEPT, SHOP, STALL_CALLS, STORAGE_BASE, TRUST_FEED, TRUST_PER_HEART, TRUST_PET, WATER_BONUS, WINTER_PET, WISHES,
   type HouseStep, type Sales, type Season,
 } from '../data/balance';
@@ -10,6 +10,8 @@ import { newAnimal, newThing, type Animal, type GameState, type Thing } from './
 /** Things worth showing on the screen. The rules never draw anything themselves. */
 export type GameEvent =
   | { type: 'gain'; good: string; amount: number; thing: number }
+  /** Goods came into the storage from this thing, or went out to it when `amount` is below 0. Every change of the stock has one. */
+  | { type: 'stock'; good: string; amount: number; thing: number }
   | { type: 'watered'; thing: number }
   /** `seed` is where the seed came from, `drill` means that the seed drill did it. */
   | { type: 'sown'; thing: number; crop: string; seed: SeedFrom; drill: boolean }
@@ -48,6 +50,12 @@ export type GameEvent =
 export type SeedFrom = 'own' | 'bought' | 'gift';
 
 const add = (r: Record<string, number>, k: string, n: number) => { r[k] = (r[k] ?? 0) + n; };
+
+/** Moves goods into the storage, or out of it. A change of the stock without this event is not seen on the screen. */
+const store = (g: GameState, good: string, amount: number, thing: number): GameEvent => {
+  add(g.stock, good, amount);
+  return { type: 'stock', good, amount, thing };
+};
 
 export const seasonIndex = (g: GameState) => Math.floor(g.time / SEASON_SECONDS);
 export const calendar = (g: GameState) => {
@@ -120,6 +128,16 @@ export function troughFill(g: GameState): number {
 
 export const capacity = (g: GameState) => places(g, 'barn') || STORAGE_BASE;
 export const room = (g: GameState, good: string) => Math.max(0, capacity(g) - (g.stock[good] ?? 0));
+/** What the trough lacks for the next round, and the seed for the bare fields. */
+const soonNeeded = (g: GameState, good: string) => feedNeeded(g, good, 1)
+  + (CROPS[good]?.ownSeed ?? 0) * Math.min(seedReserve(g), g.things.filter((t) => t.kind === 'plot' && !t.crop).length);
+/** What is worth knowing about the stock of a good: there is hardly any room for more, or too little for what comes next. */
+export function stockNote(g: GameState, good: string): 'full' | 'nearly' | 'low' | null {
+  const left = room(g, good);
+  if (!left) return 'full';
+  if (left <= capacity(g) * NEARLY_FULL) return 'nearly';
+  return (g.stock[good] ?? 0) < soonNeeded(g, good) ? 'low' : null;
+}
 export const hearts = (a: Animal) => Math.min(MAX_TRUST, 1 + Math.floor(a.trust / TRUST_PER_HEART));
 export const cropUnlocked = (g: GameState, crop: string) => !!CROPS[crop] && (!CROPS[crop].needs || has(g, CROPS[crop].needs!));
 
@@ -257,16 +275,16 @@ function ripeTogether(g: GameState, crop: string): number {
   return best;
 }
 
-function sow(g: GameState, plot: Thing, crop: string, drill: boolean): GameEvent {
+function sow(g: GameState, plot: Thing, crop: string, drill: boolean): GameEvent[] {
   const seed = seedFrom(g, crop), first = firstRound(g, crop);
-  if (!seed) return { type: 'noseed', crop };
-  if (seed === 'own') g.stock[crop] -= CROPS[crop].ownSeed!;
+  if (!seed) return [{ type: 'noseed', crop }];
+  const ev: GameEvent[] = seed === 'own' ? [store(g, crop, -CROPS[crop].ownSeed!, plot.id)] : [];
   if (seed === 'bought') g.coins -= CROPS[crop].seedCost;
   g.flags.sown = true;
   if (!first) g.flags.resown = true;
   const total = first ? FIRST_CROP_SECONDS : ripeTogether(g, crop);
   plot.crop = { kind: crop, left: total, total, watered: false };
-  return { type: 'sown', thing: plot.id, crop, seed, drill };
+  return [{ type: 'sown', thing: plot.id, crop, seed, drill }, ...ev];
 }
 
 /**
@@ -277,7 +295,7 @@ export function workPlot(g: GameState, id: number, seed: string | null): GameEve
   const plot = g.things.find((t) => t.id === id && t.kind === 'plot');
   if (!plot) return [];
   const wish = seed && cropUnlocked(g, seed) ? seed : null;
-  if (!plot.crop) return [sow(g, plot, wish ?? 'wheat', false)];
+  if (!plot.crop) return sow(g, plot, wish ?? 'wheat', false);
   const c = plot.crop;
   if (c.left > 0) {
     if (c.watered || fieldsRest(g)) return [];
@@ -287,11 +305,10 @@ export function workPlot(g: GameState, id: number, seed: string | null): GameEve
   }
   const amount = CROPS[c.kind].yield + (HARVEST_EXTRA[calendar(g).season]?.[c.kind] ?? 0);
   if (room(g, c.kind) < amount) return [{ type: 'full', good: c.kind }];
-  add(g.stock, c.kind, amount);
   add(g.made, c.kind, amount);
-  const ev: GameEvent[] = [{ type: 'gain', good: c.kind, amount, thing: id }];
+  const ev: GameEvent[] = [{ type: 'gain', good: c.kind, amount, thing: id }, store(g, c.kind, amount, id)];
   plot.crop = null;
-  if (hasDrill(g)) ev.push(sow(g, plot, wish ?? c.kind, true));
+  if (hasDrill(g)) ev.push(...sow(g, plot, wish ?? c.kind, true));
   return ev;
 }
 
@@ -309,10 +326,9 @@ export function pickApples(g: GameState, id: number): GameEvent[] {
   const tree = g.things.find((t) => t.id === id && t.kind === 'appletree');
   if (!tree || !applesReady(g, tree)) return [];
   if (room(g, APPLES.good) < APPLES.yield) return [{ type: 'full', good: APPLES.good }];
-  add(g.stock, APPLES.good, APPLES.yield);
   add(g.made, APPLES.good, APPLES.yield);
   tree.picked = g.time;
-  return [{ type: 'gain', good: APPLES.good, amount: APPLES.yield, thing: id }];
+  return [{ type: 'gain', good: APPLES.good, amount: APPLES.yield, thing: id }, store(g, APPLES.good, APPLES.yield, id)];
 }
 
 /** What the farmer would do at a thing right now, null means nothing. */
@@ -366,10 +382,9 @@ export function fillTrough(g: GameState): GameEvent[] {
   if (!trough) return [];
   const amount = troughFill(g);
   if (!amount) return troughCalls(g) ? [{ type: 'hungry' }] : [];
-  g.stock[TROUGH_GOOD] -= amount;
   trough.feed! += amount;
   g.flags.troughFilled = true;
-  return [{ type: 'fed', thing: trough.id, amount }, ...eat(g)];
+  return [{ type: 'fed', thing: trough.id, amount }, store(g, TROUGH_GOOD, -amount, trough.id), ...eat(g)];
 }
 
 /** How much lies ready from an animal in the next round, with the extra one for five hearts. */
@@ -397,7 +412,7 @@ export function workHome(g: GameState, id: number): GameEvent[] {
       a.waiting--;
     }
   }
-  for (const good in got) ev.push({ type: 'gain', good, amount: got[good], thing: id });
+  for (const good in got) ev.push({ type: 'gain', good, amount: got[good], thing: id }, { type: 'stock', good, amount: got[good], thing: id });
   if (full) ev.push({ type: 'full', good: full });
   for (const animal of golden) { ev.push({ type: 'golden', animal, thing: id, first: !g.flags.golden }); g.flags.golden = true; }
   ev.push(...eat(g));
@@ -441,9 +456,8 @@ export function sellAnimal(g: GameState, id: number): GameEvent[] | null {
     const { good } = ANIMALS[a.kind];
     let amount = 0;
     for (; a.waiting > 0; a.waiting--) { amount += laid(a); a.collected++; }
-    add(g.stock, good, amount);
     add(g.made, good, amount);
-    ev.push({ type: 'gain', good, amount, thing });
+    ev.push({ type: 'gain', good, amount, thing }, store(g, good, amount, thing));
   }
   g.animals = g.animals.filter((x) => x !== a);
   g.coins += coins;
@@ -457,19 +471,19 @@ export function loadValue(g: GameState, load: Record<string, number>): number {
   return v;
 }
 
-/** Sends the cart to the village. The coins arrive when it is back. */
-export function sell(g: GameState, load: Record<string, number>): boolean {
-  if (g.cart) return false;
+/** Sends the cart to the village. The coins arrive when it is back. Null when there is nothing to send, or no cart. */
+export function sell(g: GameState, load: Record<string, number>): GameEvent[] | null {
+  if (g.cart) return null;
   const clean: Record<string, number> = {};
   for (const k in load) {
     const n = Math.min(Math.floor(load[k]), g.stock[k] ?? 0);
     if (GOODS[k] && n > 0) clean[k] = n;
   }
   const coins = loadValue(g, clean);
-  if (coins <= 0) return false;
-  for (const k in clean) g.stock[k] -= clean[k];
+  if (coins <= 0) return null;
+  const cart = g.things.find((t) => t.kind === 'cart')?.id ?? 0;
   g.cart = { left: CART_SECONDS, coins };
-  return true;
+  return Object.keys(clean).map((k) => store(g, k, -clean[k], cart));
 }
 
 // --- the stall -------------------------------------------------------------------
@@ -509,13 +523,12 @@ export function workStall(g: GameState, id: number): GameEvent[] {
     ev.push({ type: 'coins', amount: s.box, thing: id });
     s.box = 0;
   }
-  for (const k of unwanted(t)) { add(g.stock, k, s.goods[k]); delete s.goods[k]; }
+  for (const k of unwanted(t)) { ev.push(store(g, k, s.goods[k], id)); delete s.goods[k]; }
   for (const k of s.shelves) {
     const n = refill(g, t, k);
     if (!n) continue;
-    g.stock[k] -= n;
     add(s.goods, k, n);
-    ev.push({ type: 'stocked', thing: id, good: k, amount: n });
+    ev.push({ type: 'stocked', thing: id, good: k, amount: n }, store(g, k, -n, id));
   }
   return ev;
 }
@@ -560,11 +573,10 @@ export const wishReady = (g: GameState, t: Thing) => !!t.shop?.wish && (g.stock[
 export function grantWish(g: GameState, id: number): GameEvent[] {
   const t = g.things.find((q) => q.id === id), wish = t?.shop?.wish;
   if (!t || !wish || !wishReady(g, t)) return [];
-  g.stock[wish.good] -= wish.amount;
   g.coins += wish.coins;
   g.earned += wish.coins;
   t.shop!.wish = null;
-  return [{ type: 'coins', amount: wish.coins, thing: id }];
+  return [store(g, wish.good, -wish.amount, id), { type: 'coins', amount: wish.coins, thing: id }];
 }
 
 /** 'full' means that there is no room for another one: no place in the house, or no free land. */

@@ -14,3 +14,5 @@ export class MemoryBox implements Box {
 export function care(g: GameState): GameEvent[] {
   return [...workHome(g, g.things.find((t) => t.kind === 'henhouse')!.id), ...fillTrough(g)];
 }
+/** What was done, without the notes for the screen about where goods went, see stock.test.ts. */
+export const deeds = (ev: GameEvent[]) => ev.filter((e) => e.type !== 'stock');

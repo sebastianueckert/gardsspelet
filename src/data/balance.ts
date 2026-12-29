@@ -261,6 +261,8 @@ export const COMING: Record<string, Section> = { mill: 'houses', cow: 'animals' 
 
 /** Room for each kind of goods without a barn. */
 export const STORAGE_BASE = 60;
+/** The farm screen says that a good is nearly full when this share of the room, or less, is left. */
+export const NEARLY_FULL = 0.1;
 
 export const CART_SECONDS = 6;
 
