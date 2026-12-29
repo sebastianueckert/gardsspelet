@@ -3,7 +3,7 @@ import { SOUNDS, type SoundName } from '../data/sounds';
 /** Not a part of the farm, so it stands beside the save and is not in the backup file. */
 const MUTED = 'lpa.muted';
 /** How loud everything is together. */
-const VOLUME = 2.5;
+const VOLUME = 1.9;
 /** Two of the same sound at the same moment only get loud. */
 const CLOSEST = 0.07, MOST = 14;
 
@@ -36,6 +36,7 @@ export class Player {
     try { this.box.setItem(MUTED, off ? '1' : '0'); } catch { /* The choice only lasts until the game is closed. */ }
     if (off) this.sleep(); else this.wake();
   }
+  get audio() { return this.ctx; }
   get ready() { return !this.off && this.ctx?.state === 'running'; }
 
   /** Call it from a tap, or when the game comes back to the front. */

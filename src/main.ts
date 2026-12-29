@@ -15,6 +15,7 @@ import { Scene, TILE } from './view/scene';
 import { touch } from './view/touch';
 import { UI, h } from './ui/ui';
 import { FarmSounds } from './sound/farm';
+import { Music } from './sound/music';
 import { Player } from './sound/player';
 import { watchUpdates, type Updates } from './updates';
 
@@ -76,7 +77,7 @@ async function start() {
 
   const crew = new Crew(g, () => ui!.seed, onEvents, () => ui!.toast(sv.noWay));
   const scene = new Scene(app, art, g, crew);
-  const player = new Player(localStorage), sounds = new FarmSounds(player, g, scene, crew);
+  const player = new Player(localStorage), sounds = new FarmSounds(player, g, scene, crew), music = new Music(player, localStorage);
   scene.cluck = (_id, x, y) => sounds.cluck(x, y);
 
   const nameOfHen = (id: number) => g.animals.find((a) => a.id === id)?.name || sv.aHen;
@@ -210,6 +211,8 @@ async function start() {
     },
     get muted() { return player.muted; },
     mute(off) { player.muted = off; },
+    get music() { return music.on; },
+    playMusic(on) { music.on = on; },
     get canUpdate() { return !!updates?.ready; },
     update() {
       // Without a fresh save the old version keeps running.
@@ -341,6 +344,7 @@ async function start() {
     scene.loading = ui!.isLoading;
     scene.update(dt);
     sounds.update(dt);
+    music.update(dt);
     ui!.refresh();
     if ((sinceLook += dt) > 0.4) {
       sinceLook = 0;
@@ -357,7 +361,7 @@ async function start() {
   for (const type of ['pointerup', 'click', 'keydown']) window.addEventListener(type, () => { if (!player.ready) player.wake(); }, true);
   // Asks Android not to clear the farm when space runs low.
   void navigator.storage?.persist?.();
-  if (import.meta.env.DEV) Object.assign(window, { game: { g, scene, crew, ui, art, player, sounds } });
+  if (import.meta.env.DEV) Object.assign(window, { game: { g, scene, crew, ui, art, player, sounds, music } });
 }
 
 let ui: UI | null = null;
