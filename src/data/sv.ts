@@ -23,6 +23,7 @@ export const sv = {
   empty: 'Här är det tomt än så länge.',
   loadAll: 'Allt', send: 'Skicka vagnen', cartAway: 'Vagnen är på väg till byn och kommer snart tillbaka.',
   keepFeed: 'Spara lite vete till hönorna!',
+  landFull: 'Resten av ängen sparar vi till djur och hus.',
   homeFull: { henhouse: 'Hönshuset är fullt' } as Record<string, string>,
   /** Houses that can be improved, one name for each step. */
   houses: {

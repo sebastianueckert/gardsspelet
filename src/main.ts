@@ -251,7 +251,7 @@ async function start() {
       if (plots.some((p) => !p.crop)) return sv.hints.sow;
       return sv.hints.wait;
     }
-    if (!g.bought.plot && !g.bought.hen && shopStatus(g, 'plot') === 'ready') return sv.hints.shop;
+    if (!g.bought.plot && !g.bought.hen && (shopStatus(g, 'plot') === 'ready' || shopStatus(g, 'hen') === 'ready')) return sv.hints.shop;
     if (g.animals.length && !g.made.egg && g.animals.some((a) => a.left === null || a.left === 0)) return sv.hints.hen;
     return null;
   }

@@ -1,6 +1,6 @@
-import { ANIMALS, DRY, GOODS, HEN_COLOURS, HOUSES, MARKETS, SHOP, SEASONS, MAX_TRUST } from '../data/balance';
+import { ANIMALS, DRY, GOODS, HOUSES, MARKETS, SHOP, SEASONS, MAX_TRUST } from '../data/balance';
 import { sv } from '../data/sv';
-import { calendar, capacity, cropUnlocked, hearts, houseStatus, houseStep, living, loadValue, price, shopPrice, shopStatus, specialDays, winterRests } from '../core/rules';
+import { calendar, capacity, cropUnlocked, hearts, houseStatus, houseStep, living, loadValue, price, nextColour, places, shopStatus, specialDays, winterRests } from '../core/rules';
 import type { Animal, GameState, Thing } from '../core/state';
 import { pictureOf, type Art } from '../view/art';
 
@@ -200,11 +200,12 @@ export class UI {
     }, sv.send) as HTMLButtonElement;
     const feed = h('p', { class: 'dim' }, sv.keepFeed);
     const draws: (() => void)[] = [];
+    const eaten = this.g.animals.reduce((n, a) => n + (ANIMALS[a.kind]?.feedAmount ?? 0), 0);
     const sum = () => {
       const v = loadValue(this.g, load);
       total.textContent = num(v);
       send.disabled = v <= 0;
-      feed.style.visibility = this.g.animals.length && (load.wheat ?? 0) > 0 && this.g.stock.wheat - load.wheat < this.g.animals.length ? 'visible' : 'hidden';
+      feed.style.visibility = (load.wheat ?? 0) > 0 && this.g.stock.wheat - load.wheat < eaten ? 'visible' : 'hidden';
       draws.forEach((d) => d());
     };
     const set = (k: string, n: number) => { load[k] = Math.max(0, Math.min(this.g.stock[k] ?? 0, n)); sum(); };
@@ -223,19 +224,25 @@ export class UI {
 
   catalogue() {
     const cards = Object.entries(SHOP).map(([id, s]) => {
-      const st = shopStatus(this.g, id), cost = shopPrice(this.g, id), [name, text] = sv.shop[id];
+      const st = shopStatus(this.g, id), cost = s.cost, [name, text] = sv.shop[id];
+      const home = s.gives.kind === 'animal' ? ANIMALS[s.gives.id].home : null;
       const hidden = st === 'later' || st === 'locked';
       let foot: Child;
       if (st === 'soldout') foot = h('p', { class: 'dim' }, sv.soldOut);
-      else if (st === 'full') foot = h('p', { class: 'dim' }, sv.homeFull[ANIMALS[s.gives.kind === 'animal' ? s.gives.id : ''].home]);
+      else if (st === 'full' && home) {
+        // The way to more places is to improve the house.
+        const house = this.g.things.find((t) => t.kind === home && houseStatus(this.g, t) !== 'done');
+        foot = house && this.improveButton(house);
+      } else if (st === 'full') foot = null;
       else if (st === 'later') foot = h('p', { class: 'dim' }, sv.notYet(sv.seasons[SEASONS[s.fromSeason % 4]], Math.floor(s.fromSeason / 4) + 1));
       else if (st === 'locked') foot = h('p', { class: 'dim' }, ...Object.entries(s.needs).map(([k, v]) => sv.needs(v, Math.min(v, this.g.made[k] ?? 0), sv.goods[k])));
       else foot = h('button', { class: `box ${st === 'ready' ? 'green' : ''}`, disabled: st !== 'ready', onclick: () => { this.close(); this.act.buy(id); } },
         this.icon('icon.coin'), ` ${num(cost)}`);
       const isNew = ['ready', 'poor'].includes(st) && !this.g.seen.includes(id);
-      const pic = s.gives.kind === 'animal' ? `hen.${HEN_COLOURS[this.g.animals.length % HEN_COLOURS.length]}.idle` : s.icon;
+      const pic = s.gives.kind === 'animal' ? `hen.${nextColour(this.g)}.idle` : s.icon;
       return h('article', { class: `card ${hidden ? 'shadowed' : ''} ${isNew ? 'new' : ''}` }, h('div', { class: 'pic' }, this.icon(pic, 'art')),
-        h('h3', {}, name), h('p', {}, st === 'poor' ? sv.missing(cost - this.g.coins) : text), foot);
+        h('h3', {}, name), h('p', {}, st === 'poor' ? sv.missing(cost - this.g.coins) : st !== 'full' ? text : home ? sv.homeFull[home] : sv.landFull),
+        home && !hidden && h('p', { class: 'dim places' }, sv.taken(living(this.g, home), places(this.g, home))), foot);
     });
     for (const id in sv.coming) cards.push(h('article', { class: 'card shadowed' }, h('div', { class: 'pic q' }, '?'), h('h3', {}, sv.coming[id]), h('p', { class: 'dim' }, sv.comingSoon)));
     this.open('catalogue', sv.catalogue, h('div', { class: 'cards' }, ...cards));

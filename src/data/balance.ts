@@ -20,9 +20,9 @@ export const GROWTH: Record<Season, Record<string, number>> = {
   winter: { all: 0.6 },
 };
 /** Extra goods from every harvested plot. */
-export const HARVEST_EXTRA: Partial<Record<Season, Record<string, number>>> = { autumn: { wheat: 1, carrot: 1 } };
+export const HARVEST_EXTRA: Partial<Record<Season, Record<string, number>>> = { autumn: { wheat: 2, carrot: 2 } };
 /** Apple trees carry fruit in this season. New apples ripen after a while. */
-export const APPLES = { season: 'autumn' as Season, good: 'apple', yield: 4, seconds: 75 };
+export const APPLES = { season: 'autumn' as Season, good: 'apple', yield: 8, seconds: 150 };
 /** Animals like company in winter: petting counts this many times. */
 export const WINTER_PET = 2;
 
@@ -52,11 +52,15 @@ export const GOODS: Record<string, Good> = {
   apple: { price: 4, icon: 'icon.apple' },
 };
 
+/**
+ * The pace is calm: a lot at a time, not often. The times of crops and animals are multiples of the shortest one, so that
+ * things get ready together and one round over the farm is enough. tests/pace.test.ts counts how often there is work to do.
+ */
 export interface Crop { seconds: number; yield: number; needs?: string }
 export const CROPS: Record<string, Crop> = {
-  wheat: { seconds: 20, yield: 2 },
-  carrot: { seconds: 45, yield: 2, needs: 'carrots' },
-  flower: { seconds: 60, yield: 2, needs: 'flowers' },
+  wheat: { seconds: 50, yield: 5 },
+  carrot: { seconds: 100, yield: 5, needs: 'carrots' },
+  flower: { seconds: 150, yield: 5, needs: 'flowers' },
 };
 /** The very first sowing ripens faster, so the game starts moving at once. */
 export const FIRST_CROP_SECONDS = 10;
@@ -65,18 +69,21 @@ export const WATER_BONUS = 0.25;
 
 export interface AnimalKind { seconds: number; good: string; yield: number; feed: string; feedAmount: number; home: string }
 export const ANIMALS: Record<string, AnimalKind> = {
-  hen: { seconds: 40, good: 'egg', yield: 1, feed: 'wheat', feedAmount: 1, home: 'henhouse' },
+  hen: { seconds: 100, good: 'egg', yield: 2, feed: 'wheat', feedAmount: 2, home: 'henhouse' },
 };
-export const HEN_COLOURS = ['white', 'brown', 'black'] as const;
+/** An animal that is fed joins the round of the others when at least this share of their time is left. */
+export const ROUND_JOIN = 0.5;
+/** As many as there are places in the largest henhouse, so every hen can have her own look. */
+export const HEN_COLOURS = ['white', 'brown', 'black', 'golden', 'flowery', 'grey', 'striped', 'chestnut', 'collar', 'dotted'] as const;
 export const MAX_TRUST = 5;
 /** Trust points needed for each heart. One stroke session or one feeding gives points. */
 export const TRUST_PER_HEART = 10;
-export const TRUST_FEED = 1;
+export const TRUST_FEED = 2;
 export const TRUST_PET = 5;
 /** Seconds before petting the same animal raises trust again. */
 export const PET_REST = 60;
 /** An animal with full trust gives one extra product every this many times. */
-export const FULL_TRUST_BONUS_EVERY = 5;
+export const FULL_TRUST_BONUS_EVERY = 3;
 
 export interface Building { w: number; h: number; solid: boolean; fixed?: boolean }
 /** Everything that stands on the grid. Sizes are in squares. */
@@ -120,8 +127,10 @@ export const HOUSES: Record<string, HouseStep[]> = {
 };
 
 export interface ShopItem {
-  /** Price of the first copy, the second copy and so on. More animals cost the last price: only their house limits them. */
-  costs: number[];
+  /** Every copy costs the same. */
+  cost: number;
+  /** Can be bought again as long as there is room: animals in their house, buildings on the land. Everything else is bought once. */
+  many?: true;
   /** Seasons since the start of the game: 0 is spring of year 1. */
   fromSeason: number;
   /** Lifetime production needed before it can be bought. */
@@ -130,17 +139,17 @@ export interface ShopItem {
   icon: string;
 }
 export const SHOP: Record<string, ShopItem> = {
-  plot: { costs: [25, 40, 60, 90, 250, 300, 350, 400], fromSeason: 0, needs: {}, gives: { kind: 'building', id: 'plot' }, icon: 'icon.plot' },
-  hen: { costs: [40, 60, 90, 130], fromSeason: 0, needs: { wheat: 10 }, gives: { kind: 'animal', id: 'hen' }, icon: 'hen.white.idle' },
-  carrots: { costs: [80], fromSeason: 1, needs: { wheat: 30 }, gives: { kind: 'upgrade' }, icon: 'icon.carrot' },
-  flowers: { costs: [120], fromSeason: 1, needs: { egg: 5 }, gives: { kind: 'upgrade' }, icon: 'icon.flower' },
-  barn: { costs: [250], fromSeason: 2, needs: { carrot: 10 }, gives: { kind: 'building', id: 'barn' }, icon: 'barn' },
-  stall: { costs: [350], fromSeason: 3, needs: { egg: 25 }, gives: { kind: 'building', id: 'stall' }, icon: 'stall' },
+  plot: { cost: 90, many: true, fromSeason: 0, needs: {}, gives: { kind: 'building', id: 'plot' }, icon: 'icon.plot' },
+  hen: { cost: 50, many: true, fromSeason: 0, needs: { wheat: 10 }, gives: { kind: 'animal', id: 'hen' }, icon: 'hen.white.idle' },
+  carrots: { cost: 80, fromSeason: 1, needs: { wheat: 30 }, gives: { kind: 'upgrade' }, icon: 'icon.carrot' },
+  flowers: { cost: 120, fromSeason: 1, needs: { egg: 5 }, gives: { kind: 'upgrade' }, icon: 'icon.flower' },
+  barn: { cost: 250, fromSeason: 2, needs: { carrot: 10 }, gives: { kind: 'building', id: 'barn' }, icon: 'barn' },
+  stall: { cost: 350, fromSeason: 3, needs: { egg: 25 }, gives: { kind: 'building', id: 'stall' }, icon: 'stall' },
 };
 export const STALL_BONUS = 0.1;
 
 /** Room for each kind of goods without a barn. */
-export const STORAGE_BASE = 40;
+export const STORAGE_BASE = 60;
 
 export const CART_SECONDS = 6;
 
@@ -150,6 +159,9 @@ export function isWild(x: number, y: number): boolean {
   if (x < 2 || y < 2 || x >= WORLD.w - 2 || y >= WORLD.h - 1) return true;
   return x >= 31 && y >= 20;
 }
+
+/** Fields may not take the last of the meadow: this many squares stay free for animals and houses. */
+export const KEEP_FREE = 450;
 
 /** The painted sand path. Allowed to build on, but not where a new thing is suggested first. */
 export const onPath = (x: number, y: number) => x >= 13 && x <= 18 && y >= 7;

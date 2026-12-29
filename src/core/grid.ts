@@ -1,4 +1,4 @@
-import { BUILDINGS, HOUSES, WORLD, isWild, onPath } from '../data/balance';
+import { BUILDINGS, HOUSES, KEEP_FREE, WORLD, isWild, onPath } from '../data/balance';
 import type { Building } from '../data/balance';
 import type { GameState, Thing } from './state';
 
@@ -124,6 +124,12 @@ export function placeProblem(g: GameState, kind: string, x: number, y: number, i
   const after = [...others, { id: ignore ?? -1, kind, x, y, level }];
   return g.farmers.every((f) => standing(after, f)) ? null : 'stuck';
 }
+
+const LAND = Array.from({ length: WORLD.w * WORLD.h }, (_, i) => isWild(i % WORLD.w, Math.floor(i / WORLD.w))).filter((wild) => !wild).length;
+const area = (b: { w: number; h: number }) => b.w * b.h;
+/** Is there land for another one of these, and still enough of the meadow left? */
+export const hasLand = (g: GameState, kind: string): boolean =>
+  LAND - g.things.reduce((n, t) => n + area(sizeOf(t.kind, t.level)), 0) - area(sizeOf(kind)) >= KEEP_FREE;
 
 /** A free spot near a point, to start the placing from. */
 export function suggestSpot(g: GameState, kind: string, near: Point, ignore?: number, level = levelOf(g, ignore)): Point {
