@@ -11,7 +11,8 @@ export interface Touch {
   settle(): void;
 }
 
-const SLOP = 10, HOLD_MS = 500, STEP = 12;
+// A tapping finger slides a little. Only work on the fields starts early, so that no square is missed.
+const SLOP = { swipe: 10, drag: 10, pan: 20 }, HOLD_MS = 500, STEP = 12;
 
 export function touch(el: HTMLElement, on: Touch): void {
   const fingers = new Map<number, { x: number; y: number }>();
@@ -20,6 +21,9 @@ export function touch(el: HTMLElement, on: Touch): void {
 
   const stop = () => clearTimeout(timer);
   el.addEventListener('contextmenu', (e) => e.preventDefault());
+  // After a touch the browser also sends a click to whatever is there by then. That would be the panel
+  // the tap has just opened, and a click beside a panel closes it again.
+  el.addEventListener('touchend', (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
   el.addEventListener('pointerdown', (e) => {
     el.setPointerCapture(e.pointerId);
     fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -44,8 +48,10 @@ export function touch(el: HTMLElement, on: Touch): void {
     f.x = e.clientX; f.y = e.clientY;
     if (fingers.size > 1 || done) return;
     if (!moved) {
-      if (Math.hypot(f.x - from.x, f.y - from.y) < SLOP) return;
+      if (Math.hypot(f.x - from.x, f.y - from.y) < SLOP[mode]) return;
       moved = true; stop();
+      // The view starts to move from here, without a jump.
+      if (mode === 'pan') last = { x: f.x, y: f.y };
     }
     if (mode === 'pan') on.pan(f.x - last.x, f.y - last.y);
     else if (mode === 'drag') on.drag(f.x, f.y);
