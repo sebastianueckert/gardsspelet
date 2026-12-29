@@ -9,6 +9,13 @@ import { h, num, type Child } from './dom';
 
 export { h };
 
+/** A loudspeaker in the same big pixels as the other pictures, with waves or a cross. */
+const speaker = (on: boolean) => {
+  const body = 'M1 5h3v4H1zM4 4h1v6H4zM5 3h1v8H5zM6 2h1v10H6z';
+  const more = on ? 'M9 5h1v4H9zM11 3h1v1h1v6h-1v1h-1v-1h1V4h-1z' : 'M8 4h2v1H8zM12 4h2v1h-2zM9 5h2v1H9zM11 5h2v1h-2zM10 6h2v2h-2zM9 8h4v1H9zM8 9h2v1H8zM12 9h2v1h-2z';
+  return `<svg viewBox="0 0 14 14" width="28" height="28" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="${body}"/><path fill="${on ? 'currentColor' : 'var(--red)'}" d="${more}"/></svg>`;
+};
+
 export interface Actions {
   buy(item: string): void;
   improve(id: number): void;
@@ -26,6 +33,8 @@ export interface Actions {
   cancelPlace(): void;
   exportSave(): void;
   importSave(text: string): void;
+  readonly muted: boolean;
+  mute(off: boolean): void;
   readonly canUpdate: boolean;
   update(): void;
 }
@@ -39,6 +48,7 @@ export class UI {
   private days = h('span', { class: 'days' });
   private catalogueButton: HTMLElement;
   private updateButton: HTMLElement;
+  private soundButton: HTMLElement;
   private seeds = h('div', { class: 'seeds' });
   private placeBar = h('div', { class: 'placebar box' });
   private hint = h('div', { class: 'hint box' });
@@ -57,10 +67,16 @@ export class UI {
     this.catalogueButton = button(sv.catalogue, () => this.catalogue(), 'red');
     this.updateButton = button(sv.newVersion, () => this.askUpdate(), 'green');
     this.updateButton.hidden = true;
+    const drawSound = () => {
+      this.soundButton.innerHTML = speaker(!act.muted);
+      this.soundButton.setAttribute('aria-pressed', act.muted ? 'false' : 'true');
+    };
+    this.soundButton = h('button', { class: 'box sound', 'aria-label': sv.sound, onclick: () => { act.mute(!act.muted); drawSound(); this.toast(act.muted ? sv.soundOff : sv.soundOn); } });
+    drawSound();
     this.root.replaceChildren(
       h('div', { class: 'top' },
         h('div', { class: 'corner' }, h('button', { class: 'box status', 'aria-haspopup': 'dialog', onclick: () => this.seasons() }, this.sun, h('span', { class: 'when' }, this.when, this.days), h('i', { class: 'line' }), this.icon('icon.coin'), this.coins), this.saving),
-        h('div', { class: 'buttons' }, this.updateButton, button(sv.storage, () => this.storage()), button(sv.market, () => this.market()), this.catalogueButton, button('≡', () => this.menu(), 'small'))),
+        h('div', { class: 'buttons' }, this.updateButton, button(sv.storage, () => this.storage()), button(sv.market, () => this.market()), this.catalogueButton, this.soundButton, button('≡', () => this.menu(), 'small'))),
       this.toasts, h('div', { class: 'bottom' }, this.hint, this.placeBar, this.seeds));
     this.root.querySelector('.small')!.setAttribute('aria-label', sv.menu);
     this.placeBar.hidden = this.hint.hidden = true;
@@ -477,7 +493,7 @@ export class UI {
       h('button', { class: 'box', onclick: () => this.act.exportSave() }, sv.exportSave),
       h('button', { class: 'box', onclick: () => file.click() }, sv.importSave),
       this.act.canUpdate && h('button', { class: 'box green', onclick: () => this.askUpdate() }, sv.update), file),
-    h('p', { class: 'dim' }, sv.version(__APP_VERSION__)));
+    h('p', { class: 'dim' }, sv.version(__APP_VERSION__), h('br'), sv.soundsBy));
   }
 
   /** The button stays until the update is done, so nobody has to stop in the middle of something. */
