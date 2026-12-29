@@ -1,0 +1,91 @@
+import { ANIMALS, APPLES, CROPS, FEED_ROUNDS, GOODS, HARVEST_EXTRA } from '../data/balance';
+import { applesReady, calendar, cropUnlocked, fieldsRest, hasDrill, houseStep, plotJob, room, roundsLeft, seedFrom, stallJob, stallRefill, toFetch, troughCalls, troughFill, troughOf, wishReady, type SeedFrom } from './rules';
+import type { GameState, Thing } from './state';
+
+/** Why something can not be done now. The texts are in sv.ring. */
+export type Why = 'busy' | 'poor' | 'unripe' | 'watered' | 'rests' | 'full' | 'noHens' | 'noEggs' | 'enough' | 'noWheat' | 'keepWheat' | 'later' | 'soon' | 'counterFull' | 'noGoods' | 'noShelves' | 'wishFew';
+
+/** One button of the ring that opens at a thing. */
+export interface Action {
+  id: 'sow' | 'swap' | 'water' | 'harvest' | 'eggs' | 'feed' | 'pick' | 'stock' | 'coins' | 'choose' | 'grant';
+  /** Where the girl goes. The henhouse also offers to fill the trough. */
+  target: number;
+  /** What is sown or given away. */
+  good?: string;
+  amount?: number;
+  coins?: number;
+  seed?: SeedFrom;
+  /** Not possible now, and why. */
+  no?: Why;
+}
+
+/** These things have a ring. The house, the barn and the cart open their panel at once, because there is only one thing to do. */
+export const hasRing = (t: Thing) => ['plot', 'henhouse', 'trough', 'appletree'].includes(t.kind) || !!t.shop;
+
+/** Jobs that a finger has already asked for at a thing and that are not done yet. */
+export type Queued = (thing: number) => string[];
+
+function plotActions(g: GameState, t: Thing, queued: string[]): Action[] {
+  const kinds = Object.keys(CROPS).filter((k) => cropUnlocked(g, k)), drill = hasDrill(g);
+  const seeds = (id: 'sow' | 'swap', not?: string): Action[] => kinds.filter((k) => k !== not).map((good) => {
+    const seed = seedFrom(g, good);
+    return { id, target: t.id, good, ...(seed ? { seed } : { no: 'poor' as const }), ...(seed === 'own' ? { amount: CROPS[good].ownSeed } : seed === 'gift' ? {} : { coins: CROPS[good].seedCost }) };
+  });
+  const busy = (all: Action[]) => all.map((a): Action => (queued.length ? { ...a, no: 'busy' } : a));
+  // A field that waits for the harvest can already be sown: that is done right after it.
+  if (queued.length && !drill && queued.every((q) => q === 'harvest')) return seeds('sow');
+  if (!t.crop) return busy(seeds('sow'));
+  if (plotJob(g, t) === 'harvest') {
+    const { kind } = t.crop, amount = CROPS[kind].yield + (HARVEST_EXTRA[calendar(g).season]?.[kind] ?? 0);
+    const full = room(g, kind) < amount ? { no: 'full' as const } : {};
+    // The seed drill sows the same again, unless the girls choose something else.
+    return busy([{ id: 'harvest', target: t.id, ...full }, ...(drill ? seeds('swap', kind).map((a) => ({ ...a, ...full })) : [])]);
+  }
+  const no: Why | null = queued.length ? 'busy' : fieldsRest(g) ? 'rests' : t.crop.watered ? 'watered' : null;
+  return [{ id: 'water', target: t.id, ...(no && { no }) }, { id: 'harvest', target: t.id, no: 'unripe' }];
+}
+
+function feed(g: GameState, queued: Queued): Action[] {
+  const trough = troughOf(g);
+  if (!trough) return [];
+  const wheat = g.stock[ANIMALS.hen.feed] ?? 0;
+  const no: Why | null = !g.animals.some((a) => ANIMALS[a.kind]) ? 'noHens' : queued(trough.id).length ? 'busy' : troughFill(g) > 0 ? null
+    : troughCalls(g) ? 'noWheat' : wheat > 0 && roundsLeft(g, trough.feed!) < FEED_ROUNDS ? 'keepWheat' : 'enough';
+  return [{ id: 'feed', target: trough.id, ...(no && { no }) }];
+}
+
+function henhouseActions(g: GameState, t: Thing, queued: Queued): Action[] {
+  const { good, yield: n } = ANIMALS.hen;
+  const no: Why | null = !g.animals.some((a) => ANIMALS[a.kind]?.home === t.kind) ? 'noHens' : !toFetch(g, t.kind) ? 'noEggs' : queued(t.id).length ? 'busy' : room(g, good) < n ? 'full' : null;
+  return [{ id: 'eggs', target: t.id, ...(no && { no }) }, ...feed(g, queued)];
+}
+
+function treeAction(g: GameState, t: Thing, queued: string[]): Action {
+  const no: Why | null = calendar(g).season !== APPLES.season ? 'later' : !applesReady(g, t) ? 'soon' : queued.length ? 'busy' : room(g, APPLES.good) < APPLES.yield ? 'full' : null;
+  return { id: 'pick', target: t.id, ...(no && { no }) };
+}
+
+function stallActions(g: GameState, t: Thing, queued: string[]): Action[] {
+  const s = t.shop!, out: Action[] = [], coins = s.box ? { coins: s.box } : {}, goods = stallRefill(g, t);
+  // One visit does both: fetches the coins and fills the counter.
+  if (stallJob(g, t)) out.push({ id: goods ? 'stock' : 'coins', target: t.id, ...coins, ...(queued.length ? { no: 'busy' as const } : {}) });
+  else out.push({ id: 'stock', target: t.id, no: !s.shelves.length ? 'noShelves' : s.shelves.every((k) => (s.goods[k] ?? 0) >= houseStep(t)!.room) ? 'counterFull' : 'noGoods' });
+  out.push({ id: 'choose', target: t.id });
+  if (s.wish && GOODS[s.wish.good]) out.push({ id: 'grant', target: t.id, good: s.wish.good, amount: s.wish.amount, coins: s.wish.coins, ...(wishReady(g, t) ? {} : { no: 'wishFew' as const }) });
+  return out;
+}
+
+/** What the girls can do at a thing now, and what they can not do yet. */
+export function actionsAt(g: GameState, t: Thing, queued: Queued = () => []): Action[] {
+  if (t.kind === 'plot') return plotActions(g, t, queued(t.id));
+  if (t.kind === 'henhouse') return henhouseActions(g, t, queued);
+  if (t.kind === 'trough') return feed(g, queued);
+  if (t.kind === 'appletree') return [treeAction(g, t, queued(t.id))];
+  return t.shop ? stallActions(g, t, queued(t.id)) : [];
+}
+
+/** The action that a second tap does: the most useful one that is possible. `seed` is what was sown last. */
+export function suggested(all: Action[], seed: string): Action | undefined {
+  const can = all.filter((a) => !a.no);
+  return can.find((a) => a.id === 'grant') ?? can.find((a) => a.id === 'sow' && a.good === seed) ?? can[0];
+}

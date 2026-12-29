@@ -11,8 +11,8 @@ export interface Touch {
   settle(): void;
 }
 
-// A tapping finger slides a little. Only work on the fields starts early, so that no square is missed.
-const SLOP = { swipe: 10, drag: 10, pan: 20 }, HOLD_MS = 500, STEP = 12;
+// A tapping finger slides a little. A swipe still counts from where the finger landed, so no field is missed.
+const SLOP = { swipe: 20, drag: 10, pan: 20 }, HOLD_MS = 500, STEP = 12;
 
 export function touch(el: HTMLElement, on: Touch): void {
   const fingers = new Map<number, { x: number; y: number }>();

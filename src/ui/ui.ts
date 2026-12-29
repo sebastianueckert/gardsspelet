@@ -1,11 +1,12 @@
 import { ANIMALS, BROOD, CROPS, DRY, GOODS, HATCH_COLOURS, HOUSES, MARKETS, SHOP, SEASONS, MAX_TRUST } from '../data/balance';
 import { sv } from '../data/sv';
 import { canWish, entries, isNew, isSecret, news, savingFor, sections, type Entry } from '../core/catalogue';
-import { animalPrice, calendar, capacity, clutch, cropUnlocked, feedNeeded, hasDrill, hearts, houseStatus, houseStep, living, loadValue, nextColour, places, price, sale, salesOf, seedFrom, seedReserve, specialDays, stallPrice, winterRests, wishReady } from '../core/rules';
+import { animalPrice, calendar, capacity, clutch, feedNeeded, hearts, houseStatus, houseStep, living, loadValue, nextColour, places, price, sale, salesOf, seedReserve, specialDays, stallPrice, winterRests, wishReady } from '../core/rules';
 import type { Animal, GameState, Thing } from '../core/state';
 import { ageOf, animalPicture, pictureOf, type Art } from '../view/art';
 import { Book, type Card } from './book';
 import { h, num, type Child } from './dom';
+import { Ring } from './ring';
 import { StockRow } from './stock';
 
 export { h };
@@ -58,21 +59,18 @@ export class UI {
   private catalogueButton: HTMLElement;
   private updateButton: HTMLElement;
   private soundButton: HTMLElement;
-  private seeds = h('div', { class: 'seeds' });
   private placeBar = h('div', { class: 'placebar box' });
   private hint = h('div', { class: 'hint box' });
   private toasts = h('div', { class: 'toasts' });
   private sheet: HTMLElement | null = null;
   private openKind = '';
-  /** The seed for the next sowing. Null means the same as before, which only the seed drill can do. */
-  seed: string | null = 'wheat';
+  /** The buttons at a field or a house. */
+  readonly ring: Ring;
   private last = '';
-  private seedKey = '';
-  private hadDrill = false;
 
   constructor(private g: GameState, private art: Art, private act: Actions) {
     const button = (text: string, open: () => void, cls = '') => h('button', { class: `box ${cls}`, onclick: open }, text);
-    if (hasDrill(g)) this.seed = null;
+    this.ring = new Ring(art);
     this.catalogueButton = button(sv.catalogue, () => this.catalogue(), 'red');
     this.updateButton = button(sv.newVersion, () => this.askUpdate(), 'green');
     this.updateButton.hidden = true;
@@ -87,7 +85,7 @@ export class UI {
       h('div', { class: 'top' },
         h('div', { class: 'corner' }, h('button', { class: 'box status', 'aria-haspopup': 'dialog', onclick: () => this.seasons() }, this.sun, h('span', { class: 'when' }, this.when, this.days), h('i', { class: 'line' }), this.icon('icon.coin'), this.coins), this.stock.el),
         h('div', { class: 'corner right' }, h('div', { class: 'buttons' }, this.updateButton, button(sv.storage, () => this.storage()), button(sv.market, () => this.market()), this.catalogueButton, this.soundButton, button('≡', () => this.menu(), 'small')), this.saving)),
-      this.stock.air, this.toasts, h('div', { class: 'bottom' }, this.hint, this.placeBar, this.seeds));
+      this.stock.air, this.toasts, h('div', { class: 'bottom' }, this.hint, this.placeBar), this.ring.el);
     this.root.querySelector('.small')!.setAttribute('aria-label', sv.menu);
     this.placeBar.hidden = this.hint.hidden = true;
     this.refresh();
@@ -102,6 +100,7 @@ export class UI {
   /** Called every frame, only touches the page when something changed. */
   refresh() {
     this.stock.refresh();
+    this.ring.refresh();
     const c = calendar(this.g), days = specialDays(this.g);
     const key = `${days}|${c.season}${c.year}|${this.g.coins}|${Math.floor(c.part * 20)}`;
     if (key !== this.last) {
@@ -115,32 +114,11 @@ export class UI {
       this.sun.firstElementChild!.setAttribute('src', this.art.url(this.art.has(`icon.season.${c.season}`) ? `icon.season.${c.season}` : 'icon.coin'));
       this.catalogueButton.classList.toggle('new', entries(this.g).some((e) => isNew(this.g, e)));
     }
-    const drill = hasDrill(this.g);
-    if (drill && !this.hadDrill) this.seed = null;
-    this.hadDrill = drill;
-    const seedKey = Object.keys(CROPS).map((s) => cropUnlocked(this.g, s) && seedFrom(this.g, s)).join() + this.seed + drill;
-    if (seedKey !== this.seedKey) { this.seedKey = seedKey; this.drawSeeds(); }
   }
 
   private takenText(home: string, room: number) {
     const eggs = this.g.animals.some((a) => a.brood && ANIMALS[a.kind]?.home === home);
     return sv.taken(living(this.g, home), room) + (eggs ? `, ${sv.withEggs}` : '');
-  }
-
-  private drawSeeds() {
-    const kinds = Object.keys(CROPS).filter((s) => cropUnlocked(this.g, s));
-    const one = (seed: string | null, label: string, pic: HTMLElement, cost?: HTMLElement) => h('button', {
-      class: `box seed ${this.seed === seed ? 'on' : ''}`, 'aria-pressed': this.seed === seed ? 'true' : 'false',
-      onclick: () => { this.seed = seed; },
-    }, pic, h('span', {}, label), cost);
-    // What the seed for one field takes: some of the harvest, or coins.
-    const cost = (k: string) => {
-      const from = seedFrom(this.g, k), own = from === 'own';
-      return h('small', { class: from ? '' : 'poor' }, ...(from === 'gift' ? [sv.seedFree] : [this.icon(own ? GOODS[k].icon : 'icon.coin'), ` ${own ? CROPS[k].ownSeed : CROPS[k].seedCost}`]));
-    };
-    this.seeds.setAttribute('role', 'group');
-    this.seeds.setAttribute('aria-label', sv.sowWhat);
-    this.seeds.replaceChildren(...(hasDrill(this.g) ? [one(null, sv.seedSame, h('b', { class: 'again' }, '↻'))] : []), ...kinds.map((k) => one(k, sv.goods[k], this.icon(`icon.seeds.${k}`), cost(k))));
   }
 
   /** Opens the plans for a house. Null when it has all its steps. */
@@ -181,6 +159,7 @@ export class UI {
   // --- panels --------------------------------------------------------------
   private open(kind: string, title: string, ...body: Child[]) {
     this.close();
+    this.ring.close();
     this.openKind = kind;
     this.sheet = h('div', { class: 'veil', onclick: (e: Event) => { if (e.target === this.sheet) this.close(); } },
       h('section', { class: `box sheet ${kind}`, role: 'dialog', 'aria-label': title },
@@ -563,6 +542,7 @@ export class UI {
 
   showPlace(name: string) {
     this.close();
+    this.ring.close();
     this.placeBar.replaceChildren(h('span', { class: 'ask' }, sv.place(name)),
       h('button', { class: 'box green ok', 'aria-label': sv.yes, onclick: () => this.act.confirmPlace() }, '✓'), h('button', { class: 'box no', 'aria-label': sv.no, onclick: () => this.act.cancelPlace() }, '×'));
     this.placeBar.hidden = false;

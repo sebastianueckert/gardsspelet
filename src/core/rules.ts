@@ -498,8 +498,10 @@ function spare(g: GameState, good: string): number {
 const refill = (g: GameState, t: Thing, good: string) => Math.max(0, Math.min(houseStep(t)!.room - (t.shop!.goods[good] ?? 0), spare(g, good)));
 const unwanted = (t: Thing) => Object.keys(t.shop!.goods).filter((k) => t.shop!.goods[k] > 0 && !t.shop!.shelves.includes(k));
 
+/** Are there goods to put out at the stall, or to take home? */
+export const stallRefill = (g: GameState, t: Thing) => unwanted(t).length > 0 || t.shop!.shelves.some((k) => refill(g, t, k) > 0);
 /** Is there anything for a girl to do at the stall? */
-export const stallJob = (g: GameState, t: Thing) => t.shop!.box > 0 || unwanted(t).length > 0 || t.shop!.shelves.some((k) => refill(g, t, k) > 0);
+export const stallJob = (g: GameState, t: Thing) => t.shop!.box > 0 || stallRefill(g, t);
 
 /**
  * Is a trip to the stall worth it? Not for every coin and every carrot, so that it does not call all the time:

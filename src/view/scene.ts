@@ -1,6 +1,6 @@
 import { Application, Container, Graphics, Sprite, Texture } from 'pixi.js';
 import { APPLES, WORLD, homeOf } from '../data/balance';
-import { applesReady, calendar, hearts, homeCalls, houseStep, oneRound, roundsLeft, specialDays, stallCalls, troughCalls, troughOf, wishReady } from '../core/rules';
+import { applesReady, calendar, hasDrill, hearts, homeCalls, houseStep, oneRound, roundsLeft, specialDays, stallCalls, troughCalls, troughOf, wishReady } from '../core/rules';
 import { inYard, placeProblem, sizeOf, thingAt, type Point } from '../core/grid';
 import type { Animal, GameState, Thing } from '../core/state';
 import { ageOf, animalPicture, pictureOf, type Anim, type Art, type Pic } from './art';
@@ -72,6 +72,10 @@ export class Scene {
   zoom = 4;
   camX = 0; camY = 0;
   ghost: { kind: string; level?: number; x: number; y: number; id?: number } | null = null;
+  /** The thing whose ring of buttons is open. */
+  picked: number | null = null;
+  /** Pictures of the seeds on the fields that are going to be sown. */
+  private seedPics: Sprite[] = [];
   private ghostSprite = new Sprite();
   private ghostGrid = new Graphics();
 
@@ -166,6 +170,15 @@ export class Scene {
       return p.x >= x && p.y >= y && p.x < x + l.body.texture.width && p.y < y + l.body.texture.height;
     });
     return hits.sort((a, b) => b.y - a.y)[0];
+  }
+
+  /** The part of the screen that a thing takes, with its roof. */
+  boxOf(id: number): { x0: number; y0: number; x1: number; y1: number } {
+    const t = this.g.things.find((q) => q.id === id)!, s = sizeOf(t.kind, t.level), l = this.looks.get(id);
+    const a = { x: t.x * TILE, y: t.y * TILE }, b = { x: (t.x + s.w) * TILE, y: (t.y + s.h) * TILE };
+    if (l && t.kind !== 'plot') a.y = Math.min(a.y, l.body.y - l.body.pivot.y);
+    const p = this.toScreen(a.x, a.y), q = this.toScreen(b.x, b.y);
+    return { x0: p.x, y0: p.y, x1: q.x, y1: q.y };
   }
 
   // --- drawing ----------------------------------------------------------------
@@ -616,6 +629,8 @@ export class Scene {
       this.bubbles.addChild(b);
       this.bubbleOf.set(id, b);
     }
+    // The ring of buttons takes its place, but a finger can still find it.
+    b.visible = id !== this.picked;
     b.position.set(x, y + Math.round(Math.sin(this.clock * 3) * 1.5));
   }
 
@@ -641,14 +656,27 @@ export class Scene {
 
   private drawMarks() {
     this.marks.clear();
-    for (const id of this.crew.ids) {
+    const corners = (id: number) => {
       const t = this.g.things.find((q) => q.id === id);
-      if (!t) continue;
+      if (!t) return;
       const s = sizeOf(t.kind, t.level), x = t.x * TILE, y = t.y * TILE, w = s.w * TILE, h = s.h * TILE;
       for (const [cx, cy, dx, dy] of [[x, y, 1, 1], [x + w, y, -1, 1], [x, y + h, 1, -1], [x + w, y + h, -1, -1]])
         this.marks.rect(dx > 0 ? cx : cx - 8, dy > 0 ? cy : cy - 2, 8, 2).rect(dx > 0 ? cx : cx - 2, dy > 0 ? cy : cy - 8, 2, 8);
-    }
+    };
+    const { tasks, ids } = this.crew;
+    for (const id of ids) corners(id);
     this.marks.fill({ color: 0xfff6dc, alpha: 0.95 });
+    if (this.picked !== null) { corners(this.picked); this.marks.fill(0xffd34d); }
+    // So one can see what a finger that swipes over the fields is sowing.
+    const sown = tasks.flatMap((q) => (q.seed && (q.job === 'sow' || (q.job === 'harvest' && hasDrill(this.g))) ? q.ids.map((id) => ({ id, seed: q.seed })) : []));
+    while (this.seedPics.length < sown.length) { const s = new Sprite(); s.anchor.set(0.5); this.world.addChildAt(s, this.world.getChildIndex(this.overlay)); this.seedPics.push(s); }
+    this.seedPics.forEach((s, i) => {
+      s.visible = i < sown.length;
+      if (!s.visible) return;
+      const c = this.center(sown[i].id);
+      s.texture = this.art.pic(`icon.seeds.${sown[i].seed}`).tex;
+      s.position.set(c.x, c.y);
+    });
   }
 
   private drawGhost() {
