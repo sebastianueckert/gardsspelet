@@ -104,7 +104,7 @@ export const sv = {
   /** The ring of buttons at a field or a house. Very short, because the buttons are small. */
   ring: {
     water: 'Vattna', harvest: 'Skörda', eggs: 'Hämta ägg', feed: 'Mata', pick: 'Plocka', stock: 'Fyll på', coins: 'Hämta mynt', choose: 'Välj varor',
-    flour: 'Hämta mjöl', grind: 'Mal vete', shear: 'Klipp fåren', winterFeed: 'Vintermat',
+    flour: 'Hämta mjöl', grind: 'Mal vete', shear: 'Klipp fåren', winterFeed: 'Mata fåren',
     fetch: 'Hämta', take: (good: string) => `Hämta ${good.toLowerCase()}`, bake: (good: string) => `Baka ${good.toLowerCase()}`,
     sow: (good: string) => `Så ${good.toLowerCase()}`, swap: (good: string) => `Byt till ${good.toLowerCase()}`, grant: (n: number, good: string) => `Ge ${n} ${good.toLowerCase()}`,
     free: 'gratis', what: 'Vad vill du göra?',
@@ -136,6 +136,7 @@ export const sv = {
   },
   /** Shearing one sheep from near. */
   shear: { start: 'Klipp ullen', hint: 'Dra saxen över ullen.', done: 'Så skönt! Nu är hon lätt och fin.', wait: 'Hennes ull växer.', warm: 'Hon behåller sin varma ull i vinter.' },
+  noLambRoom: 'Det finns ingen plats för lamm i vår. Bygg ut fårhuset, så kommer de!',
   lambs: (n: number) => (n === 1 ? 'Ett lamm har fötts!' : `${n} lamm har fötts!`),
   oven: {
     ready: 'Bagarstugan är på plats! Tryck på den och baka bröd av mjölet.', first: 'Nu gräddas brödet av sig självt! Kom tillbaka när bubblan syns.',

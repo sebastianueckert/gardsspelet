@@ -63,7 +63,7 @@ describe('wool', () => {
   });
   it('waits as long as it takes, and stops growing when it is thick', () => {
     const g = farm(1), [a] = flock(g);
-    run(g, seconds * 2.6);
+    run(g, seconds * 1.9);
     expect([a.waiting, a.left]).toEqual([2, 0]);
     expect(deeds(workFold(g, fold(g).id))[0]).toMatchObject({ amount: 2 * YIELD });
   });

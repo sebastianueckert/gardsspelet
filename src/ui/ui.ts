@@ -476,7 +476,7 @@ export class UI {
     const cut = h('button', { class: 'box shears', hidden: naming || !shearable(this.g, a), onclick: () => {
       if (room(this.g, 'wool') < ANIMALS[a.kind].yield) return this.toast(sv.full(sv.goods.wool));
       shearing = true;
-      cut.remove();
+      cut.style.visibility = 'hidden';
       say.textContent = sv.shear.hint;
       pic.style.transform = '';
       this.fleece(stage, pic, look, () => {

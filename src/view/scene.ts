@@ -685,11 +685,11 @@ export class Scene {
 
   private syncGirls() {
     for (const [i, f] of this.crew.girls.entries()) {
-      const { body, shadow } = this.girls[i], me = `farmer.${f.look}`;
+      const { body, shadow } = this.girls[i], me = `farmer.${f.look}`, act = f.action === 'shear' ? 'collect' : f.action;
       body.visible = shadow.visible = !(f === this.crew.driver && this.riding);
       if (!body.visible) continue;
       const side = f.facing === 'left' || f.facing === 'right';
-      const names = [`${me}.${f.action}.${f.facing}`, ...(side ? [`${me}.${f.action}.right`] : []), `${me}.${f.action}`, `${me}.idle.${f.facing}`, `${me}.idle.right`, `${me}.idle.down`];
+      const names = [`${me}.${act}.${f.facing}`, ...(side ? [`${me}.${act}.right`] : []), `${me}.${act}`, `${me}.idle.${f.facing}`, `${me}.idle.right`, `${me}.idle.down`];
       const name = names.find((n) => this.art.has(n, this.season)) ?? `${me}.idle.down`;
       // They do not breathe and blink in step.
       put(body, this.frame(this.art.anim(name, this.season), this.clock + i * 0.7));

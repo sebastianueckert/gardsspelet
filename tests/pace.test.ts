@@ -28,7 +28,7 @@ function play(years: number, fields: number, water: boolean, chicks: boolean, ru
     const rank = (w: { name: string; cost: number }) => (w.name === 'seeddrill' ? 0 : w.cost);
     const open = (s: string) => s === 'ready' || s === 'poor';
     const wishes = [
-      ...Object.keys(SHOP).filter((i) => open(shopStatus(g, i)) && !(i === 'cock' && !chicks) && !(i === 'hen' && g.bought.cock) && !(i === 'sheepfold' && !sheepFirst && !g.bought.bakery) && !(i === 'plot' && (g.bought.plot ?? 0) >= fields))
+      ...Object.keys(SHOP).filter((i) => open(shopStatus(g, i)) && !(i === 'cock' && !chicks) && !(i === 'hen' && g.bought.cock) && !(i === 'sheep' && g.bought.ram) && !(i === 'sheepfold' && !sheepFirst && !g.bought.bakery) && !(i === 'plot' && (g.bought.plot ?? 0) >= fields))
         .map((i) => ({ name: i, cost: SHOP[i].cost, get: () => { const { kind, id } = SHOP[i].gives as { kind: string; id: string }; return buy(g, i, kind === 'building' ? spot(id) : undefined); } })),
       ...g.things.filter((t) => open(houseStatus(g, t))).map((t) => ({ name: `${t.kind}.${t.level! + 1}`, cost: nextStep(t)!.cost, get: () => improve(g, t.id, growSpot(g, t, t.level! + 1) ?? suggestSpot(g, t.kind, t, t.id, t.level! + 1)) })),
     ].sort((a, b) => rank(a) - rank(b));
@@ -155,6 +155,6 @@ it('sheep give wool with only a few trips a year, and leave the farm calm', () =
   expect(mean((p) => p.earned[2])).toBeGreaterThan(mean((p) => p.earned[1]) * 1.3);
   expect(mean((p) => p.foldTaps / (p.g.time - p.at('sheepfold')) * YEAR)).toBeLessThan(5);
   expect(mean((p) => p.g.made.wool)).toBeGreaterThan(50);
-  // Where the sheepfold is not full, there are lambs.
+  // Who leaves room for them gets lambs, as with the chicks.
   expect(runs.some((p) => p.g.animals.some((a) => a.kind === 'sheep' && a.mother !== null))).toBe(true);
 });
