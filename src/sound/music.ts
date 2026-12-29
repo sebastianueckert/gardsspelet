@@ -5,7 +5,7 @@ const KEY = 'lpa.music';
 const FADE = 1.2;
 
 /** What the music needs from the player: its clock, and whether anything may be heard now. */
-export interface Room { readonly ready: boolean; readonly audio: AudioContext | null }
+export interface Room { readonly ready: boolean; readonly audio: AudioContext | null; readonly out: AudioNode | null }
 
 /**
  * Calm pieces that take turns, with a pause between them. A piece is some tens of megabytes when it is unpacked,
@@ -49,7 +49,7 @@ export class Music {
       const source = ctx.createBufferSource(), gain = ctx.createGain(), now = { source, gain };
       source.buffer = buffer;
       gain.gain.value = MUSIC_LOUD;
-      source.connect(gain).connect(ctx.destination);
+      source.connect(gain).connect(this.room.out!);
       source.onended = () => { gain.disconnect(); if (this.now === now) { this.now = null; this.wait = this.pause(); } };
       source.start();
       this.now = now;

@@ -8,7 +8,7 @@ function setUp(saved?: string, get = async (_: string) => new ArrayBuffer(1)) {
   const asked: string[] = [], sources: any[] = [], kept = new Map<string, string>(saved ? [['lpa.music', saved]] : []);
   const node = () => ({ connect: (q: unknown) => q, disconnect() {}, gain: { value: 0, setValueAtTime() {}, linearRampToValueAtTime() {} }, start() {}, stopped: false, stop() { this.stopped = true; }, onended: () => {} });
   const audio = { currentTime: 0, destination: {}, decodeAudioData: async () => ({}), createGain: node, createBufferSource() { const n = node(); sources.push(n); return n; } };
-  const room = { ready: true, audio: audio as unknown as AudioContext };
+  const room = { ready: true, audio: audio as unknown as AudioContext, out: {} as AudioNode };
   const music = new Music(room, { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => { kept.set(k, v); } }, () => 0, (f) => { asked.push(f); return get(f); });
   const run = async (seconds: number) => { for (let t = 0; t < seconds; t += 0.5) { music.update(0.5); await settle(); } };
   return { music, room, asked, sources, kept, run };
