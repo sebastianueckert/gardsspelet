@@ -403,7 +403,12 @@ export class UI {
     const heartRow = h('div', { class: 'hearts', hidden: cock });
     const text = chick ? { hint: sv.petChickHint, happy: sv.petChickHappy, rest: sv.petChickRest } : { hint: sv.petHint, happy: sv.petHappy, rest: sv.petRest };
     const say = h('p', {}, cock ? sv.cockHint : a.petRest > 0 ? text.rest : text.hint);
-    const drawHearts = () => heartRow.replaceChildren(...Array.from({ length: MAX_TRUST }, (_, i) => this.icon(i < hearts(a) ? 'icon.heart' : 'icon.heart.empty', 'big')));
+    const does = h('div', { class: 'does', hidden: cock || chick });
+    const drawHearts = () => {
+      const n = hearts(a), now = sv.heartDoes[n], next = sv.heartDoes[n + 1];
+      does.replaceChildren(...(now ? [h('p', {}, now)] : []), ...(next ? [h('p', { class: 'dim' }, h('b', {}, sv.nextHeart), ` ${next[0].toLowerCase()}${next.slice(1)}`)] : []));
+      heartRow.replaceChildren(...Array.from({ length: MAX_TRUST }, (_, i) => this.icon(i < hearts(a) ? 'icon.heart' : 'icon.heart.empty', 'big')));
+    };
     drawHearts();
     const look = animalPicture(a, true);
     const pic = this.icon(`${look}.close`, `closeup ${cock ? 'cock' : chick ? 'chick' : ''}`);
@@ -436,19 +441,20 @@ export class UI {
       if (way < 350) return;
       way = 0;
       happy = 8;
+      const before = hearts(a);
       if (this.act.pet(a.id)) {
-        say.textContent = text.happy;
+        say.textContent = hearts(a) > before && !chick ? sv.newHeart : text.happy;
         for (let i = 0; i < 5; i++) {
           const heart = this.icon('icon.heart', 'float');
           heart.style.cssText = `left:${20 + i * 14}%;animation-delay:${i * 90}ms`;
           stage.append(heart);
           setTimeout(() => heart.remove(), 1700);
         }
-      } else if (say.textContent !== text.happy) say.textContent = text.rest;
+      } else if (say.textContent !== text.happy && say.textContent !== sv.newHeart) say.textContent = text.rest;
       drawHearts();
     });
     this.open('animal', naming ? (cock ? sv.nameCock : sv.nameHen) : a.name || noName, h('div', { class: 'two' }, stage,
-      h('div', { class: 'col' }, h('div', { class: 'naming' }, input, suggest), heartRow, say, this.familyNews(a), !(a.broody && clutch(this.g)) && h('button', { class: 'box green', onclick: () => this.close() }, sv.done))));
+      h('div', { class: 'col' }, h('div', { class: 'naming' }, input, suggest), heartRow, does, say, this.familyNews(a), !(a.broody && clutch(this.g)) && h('button', { class: 'box green', onclick: () => this.close() }, sv.done))));
   }
   /** What goes on with eggs and chicks. */
   private familyNews(a: Animal): Child {

@@ -42,9 +42,10 @@ export function workSpots(t: Thing): Point[] {
   return spots;
 }
 
-/** Shortest walk with 8 directions and no corner cutting. Includes the end, not the start. Null when there is no way. */
-export function findPath(things: Thing[], from: Point, goals: Point[]): Point[] | null {
+/** Shortest walk with 8 directions and no corner cutting. Includes the end, not the start. Null when there is no way. `round` means never through a field. */
+export function findPath(things: Thing[], from: Point, goals: Point[], round = false): Point[] | null {
   const W = WORLD.w, open = walkMap(things);
+  if (round) for (let i = 0; i < open.length; i++) if (open[i] === 2) open[i] = 0;
   const at = (x: number, y: number) => x >= 0 && y >= 0 && x < W && y < WORLD.h && open[y * W + x] > 0;
   const goal = new Set(goals.filter((p) => at(p.x, p.y)).map((p) => p.y * W + p.x));
   if (!goal.size) return null;

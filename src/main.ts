@@ -88,6 +88,8 @@ async function start() {
         else if (e.seed === 'bought' && CROPS[e.crop].ownSeed) ui!.toast(sv.seedBought(CROPS[e.crop].seedCost));
       }
       else if (e.type === 'noseed') ui!.toast(sv.seedPoor(sv.seeds[e.crop], CROPS[e.crop].seedCost));
+      else if (e.type === 'golden') { scene.goldenEgg(e.animal); if (e.first) ui!.toast(sv.goldenEgg(nameOfHen(e.animal))); }
+      else if (e.type === 'heart') scene.hearts(e.animal);
       else if (e.type === 'full') ui!.toast(sv.full(sv.goods[e.good]));
       else if (e.type === 'hungry') ui!.toast(sv.hungry);
       else if (e.type === 'season') { ui!.toast(sv.newSeason(sv.seasons[e.season], e.year)); ui!.toast(ui!.seasonNews(e.season)[0]); }
