@@ -34,6 +34,8 @@ export const sv = {
   needs: (n: number, have: number, good: string) => `${good}: ${have} av ${n}`,
   missing: (n: number) => `${n} mynt till`,
   storageHint: (n: number) => `Förrådet rymmer ${n} av varje sak.`,
+  /** Under a number on the farm screen. Very short. */
+  stockNote: { full: 'fullt', nearly: 'snart fullt', low: 'för lite' } as Record<string, string>,
   empty: 'Här är det tomt än så länge.',
   loadAll: 'Allt', send: 'Skicka vagnen', cartAway: 'Vagnen är på väg till byn och kommer snart tillbaka.',
   keepFeed: 'Spara lite vete till hönorna!', keepSeed: 'Spara lite vete att så!', keepBoth: 'Spara lite vete till hönorna och att så!',

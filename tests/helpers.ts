@@ -1,3 +1,4 @@
+import type { GameEvent } from '../src/core/rules';
 import type { Box } from '../src/save/store';
 export class MemoryBox implements Box {
   map = new Map<string, string>();
@@ -7,3 +8,5 @@ export class MemoryBox implements Box {
   key(i: number) { return [...this.map.keys()][i] ?? null; }
   get length() { return this.map.size; }
 }
+/** What was done, without the notes for the screen about where goods went, see stock.test.ts. */
+export const deeds = (ev: GameEvent[]) => ev.filter((e) => e.type !== 'stock');

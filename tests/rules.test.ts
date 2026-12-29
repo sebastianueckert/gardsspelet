@@ -90,9 +90,9 @@ describe('hens', () => {
 describe('market and shop', () => {
   it('pays when the cart is back and never sells more than there is', () => {
     const g = newGame(); g.stock = { wheat: 5 };
-    expect(sell(g, { wheat: 99, dragon: 3 })).toBe(true);
+    expect(sell(g, { wheat: 99, dragon: 3 })).toBeTruthy();
     expect(g.coins).toBe(0);
-    expect(sell(g, { wheat: 1 })).toBe(false);
+    expect(sell(g, { wheat: 1 })).toBeNull();
     tick(g, 6);
     expect(g.coins).toBe(10);
     expect(g.stock.wheat).toBe(0);

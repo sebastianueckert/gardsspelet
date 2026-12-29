@@ -83,7 +83,8 @@ async function start() {
   function onEvents(events: GameEvent[]) {
     sounds.heard(events);
     for (const e of events) {
-      if (e.type === 'gain') { const c = scene.center(e.thing); scene.burst(GOODS[e.good].icon, e.amount, c.x, c.y); }
+      if (e.type === 'stock') { const c = scene.center(e.thing); ui!.stock.moved(e.good, e.amount, scene.toScreen(c.x, c.y)); }
+      else if (e.type === 'gain') { const c = scene.center(e.thing); scene.burst(GOODS[e.good].icon, e.amount, c.x, c.y); }
       else if (e.type === 'watered') { const c = scene.center(e.thing); scene.drops(c.x, c.y, 0x7fc4e8); }
       else if (e.type === 'sown') {
         const c = scene.center(e.thing);
@@ -167,7 +168,7 @@ async function start() {
       startPlacing(t.kind, undefined, id, true);
     },
     saveFor(id) { if (toggleSaving(g, id)) { ui!.look(); save(); } },
-    sell(load) { const ok = sell(g, load); if (ok) { sounds.sent(); save(); } return ok; },
+    sell(load) { const sent = sell(g, load); if (sent) { sounds.sent(); onEvents(sent); save(); } return !!sent; },
     choose(id, good) {
       const t = g.things.find((q) => q.id === id);
       if (!t || !chooseGood(t, good)) return;

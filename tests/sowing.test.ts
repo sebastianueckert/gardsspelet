@@ -5,6 +5,7 @@ import { buy, seedFrom, seedReserve, tick, workPlot, type GameEvent } from '../s
 import { CROPS, FIELD_JOIN, GOODS, SHOP, STORAGE_BASE } from '../src/data/balance';
 import { decode } from '../src/save/store';
 import { Crew } from '../src/view/farmer';
+import { deeds } from './helpers';
 
 const plots = (g: GameState) => g.things.filter((t) => t.kind === 'plot');
 /** A farm in its first summer, after the first harvest. */
@@ -14,9 +15,9 @@ const grow = (g: GameState, kind = 'wheat', left = 0) => { for (const p of plots
 describe('seed', () => {
   it('is one wheat from the harvest, and then it has to be bought', () => {
     const g = farm({ stock: { wheat: 1 }, coins: 10 }), [a, b] = plots(g);
-    expect(workPlot(g, a.id, 'wheat')).toMatchObject([{ type: 'sown', seed: 'own' }]);
+    expect(deeds(workPlot(g, a.id, 'wheat'))).toMatchObject([{ type: 'sown', seed: 'own' }]);
     expect([g.stock.wheat, g.coins]).toEqual([0, 10]);
-    expect(workPlot(g, b.id, 'wheat')).toMatchObject([{ type: 'sown', seed: 'bought' }]);
+    expect(deeds(workPlot(g, b.id, 'wheat'))).toMatchObject([{ type: 'sown', seed: 'bought' }]);
     expect([g.stock.wheat, g.coins]).toEqual([0, 10 - CROPS.wheat.seedCost]);
   });
   it('for carrots and flowers is bought, and without coins the field waits', () => {
@@ -29,7 +30,7 @@ describe('seed', () => {
   });
   it('is a gift for a farm with neither wheat nor coins, so nobody gets stuck', () => {
     const g = farm({ stock: {}, coins: 0 });
-    for (const p of plots(g)) expect(workPlot(g, p.id, 'wheat')).toMatchObject([{ type: 'sown', seed: 'gift' }]);
+    for (const p of plots(g)) expect(deeds(workPlot(g, p.id, 'wheat'))).toMatchObject([{ type: 'sown', seed: 'gift' }]);
     expect([g.coins, g.stock.wheat ?? 0]).toEqual([0, 0]);
   });
   it('is a gift for the whole first round', () => {
@@ -69,7 +70,7 @@ describe('the seed drill', () => {
     const g = farm({ stock: {}, coins: SHOP.seeddrill.cost + 20 }), [a, b] = plots(g);
     expect(buy(g, 'seeddrill')).toBe(true);
     grow(g, 'carrot');
-    expect(workPlot(g, a.id, null)).toMatchObject([{ type: 'gain' }, { type: 'sown', crop: 'carrot', drill: true }]);
+    expect(deeds(workPlot(g, a.id, null))).toMatchObject([{ type: 'gain' }, { type: 'sown', crop: 'carrot', drill: true }]);
     expect(g.coins).toBe(20 - CROPS.carrot.seedCost);
     workPlot(g, b.id, 'flower');
     expect(b.crop!.kind).toBe('flower');
@@ -77,7 +78,7 @@ describe('the seed drill', () => {
   it('leaves the field bare when the seed is too expensive, and the harvest is safe', () => {
     const g = farm({ stock: {}, coins: 0, bought: { carrots: 1, seeddrill: 1 } }), [a] = plots(g);
     grow(g, 'carrot');
-    expect(workPlot(g, a.id, null).map((e) => e.type)).toEqual(['gain', 'noseed']);
+    expect(deeds(workPlot(g, a.id, null)).map((e) => e.type)).toEqual(['gain', 'noseed']);
     expect(a.crop).toBeNull();
     expect(g.stock.carrot).toBe(CROPS.carrot.yield);
   });

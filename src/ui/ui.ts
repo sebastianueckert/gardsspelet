@@ -6,6 +6,7 @@ import type { Animal, GameState, Thing } from '../core/state';
 import { ageOf, animalPicture, pictureOf, type Art } from '../view/art';
 import { Book, type Card } from './book';
 import { h, num, type Child } from './dom';
+import { StockRow } from './stock';
 
 export { h };
 
@@ -46,6 +47,7 @@ export interface Actions {
 
 export class UI {
   private root = document.getElementById('ui')!;
+  readonly stock: StockRow;
   private when = h('span');
   private coins = h('span', { class: 'coins' });
   private sun = h('i', { class: 'daypart' }, h('img', { alt: '' }));
@@ -78,11 +80,12 @@ export class UI {
     };
     this.soundButton = h('button', { class: 'box sound', 'aria-label': sv.sound, onclick: () => { act.mute(!act.muted); drawSound(); this.toast(act.muted ? sv.soundOff : sv.soundOn); } });
     drawSound();
+    this.stock = new StockRow(g, art, () => this.storage());
     this.root.replaceChildren(
       h('div', { class: 'top' },
-        h('div', { class: 'corner' }, h('button', { class: 'box status', 'aria-haspopup': 'dialog', onclick: () => this.seasons() }, this.sun, h('span', { class: 'when' }, this.when, this.days), h('i', { class: 'line' }), this.icon('icon.coin'), this.coins), this.saving),
-        h('div', { class: 'buttons' }, this.updateButton, button(sv.storage, () => this.storage()), button(sv.market, () => this.market()), this.catalogueButton, this.soundButton, button('≡', () => this.menu(), 'small'))),
-      this.toasts, h('div', { class: 'bottom' }, this.hint, this.placeBar, this.seeds));
+        h('div', { class: 'corner' }, h('button', { class: 'box status', 'aria-haspopup': 'dialog', onclick: () => this.seasons() }, this.sun, h('span', { class: 'when' }, this.when, this.days), h('i', { class: 'line' }), this.icon('icon.coin'), this.coins), this.stock.el),
+        h('div', { class: 'corner right' }, h('div', { class: 'buttons' }, this.updateButton, button(sv.storage, () => this.storage()), button(sv.market, () => this.market()), this.catalogueButton, this.soundButton, button('≡', () => this.menu(), 'small')), this.saving)),
+      this.stock.air, this.toasts, h('div', { class: 'bottom' }, this.hint, this.placeBar, this.seeds));
     this.root.querySelector('.small')!.setAttribute('aria-label', sv.menu);
     this.placeBar.hidden = this.hint.hidden = true;
     this.refresh();
@@ -96,6 +99,7 @@ export class UI {
 
   /** Called every frame, only touches the page when something changed. */
   refresh() {
+    this.stock.refresh();
     const c = calendar(this.g), days = specialDays(this.g);
     const key = `${days}|${c.season}${c.year}|${this.g.coins}|${Math.floor(c.part * 20)}`;
     if (key !== this.last) {

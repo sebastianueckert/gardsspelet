@@ -7,6 +7,7 @@ import { GOODS, HOUSES, SALES, WISHES } from '../src/data/balance';
 import { decode } from '../src/save/store';
 import { sv } from '../src/data/sv';
 import { Neighbours } from '../src/view/neighbours';
+import { deeds } from './helpers';
 
 /** Never wishes: that needs a number under WISHES.chance. */
 const calm = () => 0.5;
@@ -137,7 +138,7 @@ describe('wishes', () => {
     expect([wishReady(g, t), grantWish(g, t.id)]).toEqual([false, []]);
     g.stock.flower = 7;
     const coins = g.coins;
-    expect(grantWish(g, t.id)).toHaveLength(1);
+    expect(deeds(grantWish(g, t.id))).toHaveLength(1);
     expect([g.stock.flower, g.coins - coins, t.shop!.wish]).toEqual([1, wish!.coins, null]);
   });
   it('are only for things that the farm has made', () => {
