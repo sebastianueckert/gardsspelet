@@ -14,6 +14,8 @@ import { Crew, type Job, type Task } from './view/farmer';
 import { Scene, TILE } from './view/scene';
 import { touch } from './view/touch';
 import { UI, h } from './ui/ui';
+import { FarmSounds } from './sound/farm';
+import { Player } from './sound/player';
 import { watchUpdates, type Updates } from './updates';
 
 const store = new Store(localStorage, __APP_VERSION__);
@@ -74,9 +76,11 @@ async function start() {
 
   const crew = new Crew(g, () => ui!.seed, onEvents, () => ui!.toast(sv.noWay));
   const scene = new Scene(app, art, g, crew);
+  const player = new Player(localStorage), sounds = new FarmSounds(player, g, scene, crew);
 
   const nameOfHen = (id: number) => g.animals.find((a) => a.id === id)?.name || sv.aHen;
   function onEvents(events: GameEvent[]) {
+    sounds.heard(events);
     for (const e of events) {
       if (e.type === 'gain') { const c = scene.center(e.thing); scene.burst(GOODS[e.good].icon, e.amount, c.x, c.y); }
       else if (e.type === 'watered') { const c = scene.center(e.thing); scene.drops(c.x, c.y, 0x7fc4e8); }
@@ -160,7 +164,7 @@ async function start() {
       startPlacing(t.kind, undefined, id, true);
     },
     saveFor(id) { if (toggleSaving(g, id)) { ui!.look(); save(); } },
-    sell(load) { const ok = sell(g, load); if (ok) save(); return ok; },
+    sell(load) { const ok = sell(g, load); if (ok) { sounds.sent(); save(); } return ok; },
     choose(id, good) {
       const t = g.things.find((q) => q.id === id);
       if (!t || !chooseGood(t, good)) return;
@@ -168,7 +172,7 @@ async function start() {
       ui!.redraw(); save();
     },
     grant(id) { const got = grantWish(g, id); if (got.length) onEvents(got); },
-    pet(id) { const ok = pet(g, id); if (ok) save(); return ok; },
+    pet(id) { const ok = pet(g, id); if (ok) { sounds.stroked(g.animals.find((a) => a.id === id)!.grow !== null); save(); } return ok; },
     letSit(id, yes) { if (letSit(g, id, yes)) { if (yes) ui!.toast(sv.sits); save(); } },
     rename(id, name) { rename(g, id, name); save(); },
     changed: save,
@@ -191,6 +195,8 @@ async function start() {
     importSave(text) {
       try { save(); store.import(text); replaced = true; location.reload(); } catch { ui!.toast(sv.importBad); }
     },
+    get muted() { return player.muted; },
+    mute(off) { player.muted = off; },
     get canUpdate() { return !!updates?.ready; },
     update() {
       // Without a fresh save the old version keeps running.
@@ -311,6 +317,7 @@ async function start() {
     crew.update(dt, ui!.isLoading);
     scene.loading = ui!.isLoading;
     scene.update(dt);
+    sounds.update(dt);
     ui!.refresh();
     if ((sinceLook += dt) > 0.4) {
       sinceLook = 0;
@@ -321,11 +328,13 @@ async function start() {
     }
     if ((sinceSave += dt) > 5) { sinceSave = 0; save(); }
   });
-  document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
-  window.addEventListener('pagehide', save);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { player.sleep(); save(); } else player.wake(); });
+  window.addEventListener('pagehide', () => { player.sleep(); save(); });
+  // Browsers allow sound from the first tap on. Android may also take it away for a phone call, so every tap asks again.
+  for (const type of ['pointerup', 'click', 'keydown']) window.addEventListener(type, () => { if (!player.ready) player.wake(); }, true);
   // Asks Android not to clear the farm when space runs low.
   void navigator.storage?.persist?.();
-  if (import.meta.env.DEV) Object.assign(window, { game: { g, scene, crew, ui, art } });
+  if (import.meta.env.DEV) Object.assign(window, { game: { g, scene, crew, ui, art, player, sounds } });
 }
 
 let ui: UI | null = null;
