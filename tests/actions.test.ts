@@ -106,22 +106,20 @@ it('the stall is filled, emptied of coins, and grants wishes', () => {
 
 it('the mill offers its flour and to grind more, and says why not', () => {
   const g = farm(), t = newThing(99, 'mill', 20, 17), m = t.mill!;
-  // The last button is always how much.
-  const ring = (g: GameState, t: Thing, queued: string[] = []) => { const all = actionsAt(g, t, () => queued); expect(all.pop()).toEqual({ id: 'portion', target: 99, amount: 100 }); return all; };
   g.things.push(t);
-  expect(short(ring(g, t))).toEqual(['flour flour noFlour', 'grind flour millWheat']);
+  expect(short(actionsAt(g, t))).toEqual(['flour flour noFlour', 'grind flour millWheat']);
   g.stock.wheat = 3;
-  expect(short(ring(g, t))[1]).toBe('grind flour kept');
+  expect(short(actionsAt(g, t))[1]).toBe('grind flour kept');
   g.stock.wheat = 30;
-  expect(ring(g, t)[1]).toEqual({ id: 'grind', target: 99, good: 'flour', amount: 26, most: 26, uses: { wheat: 26 } });
-  expect(suggested(ring(g, t), 'wheat')?.id).toBe('grind');
-  expect(short(ring(g, t, ['stock']))[1]).toBe('grind flour busy');
+  expect(actionsAt(g, t)[1]).toEqual({ id: 'grind', target: 99, good: 'flour', amount: 20, most: 20, uses: { wheat: 20 } });
+  expect(suggested(actionsAt(g, t), 'wheat')?.id).toBe('grind');
+  expect(short(actionsAt(g, t, () => ['stock']))[1]).toBe('grind flour busy');
   m.wheat = 100;
-  expect(short(ring(g, t))).toEqual(['flour flour grinding', 'grind flour millFull']);
+  expect(short(actionsAt(g, t))).toEqual(['flour flour grinding', 'grind flour millFull']);
   m.flour = 8;
-  expect(suggested(ring(g, t), 'wheat')).toMatchObject({ id: 'flour', amount: 8 });
+  expect(suggested(actionsAt(g, t), 'wheat')).toMatchObject({ id: 'flour', amount: 8 });
   g.stock.flour = capacity(g); m.wheat = 0;
-  expect(short(ring(g, t))).toEqual(['flour flour full', 'grind flour full']);
+  expect(short(actionsAt(g, t))).toEqual(['flour flour full', 'grind flour full']);
 });
 
 it('everything a girl can be sent to has a ring, and every reason has a text', () => {

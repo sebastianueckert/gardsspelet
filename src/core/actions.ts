@@ -1,5 +1,5 @@
-import { ANIMALS, APPLES, CROPS, FEED_ROUNDS, GOODS, GRAZING, MILL, RECIPES } from '../data/balance';
-import { applesReady, calendar, cropUnlocked, fieldsRest, forBaking, grazerOf, harvestOf, hasDrill, houseStep, kept, mangerFill, mangerNeed, millFill, ovenFill, ovenRoom, plotJob, portionOf, recipes, room, roundsLeft, seedFrom, spare, stallJob, stallRefill, stallUses, toFetch, troughCalls, troughFill, troughOf, wishReady, type SeedFrom } from './rules';
+import { ANIMALS, APPLES, CROPS, FEED_ROUNDS, GOODS, GRAZING, MILL, OVEN, RECIPES } from '../data/balance';
+import { applesReady, calendar, cropUnlocked, feedOnTheWay, feedPortion, fieldsRest, forBaking, grazerOf, harvestOf, hasDrill, houseStep, kept, mangerFill, mangerNeed, millFill, oneRound, ovenFill, ovenRoom, plotJob, recipes, room, seedFrom, spare, stallJob, stallRefill, stallUses, toFetch, troughCalls, troughFill, troughOf, wishReady, type SeedFrom } from './rules';
 import type { GameState, Thing } from './state';
 
 /** Why something can not be done now. The texts are in sv.ring. */
@@ -7,7 +7,7 @@ export type Why = 'busy' | 'poor' | 'unripe' | 'watered' | 'rests' | 'full' | 'n
 
 /** One button of the ring that opens at a thing. */
 export interface Action {
-  id: 'mend' | 'board' | 'ladybirds' | 'sow' | 'swap' | 'water' | 'harvest' | 'eggs' | 'feed' | 'pick' | 'stock' | 'coins' | 'choose' | 'grant' | 'flour' | 'grind' | 'shear' | 'winterFeed' | 'milk' | 'feedCows' | 'take' | 'bake' | 'portion';
+  id: 'mend' | 'board' | 'ladybirds' | 'sow' | 'swap' | 'water' | 'harvest' | 'eggs' | 'feed' | 'pick' | 'stock' | 'coins' | 'choose' | 'grant' | 'flour' | 'grind' | 'shear' | 'winterFeed' | 'milk' | 'feedCows' | 'take' | 'bake';
   /** Where the girl goes. The henhouse also offers to fill the trough. */
   target: number;
   /** What is sown, baked or given away. */
@@ -17,6 +17,8 @@ export interface Action {
   uses?: Record<string, number>;
   /** The girl who goes there puts in this many at most, so that what the button says is what happens. */
   most?: number;
+  /** So many are on their way already, from earlier taps. */
+  ordered?: number;
   coins?: number;
   seed?: SeedFrom;
   /** What a second tap does, if there is a choice between things of the same kind. */
@@ -29,8 +31,6 @@ export interface Action {
 const keeps = (g: GameState, good: string) => ({ no: 'kept' as const, keeps: { good, amount: Math.min(g.stock[good] ?? 0, kept(g, good).all) } });
 /** What a girl takes along of the food that she gives the animals. The neighbour may give the rest. */
 const food = (g: GameState, good: string, amount: number) => { const own = Math.min(amount, g.stock[good] ?? 0); return amount > 0 ? { most: amount, ...(own && { uses: { [good]: own } }) } : {}; };
-/** How much goes into the mill or the oven on one visit. A tap changes it. */
-const portion = (t: Thing): Action => ({ id: 'portion', target: t.id, amount: portionOf(t) });
 
 /** These things have a ring. The house, the barn and the cart open their panel at once, because there is only one thing to do. */
 export const hasRing = (t: Thing) => ['plot', 'henhouse', 'trough', 'appletree'].includes(t.kind) || !!t.shop || !!t.mill || !!t.manger || !!t.oven;
@@ -59,20 +59,21 @@ function plotActions(g: GameState, t: Thing, queued: string[]): Action[] {
   return [{ id: 'water', target: t.id, ...(no && { no }) }, { id: 'harvest', target: t.id, no: 'unripe' }];
 }
 
-function feed(g: GameState, queued: Queued): Action[] {
+/** Every tap puts in one portion, and more taps are added to the same trip as at the mill. */
+function feed(g: GameState, queued: Queued, ordered: (thing: number) => number): Action[] {
   const trough = troughOf(g);
   if (!trough) return [];
-  const wheat = g.stock[ANIMALS.hen.feed] ?? 0;
-  const no: Why | null = !g.animals.some((a) => ANIMALS[a.kind]?.home === 'henhouse') ? 'noHens' : queued(trough.id).length ? 'busy' : troughFill(g) > 0 ? null
-    : troughCalls(g) ? 'noWheat' : wheat > 0 && roundsLeft(g, trough.feed!) < FEED_ROUNDS ? 'keepWheat' : 'enough';
-  return [{ id: 'feed', target: trough.id, ...(no ? { no } : food(g, ANIMALS.hen.feed, troughFill(g))) }];
+  const wheat = g.stock[ANIMALS.hen.feed] ?? 0, has = ordered(trough.id), more = Math.max(0, Math.min(feedPortion(g), troughFill(g) - has));
+  const no: Why | null = !g.animals.some((a) => ANIMALS[a.kind]?.home === 'henhouse') ? 'noHens' : queued(trough.id).length && !has ? 'busy' : more > 0 ? null
+    : troughCalls(g) && !has ? 'noWheat' : wheat > has && trough.feed! + has < oneRound(g) * FEED_ROUNDS ? 'keepWheat' : 'enough';
+  return [{ id: 'feed', target: trough.id, ...(has && { ordered: has }), ...(no ? { no } : food(g, ANIMALS.hen.feed, more)) }];
 }
 
-function henhouseActions(g: GameState, t: Thing, queued: Queued): Action[] {
+function henhouseActions(g: GameState, t: Thing, queued: Queued, ordered: (thing: number) => number): Action[] {
   const { good, yield: n } = ANIMALS.hen;
   const no: Why | null = !g.animals.some((a) => ANIMALS[a.kind]?.home === t.kind) ? 'noHens' : !toFetch(g, t.kind) ? 'noEggs' : queued(t.id).length ? 'busy' : room(g, good) < n ? 'full' : null;
   // She also fills a trough that is nearly empty.
-  return [{ id: 'eggs', target: t.id, ...(no ? { no } : troughCalls(g) ? food(g, ANIMALS.hen.feed, troughFill(g)) : {}) }, ...feed(g, queued)];
+  return [{ id: 'eggs', target: t.id, ...(no ? { no } : food(g, ANIMALS.hen.feed, feedOnTheWay(g))) }, ...feed(g, queued, ordered)];
 }
 
 function treeAction(g: GameState, t: Thing, queued: string[]): Action {
@@ -92,17 +93,20 @@ function stallActions(g: GameState, t: Thing, queued: string[]): Action[] {
   return out;
 }
 
-/** Whichever is chosen, one visit does both: fetches the flour and pours in more wheat. */
-function millActions(g: GameState, t: Thing, queued: string[]): Action[] {
-  const { wheat, flour } = t.mill!, more = millFill(g, t), full = room(g, MILL.to) < 1;
-  const noFlour: Why | null = !flour ? (wheat ? 'grinding' : 'noFlour') : queued.length ? 'busy' : full ? 'full' : null;
-  const noWheat: Why | null = wheat >= MILL.holds ? 'millFull' : more <= 0 ? (g.stock[MILL.from] ? 'kept' : 'millWheat') : queued.length ? 'busy' : flour > room(g, MILL.to) ? 'full' : null;
+/**
+ * Whichever is chosen, one visit does both: fetches the flour and pours in more wheat. Every tap pours in one portion, and
+ * more taps before the girl has done it are added to the same trip. `ordered` is what she carries already.
+ */
+function millActions(g: GameState, t: Thing, queued: string[], ordered: number): Action[] {
+  const { wheat, flour } = t.mill!, blocked = flour > room(g, MILL.to), busy = queued.length > 0;
+  const more = Math.max(0, Math.min(MILL.portion, millFill(g, t) - ordered));
+  const noFlour: Why | null = !flour ? (wheat ? 'grinding' : 'noFlour') : busy ? 'busy' : room(g, MILL.to) < 1 ? 'full' : null;
+  const noWheat: Why | null = busy && !ordered ? 'busy' : wheat + ordered >= MILL.holds ? 'millFull' : !more ? ((g.stock[MILL.from] ?? 0) > ordered ? 'kept' : 'millWheat') : blocked ? 'full' : null;
   // No wheat is poured in while flour has to stay in the mill.
-  const pour = Math.max(0, flour > room(g, MILL.to) ? 0 : more), takes = { most: pour, ...(pour && { uses: { [MILL.from]: pour } }) };
+  const pour = blocked ? 0 : more, takes = { most: pour, ...(pour && { uses: { [MILL.from]: pour } }) };
   return [
     { id: 'flour', target: t.id, good: MILL.to, ...(flour ? { amount: flour } : {}), ...(noFlour ? { no: noFlour } : takes) },
-    { id: 'grind', target: t.id, good: MILL.to, ...(more > 0 ? { amount: more } : {}), ...(noWheat === 'kept' ? keeps(g, MILL.from) : noWheat ? { no: noWheat } : takes) },
-    portion(t),
+    { id: 'grind', target: t.id, good: MILL.to, ...(more ? { amount: more } : {}), ...(ordered && { ordered }), ...(noWheat === 'kept' ? keeps(g, MILL.from) : noWheat ? { no: noWheat } : takes) },
   ];
 }
 
@@ -120,42 +124,49 @@ function foldActions(g: GameState, t: Thing, queued: string[]): Action[] {
   ];
 }
 
-/** To fetch what is ready, and one button for each recipe. All of them fetch, and fill the oven with what was chosen last. */
-function ovenActions(g: GameState, t: Thing, queued: string[]): Action[] {
-  const { choice, kind, dough, ready } = t.oven!, full = ready > room(g, kind);
+/** To fetch what is ready, and one button for each recipe. All of them fetch, and put in one portion of what was chosen last. More taps are added as at the mill. */
+function ovenActions(g: GameState, t: Thing, queued: string[], ordered: number): Action[] {
+  const { choice, kind, dough, ready } = t.oven!, full = ready > room(g, kind), busy = queued.length > 0;
+  /** What she carries already of this kind. */
+  const carried = (good: string) => (good === choice ? ordered : 0);
+  const next = (good: string) => Math.max(0, Math.min(OVEN.portion, ovenFill(g, t, good) - carried(good)));
   const takes = (good: string) => {
-    const n = full ? 0 : Math.max(0, ovenFill(g, t, good));
+    const n = full ? 0 : next(good);
     return { most: n, ...(n && { uses: Object.fromEntries(Object.entries(RECIPES[good].uses).map(([k, each]) => [k, n * each])) }) };
   };
   const bake = recipes(g).map((good): Action => {
-    const n = ovenFill(g, t, good), missing = Object.entries(RECIPES[good].uses).find(([k, each]) => forBaking(g, k) < each);
-    const no: Why | null = dough && kind !== good ? 'ovenOther' : !ovenRoom(t, good) ? 'ovenFull' : missing ? ((g.stock[missing[0]] ?? 0) < missing[1] ? `lack.${missing[0]}` : spare(g, missing[0]) < missing[1] ? 'kept' : 'forWish') : queued.length ? 'busy' : full ? 'full' : null;
-    return { id: 'bake', target: t.id, good, ...(n > 0 ? { amount: n } : {}), ...(good === choice && !ready ? { usual: true as const } : {}), ...(no === 'kept' ? keeps(g, missing![0]) : no ? { no } : takes(good)) };
+    const n = next(good), has = carried(good), missing = Object.entries(RECIPES[good].uses).find(([k, each]) => forBaking(g, k) < each * (has + 1));
+    const lack = (): Why => {
+      const [k, each] = missing!, need = each * (has + 1);
+      return (g.stock[k] ?? 0) < need ? `lack.${k}` : spare(g, k) < need ? 'kept' : 'forWish';
+    };
+    const no: Why | null = dough && kind !== good ? 'ovenOther' : ovenRoom(t, good) <= has ? 'ovenFull' : busy && !has ? 'busy' : missing ? lack() : full ? 'full' : null;
+    return { id: 'bake', target: t.id, good, ...(n ? { amount: n } : {}), ...(has && { ordered: has }), ...(good === choice && !ready ? { usual: true as const } : {}), ...(no === 'kept' ? keeps(g, missing![0]) : no ? { no } : takes(good)) };
   });
-  if (!dough && !ready) return [...bake, portion(t)];
-  const no: Why | null = !ready ? 'baking' : queued.length ? 'busy' : room(g, kind) < 1 ? 'full' : null;
-  return [{ id: 'take', target: t.id, good: kind, ...(ready ? { amount: ready, usual: true as const } : {}), ...(no ? { no } : takes(choice)) }, ...bake, portion(t)];
+  if (!dough && !ready) return bake;
+  const no: Why | null = !ready ? 'baking' : busy ? 'busy' : room(g, kind) < 1 ? 'full' : null;
+  return [{ id: 'take', target: t.id, good: kind, ...(ready ? { amount: ready, usual: true as const } : {}), ...(no ? { no } : takes(choice)) }, ...bake];
 }
 
 /** What the girls can do at a thing now, and what they can not do yet. */
-export function actionsAt(g: GameState, t: Thing, queued: Queued = () => []): Action[] {
-  // Whatever is chosen at a damaged house, she mends it on the same visit.
-  if (t.damaged || t.loose) return [{ id: t.damaged ? 'mend' : 'board', target: t.id, ...(queued(t.id).length && { no: 'busy' as const }) }, ...usualActions(g, t, queued)];
-  return usualActions(g, t, queued);
+export function actionsAt(g: GameState, t: Thing, queued: Queued = () => [], ordered: (thing: number) => number = () => 0): Action[] {
+  // Whatever is chosen at a damaged house, she mends it on the same visit. Mending alone uses nothing at the mill and the oven.
+  if (t.damaged || t.loose) return [{ id: t.damaged ? 'mend' : 'board', target: t.id, ...((t.mill || t.oven) && { most: 0 }), ...(queued(t.id).length && { no: 'busy' as const }) }, ...usualActions(g, t, queued, ordered)];
+  return usualActions(g, t, queued, ordered);
 }
-function usualActions(g: GameState, t: Thing, queued: Queued): Action[] {
+function usualActions(g: GameState, t: Thing, queued: Queued, ordered: (thing: number) => number): Action[] {
   if (t.kind === 'plot') return plotActions(g, t, queued(t.id));
-  if (t.kind === 'henhouse') return henhouseActions(g, t, queued);
-  if (t.kind === 'trough') return feed(g, queued);
+  if (t.kind === 'henhouse') return henhouseActions(g, t, queued, ordered);
+  if (t.kind === 'trough') return feed(g, queued, ordered);
   if (t.kind === 'appletree') return [treeAction(g, t, queued(t.id))];
   if (t.manger) return foldActions(g, t, queued(t.id));
-  if (t.mill) return millActions(g, t, queued(t.id));
-  if (t.oven) return ovenActions(g, t, queued(t.id));
+  if (t.mill) return millActions(g, t, queued(t.id), ordered(t.id));
+  if (t.oven) return ovenActions(g, t, queued(t.id), ordered(t.id));
   return t.shop ? stallActions(g, t, queued(t.id)) : [];
 }
 
 /** The action that a second tap does: the most useful one that is possible. `seed` is what was sown last. */
 export function suggested(all: Action[], seed: string): Action | undefined {
-  const can = all.filter((a) => !a.no && a.id !== 'portion');
+  const can = all.filter((a) => !a.no);
   return can.find((a) => a.id === 'mend' || a.id === 'board') ?? can.find((a) => a.id === 'grant') ?? can.find((a) => a.id === 'sow' && a.good === seed) ?? can.find((a) => a.usual) ?? can[0];
 }

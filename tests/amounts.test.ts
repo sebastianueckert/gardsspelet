@@ -1,11 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { actionsAt, suggested, type Action } from '../src/core/actions';
-import { capacity, chooseRecipe, kept, millCalls, millFill, nextPortion, oneRound, ovenCalls, ovenFill, seedReserve, setKeep, spare, stallRefill, troughOf, workAt, workStall, type GameEvent } from '../src/core/rules';
+import { actionsAt, type Action } from '../src/core/actions';
+import { capacity, chooseRecipe, kept, millFill, oneRound, seedReserve, spare, tick, troughOf, workAt, type GameEvent } from '../src/core/rules';
 import { newAnimal, newGame, newThing, type GameState } from '../src/core/state';
-import { KEEP_STEP, MILL, OVEN, SEASON_SECONDS as S } from '../src/data/balance';
+import { MILL, OVEN, SEASON_SECONDS as S } from '../src/data/balance';
 import { sv } from '../src/data/sv';
 import { decode } from '../src/save/store';
+import { Crew } from '../src/view/farmer';
 import { whyText } from '../src/ui/ring';
 
 function farm(stock: Record<string, number> = {}) {
@@ -19,78 +20,92 @@ const button = (all: Action[], id: string, good?: string) => all.find((a) => a.i
 /** What a visit has taken out of the storage. */
 const taken = (ev: GameEvent[]) => Object.fromEntries(ev.flatMap((e) => (e.type === 'stock' && e.amount < 0 ? [[e.good, -e.amount]] : [])));
 
-describe('what always stays at home', () => {
-  it('is what the animals and the fields need, or more if the girls want', () => {
-    const { g } = farm({ wheat: 100, flour: 40 });
+describe('what stays at home', () => {
+  it('is what the animals and the fields need, and the mill leaves it', () => {
+    const { g, mill } = farm({ wheat: 30, flour: 40 });
     hens(g, 3);
     const animals = oneRound(g) * 2 - troughOf(g)!.feed!, seed = seedReserve(g), all = animals + seed;
-    expect(kept(g, 'wheat')).toEqual({ animals, seed, chosen: false, all });
-    expect(kept(g, 'flour').all).toBe(0);
-    setKeep(g, 'wheat', 60);
-    expect(kept(g, 'wheat')).toMatchObject({ chosen: true, all: 60 });
-    expect(spare(g, 'wheat')).toBe(40);
-    setKeep(g, 'wheat', 1);
-    expect(kept(g, 'wheat')).toMatchObject({ chosen: false, all });
-    expect(g.keep).toEqual({});
-    setKeep(g, 'flour', 99999);
-    expect(kept(g, 'flour').all).toBe(capacity(g));
-    setKeep(g, 'flour', -KEEP_STEP);
-    expect(spare(g, 'flour')).toBe(40);
+    expect(kept(g, 'wheat')).toEqual({ animals, seed, all });
+    expect([spare(g, 'wheat'), millFill(g, mill), spare(g, 'flour')]).toEqual([30 - all, 30 - all, 40]);
   });
-  it('is left by the mill, the oven and the stall', () => {
-    const { g, mill, oven, stall } = farm({ wheat: 100, flour: 40, egg: 30 });
-    stall.shop!.shelves = ['egg'];
-    setKeep(g, 'wheat', 80); setKeep(g, 'flour', 30); setKeep(g, 'egg', 25);
-    expect([millFill(g, mill), ovenFill(g, oven)]).toEqual([20, 5]);
-    workStall(g, stall.id);
-    expect(g.stock.egg).toBe(25);
-    expect(stallRefill(g, stall)).toBe(false);
-  });
-  it('is told on the buttons', () => {
-    const { g, mill, oven, stall } = farm({ wheat: 20, flour: 10, egg: 5 });
-    stall.shop!.shelves = ['egg'];
-    setKeep(g, 'wheat', 50); setKeep(g, 'flour', 10); setKeep(g, 'egg', 5);
-    const no = [button(actionsAt(g, mill), 'grind'), button(actionsAt(g, oven), 'bake', 'bread'), button(actionsAt(g, stall), 'stock')];
-    expect(no.map(whyText)).toEqual(['20 vete sparas', '10 mjöl sparas', '5 ägg sparas']);
-    expect(sv.keptWhy('Vete', { animals: 30, seed: 8, chosen: false, all: 38 })).toBe('Vi sparar 38 vete: 30 till djuren och 8 att så.');
-  });
-  it('does not keep the hens from their food', () => {
-    const { g } = farm({ wheat: 20 });
-    hens(g, 2);
-    setKeep(g, 'wheat', 60);
-    const trough = troughOf(g)!;
-    expect(button(actionsAt(g, trough), 'feed').uses!.wheat).toBeGreaterThan(0);
+  it('is told on the button and in the sentence', () => {
+    const { g, mill } = farm({ wheat: 3 });
+    expect(whyText(button(actionsAt(g, mill), 'grind'))).toBe('3 vete sparas');
+    expect(sv.keptWhy('Vete', { animals: 30, seed: 8, all: 38 })).toBe('Vi sparar 38 vete: 30 till djuren och 8 att så.');
   });
 });
 
-describe('a lot, half or a little', () => {
-  it('goes round, and a lot is the usual', () => {
-    const { g, mill, oven } = farm({ wheat: 200, flour: 200 });
-    const fills = () => { const n = [millFill(g, mill), ovenFill(g, oven)]; nextPortion(mill); nextPortion(oven); return n; };
-    expect([fills(), fills(), fills(), fills()]).toEqual([[100, 25], [50, 12], [20, 5], [100, 25]]);
-    expect([MILL.portions[0], OVEN.portions[0]]).toEqual([MILL.holds, OVEN.holds]);
+describe('one tap is one portion', () => {
+  it('and the mill and the oven work on it equally long', () => {
+    expect(MILL.portion * MILL.seconds).toBe(OVEN.portion * OVEN.seconds);
   });
-  it('a little is still worth calling for', () => {
-    const { g, mill, oven } = farm({ wheat: 200, flour: 200 });
-    mill.portion = oven.portion = 2;
-    expect([millCalls(g, mill), ovenCalls(g, oven)]).toEqual(['wheat', 'flour']);
+  it('more taps are added until there is no more room or no more wheat', () => {
+    const { g, mill } = farm({ wheat: 300 }), at = (n: number) => button(actionsAt(g, mill, () => (n ? ['stock'] : []), () => n), 'grind');
+    expect(at(0)).toMatchObject({ most: 20, uses: { wheat: 20 } });
+    expect(at(80)).toMatchObject({ most: 20, ordered: 80 });
+    expect(at(100).no).toBe('millFull');
+    g.stock.wheat = 34 + seedReserve(g);
+    expect(at(20)).toMatchObject({ most: 14 });
+    expect(at(34).no).toBe('kept');
   });
-  it('is never what a second tap does', () => {
-    const { g, mill } = farm();
-    expect(suggested(actionsAt(g, mill), 'wheat')).toBeUndefined();
+  it('and the oven goes on with the kind that was ordered', () => {
+    const { g, oven } = farm({ flour: 24, egg: 9, carrot: 30 });
+    chooseRecipe(g, oven, 'carrotcake');
+    const at = (n: number, good: string) => button(actionsAt(g, oven, () => ['stock'], () => n), 'bake', good);
+    expect(at(5, 'carrotcake')).toMatchObject({ most: 4, ordered: 5, uses: { flour: 8, egg: 4, carrot: 4 } });
+    expect(at(5, 'bread').no).toBe('busy');
+    expect(at(9, 'carrotcake').no).toBe('lack.egg');
+  });
+  it('the girl takes several taps on one trip', () => {
+    const { g, mill } = farm({ wheat: 100 }), seen: GameEvent[] = [];
+    const crew = new Crew(g, () => null, (e) => seen.push(...e), () => { throw new Error('no way'); }, () => 0.5);
+    for (let i = 0; i < 3; i++) crew.order(mill.id, button(actionsAt(g, mill, (id) => crew.queued(id), (id) => crew.ordered(id)), 'grind').most!);
+    expect(crew.ordered(mill.id)).toBe(60);
+    for (let i = 0; i < 400; i++) crew.update(1 / 60, false);
+    expect(seen.filter((e) => e.type === 'milling')).toMatchObject([{ amount: 60 }]);
+    expect([crew.ordered(mill.id), g.stock.wheat]).toEqual([0, 40]);
+  });
+  it('the trough is filled tap by tap, and one tap is always enough for a round', () => {
+    for (const n of [4, 10, 20]) {
+      const { g } = farm({ wheat: 400 }), trough = troughOf(g)!;
+      hens(g, n);
+      const crew = new Crew(g, () => null, () => {}, () => {}, () => 0.5);
+      const tap = () => button(actionsAt(g, trough, (id) => crew.queued(id), (id) => crew.ordered(id)), 'feed');
+      expect(tap().most).toBeGreaterThanOrEqual(Math.max(20, oneRound(g)));
+      while (!tap().no) crew.order(trough.id, tap().most!);
+      expect([crew.ordered(trough.id), tap().no]).toEqual([oneRound(g) * 4, 'enough']);
+    }
+  });
+  it('fetching the eggs every time is enough for the hens', () => {
+    for (const n of [4, 10, 20]) {
+      const { g } = farm({ wheat: 9999 }), house = g.things.find((t) => t.kind === 'henhouse')!;
+      hens(g, n);
+      const a = () => button(actionsAt(g, house), 'eggs');
+      workAt(g, house, null);
+      for (let i = 0; i < 4000; i++) {
+        tick(g, 0.25, () => 0.999); g.stock.egg = 0;
+        expect(g.animals.every((q) => q.left !== null), `${n} hens at ${i}`).toBe(true);
+        if (g.animals.some((q) => q.waiting === 2)) { const { most, uses } = a(); expect(taken(workAt(g, house, null, most))).toEqual(uses ?? {}); }
+      }
+    }
+  });
+  it('mending alone uses nothing', () => {
+    const { g, mill } = farm({ wheat: 100 });
+    mill.damaged = true;
+    expect(taken(workAt(g, mill, null, button(actionsAt(g, mill), 'mend').most))).toEqual({});
+    expect(mill.damaged).toBeUndefined();
   });
 });
 
 describe('what a button says is what happens', () => {
   it('at the mill and the oven, also when there is flour or bread to fetch', () => {
-    for (const portion of [undefined, 1, 2]) for (const ready of [0, 5]) for (const id of ['grind', 'flour', 'bake', 'take']) {
+    for (const ready of [0, 5]) for (const id of ['grind', 'flour', 'bake', 'take']) {
       const { g, mill, oven } = farm({ wheat: 90, flour: 41, egg: 9, carrot: 30 }), t = id === 'grind' || id === 'flour' ? mill : oven;
-      if (portion) t.portion = portion;
       if (ready) { mill.mill!.flour = ready; oven.oven!.ready = ready; }
       const a = button(actionsAt(g, t), id, id === 'bake' ? 'carrotcake' : undefined);
       if (!a || a.no) continue;
       if (id === 'bake') chooseRecipe(g, t, a.good!);
-      expect(taken(workAt(g, t, null, a.most)), `${id} ${portion} ${ready}`).toEqual(a.uses);
+      expect(taken(workAt(g, t, null, a.most)), `${id} ${ready}`).toEqual(a.uses);
     }
   });
   it('also when more has come home while the girl was on her way', () => {
@@ -117,8 +132,10 @@ describe('what a button says is what happens', () => {
   });
 });
 
-it('the choices are saved', () => {
-  const { state: g } = decode(readFileSync('tests/saves/v16-keeps-flour.json', 'utf8'));
-  expect(kept(g, 'flour')).toMatchObject({ chosen: true, all: 30 });
-  expect(g.things.find((t) => t.mill)!.portion).toBe(1);
+it('the choices of an older version are gone, and nothing else', () => {
+  const text = readFileSync('tests/saves/v16-keeps-flour.json', 'utf8'), { state: g } = decode(text), old = JSON.parse(text).state;
+  expect(old.keep).toEqual({ flour: 30 });
+  expect(g).not.toHaveProperty('keep');
+  expect(g.things.find((t) => t.mill)).not.toHaveProperty('portion');
+  expect([g.stock, g.things.length]).toEqual([old.stock, old.things.length]);
 });

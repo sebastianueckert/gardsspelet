@@ -128,7 +128,8 @@ for (const [name, fields, water, chicks, sheepFirst] of [['a usual farm', 8, fal
     // The mill grinds for minutes before it calls, and pays for itself within a good year.
     // All runs together: a mill that is bought in the last minute says nothing about the pace.
     expect(mean((q) => q.millTaps) / mean((q) => Math.max(0, q.g.time - q.at('mill'))) * 60).toBeLessThan(0.5);
-    if (!sheepFirst) expect(mean((q) => q.g.made.flour ?? 0)).toBeGreaterThan(100);
+    // 0.28.0 fills the trough in portions, which moves the mill by about a minute: 98 flour on the usual farm instead of 127.
+    if (!sheepFirst) expect(mean((q) => q.g.made.flour ?? 0)).toBeGreaterThan(90);
     // The stall sells for minutes before it calls for a girl.
     expect(mean((q) => q.stallTaps / (q.g.time - q.at('stall')) * 60)).toBeLessThan(0.8);
     expect(mean((q) => q.wait)).toBeLessThan(420);
