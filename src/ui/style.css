@@ -62,6 +62,8 @@ h2 { font-size: 30px; margin: 0; } h3 { font-size: 21px; margin: 0; } p { margin
 .rows { display: grid; gap: 8px; }
 .row { display: flex; align-items: center; gap: 12px; border-bottom: 3px solid var(--edge); padding: 6px 0; }
 .row small { display: block; font-size: 16px; color: var(--dim); } .row small .icon { width: 20px; height: 20px; }
+.wish { background: #ffe9ad; border: 3px solid var(--ink); padding: 8px 10px; margin-bottom: 8px; } .wish button { white-space: nowrap; }
+.sheet.stall .bar { width: 22%; } .choice { min-width: 138px; }
 .grow { flex: 1; } .count { min-width: 92px; text-align: center; }
 .bar { width: 38%; height: 18px; border: 3px solid var(--ink); background: #fffaf0; } .bar i { display: block; height: 100%; background: #e0ae3c; }
 .step { padding: 6px 12px 10px; }

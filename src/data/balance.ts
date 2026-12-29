@@ -161,6 +161,8 @@ export const FIRST_NEIGHBOUR = 15;
  * `chance` is for each neighbour who comes, `pays` a multiple of what the village pays.
  */
 export const WISHES = { chance: 0.08, goods: ['carrot', 'flower', 'egg', 'apple'], amount: [6, 10] as [number, number], pays: 2.5 };
+/** The stall asks for a girl when this share of the goods is left and there are this many coins, or to put out this many goods. */
+export const STALL_CALLS = { left: 0.2, coins: 400, goods: 40 };
 /** The stall leaves enough feed at home for this many rounds. */
 export const KEEP_FEED_ROUNDS = 2;
 

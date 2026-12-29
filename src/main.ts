@@ -4,9 +4,9 @@ import './ui/style.css';
 import { Application } from 'pixi.js';
 import { APPLES, BUILDINGS, GOODS, SHOP } from './data/balance';
 import { sv } from './data/sv';
-import { applesReady, buy, calendar, fieldsRest, houseStep, improve, improvements, move, pet, plotJob, rename, sell, shopStatus, tick, type GameEvent } from './core/rules';
+import { applesReady, buy, calendar, chooseGood, fieldsRest, grantWish, houseStep, improve, improvements, move, pet, plotJob, rename, sell, shopStatus, stallJob, tick, wishReady, type GameEvent } from './core/rules';
 import { growSpot, placeProblem, sizeOf, suggestSpot } from './core/grid';
-import { newGame, type Animal, type GameState } from './core/state';
+import { newGame, type Animal, type GameState, type Thing } from './core/state';
 import { Store } from './save/store';
 import { Art } from './view/art';
 import { Crew, type Task } from './view/farmer';
@@ -89,9 +89,14 @@ async function start() {
         ui!.toast(sv.houses[t.kind].built(houseStep(t)!.room));
         save();
       }
-      else if (e.type === 'coins') { const cart = g.things.find((t) => t.kind === 'cart')!; const c = scene.center(cart.id); scene.burst('icon.coin', 5, c.x, c.y); save(); }
+      else if (e.type === 'bought') { scene.neighbours.served(e.thing, true); const c = scene.center(e.thing); scene.burst('icon.coin', 1, c.x, c.y); }
+      else if (e.type === 'waved') scene.neighbours.served(e.thing, false);
+      else if (e.type === 'stocked') { const c = scene.center(e.thing); scene.burst(GOODS[e.good].icon, 3, c.x, c.y); }
+      else if (e.type === 'wish') ui!.toast(sv.stall.wish(e.amount, sv.goods[e.good], sv.stall.uses[e.good] ?? ''));
+      else if (e.type === 'coins') { const c = scene.center(e.thing); scene.burst('icon.coin', 5, c.x, c.y); save(); }
     }
-    if (events.length) ui!.redraw();
+    // A neighbour does not change what the girls are loading on the cart.
+    if (events.some((e) => ui!.isStall || !['bought', 'waved', 'wish'].includes(e.type))) ui!.redraw();
   }
 
   // --- placing and moving -------------------------------------------------------
@@ -121,7 +126,7 @@ async function start() {
     if (!improve(g, id, at)) return;
     const t = g.things.find((q) => q.id === id)!;
     ui!.toast(sv.houses[t.kind].started);
-    crew.rethink(); save();
+    crew.rethink(); scene.neighbours.rethink(); save();
   }
 
   ui = new UI(g, art, {
@@ -143,6 +148,13 @@ async function start() {
       startPlacing(t.kind, undefined, id, true);
     },
     sell(load) { const ok = sell(g, load); if (ok) save(); return ok; },
+    choose(id, good) {
+      const t = g.things.find((q) => q.id === id);
+      if (!t || !chooseGood(t, good)) return;
+      if (stallJob(g, t)) crew.send(id);
+      ui!.redraw(); save();
+    },
+    grant(id) { const got = grantWish(g, id); if (got.length) onEvents(got); },
     pet(id) { const ok = pet(g, id); if (ok) save(); return ok; },
     rename(id, name) { rename(g, id, name); save(); },
     changed: save,
@@ -157,7 +169,8 @@ async function start() {
       }
       const ok = placing.item ? buy(g, placing.item, q) : move(g, placing.id!, q.x, q.y);
       if (!ok) return checkGhost();
-      stopPlacing(); crew.rethink(); save();
+      stopPlacing(); crew.rethink(); scene.neighbours.rethink(); save();
+      if ((ok as Thing).shop) ui!.stall(ok as Thing);
     },
     cancelPlace: stopPlacing,
     exportSave() { save(); download(store.export(g)); },
@@ -230,7 +243,12 @@ async function start() {
         if (!g.animals.length) ui!.toast(sv.noHens);
         else if (g.animals.some((a) => a.left === 0 || a.left === null)) crew.send(t.id);
         else ui!.toast(sv.henHappy);
-      } else if (t.kind === 'cart' || t.kind === 'stall') ui!.market();
+      } else if (t.shop) {
+        // One tap fetches the coins and fills the counter. The panel opens when there is something to choose.
+        const job = stallJob(g, t);
+        if (job) crew.send(t.id);
+        if (!t.shop.shelves.length || wishReady(g, t) || !job) ui!.stall(t);
+      } else if (t.kind === 'cart') ui!.market();
       else if (t.kind === 'barn') ui!.storage();
       else if (t.kind === 'house') ui!.menu();
     },

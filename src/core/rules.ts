@@ -1,7 +1,7 @@
 import {
   ANIMALS, APPLES, CART_SECONDS, CROPS, DRY, FIRST_CROP_SECONDS, FULL_TRUST_BONUS_EVERY, FULL_WINTER_FROM_YEAR, GOODS, GROWTH,
   HARVEST_EXTRA, HEN_COLOURS, HOUSES, INDOOR_WORK, KEEP_FEED_ROUNDS, MARKETS, MAX_TRUST, PET_REST, ROUND_JOIN,
-  SALES, SEASONS, SEASON_SECONDS, SHOP, STORAGE_BASE, TRUST_FEED, TRUST_PER_HEART, TRUST_PET, WATER_BONUS, WINTER_PET, WISHES,
+  SALES, SEASONS, SEASON_SECONDS, SHOP, STALL_CALLS, STORAGE_BASE, TRUST_FEED, TRUST_PER_HEART, TRUST_PET, WATER_BONUS, WINTER_PET, WISHES,
   type HouseStep, type Sales, type Season,
 } from '../data/balance';
 import { hasLand, placeProblem, sizeOf, standing } from './grid';
@@ -282,6 +282,17 @@ const unwanted = (t: Thing) => Object.keys(t.shop!.goods).filter((k) => t.shop!.
 
 /** Is there anything for a girl to do at the stall? */
 export const stallJob = (g: GameState, t: Thing) => t.shop!.box > 0 || unwanted(t).length > 0 || t.shop!.shelves.some((k) => refill(g, t, k) > 0);
+
+/**
+ * Is a trip to the stall worth it? Not for every coin and every carrot, so that it does not call all the time:
+ * the counter is nearly empty and there is a good handful of coins, or nothing is left and there is more to put out.
+ */
+export function stallCalls(g: GameState, t: Thing): 'choose' | 'coins' | 'goods' | null {
+  const s = t.shop!, left = Object.values(s.goods).reduce((n, v) => n + v, 0), full = s.shelves.length * houseStep(t)!.room;
+  if (!s.shelves.length) return 'choose';
+  if (left <= full * STALL_CALLS.left && s.box >= STALL_CALLS.coins) return 'coins';
+  return left === 0 && s.shelves.reduce((n, k) => n + refill(g, t, k), 0) >= STALL_CALLS.goods ? 'goods' : null;
+}
 
 /** One visit does it all: takes the coins out of the box, takes home what should not be sold and puts out more of the rest. */
 export function workStall(g: GameState, id: number): GameEvent[] {

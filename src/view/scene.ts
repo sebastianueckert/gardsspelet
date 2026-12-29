@@ -1,16 +1,17 @@
 import { Application, Container, Graphics, Sprite, Texture } from 'pixi.js';
 import { ANIMALS, APPLES, WORLD } from '../data/balance';
-import { applesReady, calendar, specialDays } from '../core/rules';
+import { applesReady, calendar, houseStep, specialDays, stallCalls, wishReady } from '../core/rules';
 import { placeProblem, sizeOf, thingAt, type Point } from '../core/grid';
 import type { Animal, GameState, Thing } from '../core/state';
 import { pictureOf, type Anim, type Art, type Pic } from './art';
 import type { Crew } from './farmer';
+import { Neighbours } from './neighbours';
 import { Outfit, parkSpot, type Pose } from './outfit';
 
 export const TILE = 24;
 const MAX_ZOOM = 10;
 
-interface Look { body: Sprite; shadow?: Sprite; soil?: Sprite }
+interface Look { body: Sprite; shadow?: Sprite; soil?: Sprite; /** Goods on the stall, and its box. */ wares?: Sprite[] }
 interface HenLook { body: Sprite; shadow: Sprite; x: number; y: number; tx: number; ty: number; wait: number; left: boolean; act: string; t: number }
 interface Fly { node: Container; x: number; y: number; t: number; life: number; rise: number; anim?: Anim }
 
@@ -40,6 +41,8 @@ export class Scene {
   private flies: Fly[] = [];
   private bits: { body: Sprite; x: number; y: number; vx: number; vy: number; t: number; kind: string }[] = [];
   readonly outfit: Outfit;
+  readonly neighbours: Neighbours;
+  private visitors: { body: Sprite; shadow: Sprite; bike: Sprite; bikeShadow: Sprite }[] = [];
   /** The girls are loading the cart, so the horse may come. */
   loading = false;
   private horse = { body: new Sprite(), shadow: new Sprite(), hay: new Sprite(), driver: new Sprite(), reins: new Graphics() };
@@ -65,6 +68,7 @@ export class Scene {
     this.shadows.addChild(this.decor.shadow);
     this.things.addChild(this.decor.body);
     this.outfit = new Outfit(g);
+    this.neighbours = new Neighbours(g);
     this.shadows.addChild(this.horse.shadow);
     this.things.addChild(this.horse.hay, this.horse.body, this.horse.driver, this.horse.reins);
     const dpr = window.devicePixelRatio || 1;
@@ -230,11 +234,59 @@ export class Scene {
         const bare = t.kind === 'appletree' && this.season === APPLES.season && !applesReady(this.g, t);
         const moving = { laundry: 'laundry.sway', flagpole: 'flag.wave', appletree: 'appletree.wind' }[t.kind];
         const live = moving && (t.kind !== 'appletree' || this.season === 'summer') && this.art.has(moving);
-        put(l.body, live ? this.frame(this.art.anim(moving, this.season), this.clock + t.x) : this.art.pic(bare ? 'appletree.picked' : pictureOf(t.kind, t.level, !!t.building), this.season));
+        put(l.body, live ? this.frame(this.art.anim(moving, this.season), this.clock + t.x) : this.art.pic(bare ? 'appletree.picked' : pictureOf(t.kind, t.level, !!t.building) + (t.shop && !t.building ? '.empty' : ''), this.season));
+        if (t.shop) this.drawWares(l, t);
         if (l.shadow) { put(l.shadow, this.art.pic(`${pictureOf(t.kind, t.level)}.shadow`, this.season)); l.shadow.position.set(x, y); }
       }
     }
-    for (const [id, l] of this.looks) if (!alive.has(id)) { l.body.destroy(); l.soil?.destroy(); l.shadow?.destroy(); this.looks.delete(id); }
+    for (const [id, l] of this.looks) if (!alive.has(id)) { l.body.destroy(); l.soil?.destroy(); l.shadow?.destroy(); l.wares?.forEach((w) => w.destroy()); this.looks.delete(id); }
+  }
+
+  /** What lies on the counter now, and the coins in the box. */
+  private drawWares(l: Look, t: Thing) {
+    const places = this.art.spots[`${pictureOf(t.kind, t.level)}.wares`] ?? [], { shelves, goods, box } = t.shop!;
+    l.wares ??= [];
+    while (l.wares.length < places.length) { const s = new Sprite(); this.things.addChild(s); l.wares.push(s); }
+    const lie = [...shelves, ...Object.keys(goods).filter((k) => !shelves.includes(k))], full = houseStep(t)!.room;
+    l.wares.forEach((s, i) => {
+      const at = places[i], last = i === places.length - 1, n = last ? 1 : goods[lie[i]] ?? 0;
+      s.visible = !!at && !t.building && n > 0;
+      if (!s.visible) return;
+      put(s, this.art.pic(last ? `honesty.${box <= 0 ? 0 : box < 60 ? 1 : box < 200 ? 2 : 3}` : `ware.${lie[i]}.${Math.min(3, Math.ceil((n / full) * 3))}`));
+      s.position.set(l.body.x + at[0], l.body.y + at[1]);
+      s.zIndex = l.body.zIndex + 0.01 + i * 0.001;
+      s.alpha = l.body.alpha;
+    });
+  }
+
+  private syncNeighbours(dt: number) {
+    if (!this.art.has('neighbour.farmor.idle.down')) return;
+    this.neighbours.update(dt);
+    const { all } = this.neighbours;
+    while (this.visitors.length < all.length) {
+      const q = { body: new Sprite(), shadow: new Sprite(), bike: new Sprite(), bikeShadow: new Sprite() };
+      this.shadows.addChild(q.shadow, q.bikeShadow); this.things.addChild(q.body, q.bike);
+      this.visitors.push(q);
+    }
+    this.visitors.forEach((q, i) => {
+      const v = all[i], riding = !!v?.bike && v.stage !== 'there';
+      q.body.visible = q.shadow.visible = !!v && !v.inside;
+      q.bike.visible = q.bikeShadow.visible = !!v?.bike && !riding;
+      if (!v) return;
+      const x = Math.round((v.x + 0.5) * TILE), y = Math.round((v.y + 0.8) * TILE), view = v.facing === 'left' ? 'right' : v.facing;
+      const act = riding ? `ride.${view}` : v.stage !== 'there' ? `${v.basket ? 'carry' : 'walk'}.${view}` : v.basket ? 'idle.up' : v.t < 0.7 ? 'idle.down' : 'wave';
+      const name = `neighbour.${v.who}.${act}`;
+      put(q.body, this.frame(this.art.anim(this.season === 'winter' ? `${name}.winter` : name), this.clock));
+      q.body.scale.x = v.facing === 'left' ? -1 : 1;
+      q.body.position.set(x, y); q.body.zIndex = y + 0.05;
+      put(q.shadow, this.art.pic(riding && view === 'right' ? 'bike.shadow' : 'neighbour.shadow'));
+      q.shadow.position.set(x, y);
+      if (q.bike.visible) {
+        put(q.bike, this.art.pic(`bike.${v.who}`)); put(q.bikeShadow, this.art.pic('bike.shadow'));
+        q.bike.position.set(x + 26, y + 5); q.bike.zIndex = y + 5;
+        q.bikeShadow.position.copyFrom(q.bike.position);
+      }
+    });
   }
 
   /** Wood chips fly where somebody is building. */
@@ -449,6 +501,12 @@ export class Scene {
   private syncBubbles() {
     for (const t of this.g.things) {
       if (t.kind === 'appletree') { this.bubble(t.id, applesReady(this.g, t) ? 'icon.apple' : null, (t.x + 0.5) * TILE, (t.y + 1) * TILE - 52); continue; }
+      if (t.shop) {
+        // Only when it is worth going there. The coins wait as long as it takes.
+        const l = this.looks.get(t.id), call = stallCalls(this.g, t), icon = wishReady(this.g, t) ? 'icon.star' : call && (call === 'coins' ? 'icon.coin' : 'icon.basket');
+        this.bubble(t.id, t.building ? null : icon, (t.x + sizeOf(t.kind, t.level).w / 2) * TILE, (l ? l.body.y - l.body.pivot.y : t.y * TILE) + 6);
+        continue;
+      }
       if (t.kind !== 'henhouse') continue;
       const mine = this.g.animals.filter((a) => ANIMALS[a.kind]?.home === t.kind);
       const egg = mine.some((a) => a.left === 0), hungry = mine.some((a) => a.left === null);
@@ -522,6 +580,7 @@ export class Scene {
     this.syncHens(dt);
     this.syncGirls();
     this.syncCat();
+    this.syncNeighbours(dt);
     this.syncBubbles();
     this.drawMarks();
     this.drawGhost();

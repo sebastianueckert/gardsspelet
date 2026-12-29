@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { newGame } from '../src/core/state';
-import { applesReady, buy, houseStatus, improve, nextStep, pickApples, price, room, sell, shopStatus, tick, workHome, workPlot } from '../src/core/rules';
+import { applesReady, buy, chooseGood, grantWish, houseStatus, improve, nextStep, pickApples, price, room, sell, shopStatus, stallCalls, tick, wishReady, workHome, workPlot, workStall } from '../src/core/rules';
 import { growSpot, suggestSpot } from '../src/core/grid';
 import { ANIMALS, SHOP } from '../src/data/balance';
 
@@ -9,15 +9,18 @@ const YEAR = 1200;
 /**
  * A player on the real rules, who does everything soon after it is ready and always buys the cheapest thing.
  * Work is done when half of the fields or all the hens are ready, or after a few seconds.
+ * The best goods lie in the stall, and a girl goes there when it calls.
  * `jobs` counts strokes over the fields, taps and trips to the market, but not shopping.
  */
 function play(years: number, fields: number, water: boolean) {
   const PATIENCE = 8;
+  let seed = 1, stallTaps = 0;
+  const dice = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const g = newGame(), bought: [number, string][] = [], earned: number[] = [], jobs: number[] = [];
   let hensSince = Infinity, fieldsSince = Infinity;
   const spot = (kind: string) => suggestSpot(g, kind, { x: 22, y: 13 });
   while (g.time < years * YEAR - 0.5) {
-    const year = Math.floor(g.time / YEAR);
+    const year = Math.floor(g.time / YEAR), before = g.earned;
     const open = (s: string) => s === 'ready' || s === 'poor';
     const wishes = [
       ...Object.keys(SHOP).filter((i) => open(shopStatus(g, i)) && !(i === 'plot' && (g.bought.plot ?? 0) >= fields))
@@ -39,6 +42,12 @@ function play(years: number, fields: number, water: boolean) {
         const done = ripe.filter((p) => workPlot(g, p.id, seed(all.indexOf(p))).some((e) => e.type !== 'full')).length;
         if (done) return 1.5 + done / 2;
       }
+      const stall = g.things.find((t) => t.shop);
+      if (stall) {
+        for (const k of ['flower', 'egg', 'carrot', 'apple', 'wheat']) if (g.made[k] && !stall.shop!.shelves.includes(k)) chooseGood(stall, k);
+        if (wishReady(g, stall)) { grantWish(g, stall.id); stallTaps++; return 3; }
+        if (stallCalls(g, stall)) { workStall(g, stall.id); stallTaps++; return 2; }
+      }
       const dry = water ? all.filter((p) => p.crop && p.crop.left > 10 && !p.crop.watered) : [];
       for (const p of dry) workPlot(g, p.id, null);
       if (dry.length) return 1.5 + dry.length / 2;
@@ -52,22 +61,25 @@ function play(years: number, fields: number, water: boolean) {
     let seconds = 1;
     if (wish && wish.cost <= g.coins && wish.get()) { bought.push([g.time, wish.name]); seconds = 5; }
     else { const t = work(); if (t) { seconds = t; jobs[year] = (jobs[year] ?? 0) + 1; } }
-    const before = g.earned;
-    tick(g, seconds);
+    tick(g, seconds, dice);
     earned[year] = (earned[year] ?? 0) + g.earned - before;
   }
   const at = (item: string) => bought.find((b) => b[1] === item)?.[0] ?? Infinity;
   const wait = Math.max(...bought.slice(1).map((b, i) => b[0] - bought[i][0]));
-  return { g, at, bought, earned, wait, perMinute: jobs.map((n) => n / (YEAR / 60)) };
+  return { g, at, bought, earned, wait, stallTaps, perMinute: jobs.map((n) => n / (YEAR / 60)) };
 }
 
 for (const [name, fields, water] of [['a usual farm', 8, false], ['a farm that is watered too', 8, true], ['a farm with many fields', 24, false]] as const)
   it(`${name} is calm, and there is always something to look forward to`, () => {
     const p = play(2, fields, water);
-    if (process.env.PACE) console.log(name, p.earned, p.perMinute, `wait ${p.wait}`, p.bought.map((b) => `${b[1]}@${(b[0] / 60).toFixed(1)}`).join(' '));
+    if (process.env.PACE) console.log(name, p.earned, p.perMinute, `wait ${p.wait} stall ${p.stallTaps}`, p.bought.map((b) => `${b[1]}@${(b[0] / 60).toFixed(1)}`).join(' '));
     // Before version 0.5.0 it was 7-8 jobs a minute, or 11-13 with watering, and that was too much.
     expect(p.perMinute[0]).toBeLessThan(water ? 10 : 6.5);
     expect(p.perMinute[1]).toBeLessThan(water ? 7 : 5);
+    // The stall sells for minutes before it calls for a girl.
+    expect(p.stallTaps / (p.g.time - p.at('stall')) * 60).toBeLessThan(0.8);
+    // Without a stall, 0.5.0 gave 4900, 6500 and 9900 in the second year. With one it must not be less.
+    expect(p.earned[1]).toBeGreaterThan(water ? 6500 : fields > 8 ? 9900 : 4900);
     // Quick progress in the beginning.
     expect(p.bought[0][0]).toBeLessThan(90);
     expect(p.bought[4][0]).toBeLessThan(360);

@@ -2,7 +2,7 @@
 
 Every picture in the game is drawn by the Python in this folder (Python 3, numpy, Pillow).
 
-    python3 tools/art/ground.py     # and things.py, people.py, animals.py, horse.py, icons.py
+    python3 tools/art/ground.py     # and things.py, people.py, neighbours.py, animals.py, horse.py, icons.py
 
 Each script writes `public/art/<name>.png` and `.json`. The format is described in `atlas.py`.
 One farm square is 24 x 24 art pixels. `sprites.py` and `kit.py` hold the shapes, colours and
@@ -15,5 +15,8 @@ Improved houses are called `henhouse.2`, `henhouse.3` and so on, with `.build` f
 being built. The footprints and what each step gives are in `HOUSES` in `src/data/balance.ts`.
 
 The looks of the hens are in `PLUMAGE` (close up) and `SMALL` in `animals.py`, with the same names as `HEN_COLOURS`.
+
+`neighbours.py` draws the people who buy at the stall, with the rig from `people.py`, and their bicycles. The game puts
+`ware.<good>.<1-3>` and `honesty.<0-3>` on `stall.empty`, `stall.2.empty` and `stall.3.empty`, at the places in `WARES`.
 
 `scene.py` puts sprites from all sheets on the meadow, to check a change by eye.

@@ -14,7 +14,7 @@ const SEASON_ORDER = ['', '.summer'];
 
 /** Sizes and colours of the stand-ins that are used while a picture is missing. */
 const STAND_IN: [RegExp, number, number, string][] = [
-  [/^house/, 144, 100, '#a83a32'], [/^henhouse/, 72, 60, '#a83a32'], [/^barn/, 120, 110, '#8f2f2b'], [/^stall/, 72, 56, '#c98c3a'],
+  [/^house/, 144, 100, '#a83a32'], [/^henhouse/, 72, 60, '#a83a32'], [/^barn/, 120, 110, '#8f2f2b'], [/^stall/, 72, 56, '#c98c3a'], [/^ware\./, 14, 12, '#e0b13c'],
   [/^cart/, 48, 34, '#7a5236'], [/^soil\.wet/, 48, 48, '#5a3a28'], [/^soil/, 48, 48, '#7d5437'],
   [/^crop\.wheat/, 40, 40, '#e0b13c'], [/^crop\.carrot/, 40, 40, '#e07a2e'], [/^crop\.flower/, 40, 40, '#d65a86'],
   [/^farmer\.a/, 18, 36, '#4a6fa5'], [/^farmer\.b/, 18, 36, '#4d8f7d'],
