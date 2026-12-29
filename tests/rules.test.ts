@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { newGame, type GameState } from '../src/core/state';
-import { buy, calendar, hearts, move, pet, sell, shopPrice, shopStatus, tick, workHome, workPlot } from '../src/core/rules';
+import { buy, calendar, hearts, move, pet, sell, shopStatus, tick, workHome, workPlot } from '../src/core/rules';
 import { findPath, placeProblem, suggestSpot, thingAt, workSpots } from '../src/core/grid';
-import { GOODS, SHOP } from '../src/data/balance';
+import { ANIMALS, CROPS, HEN_COLOURS, KEEP_FREE, SHOP, STORAGE_BASE } from '../src/data/balance';
 
 const plots = (g: GameState) => g.things.filter((t) => t.kind === 'plot');
 const home = (g: GameState) => g.things.find((t) => t.kind === 'henhouse')!;
@@ -15,8 +15,8 @@ describe('fields', () => {
     expect(p.crop).toMatchObject({ kind: 'wheat', left: 10 });
     tick(g, 10);
     workPlot(g, p.id, null);
-    expect(g.stock.wheat).toBe(2);
-    expect(p.crop).toMatchObject({ kind: 'wheat', left: 20 });
+    expect(g.stock.wheat).toBe(CROPS.wheat.yield);
+    expect(p.crop).toMatchObject({ kind: 'wheat', left: CROPS.wheat.seconds });
   });
   it('gives the watering bonus only once', () => {
     const g = newGame(), p = plots(g)[0];
@@ -30,10 +30,19 @@ describe('fields', () => {
   });
   it('keeps a ripe crop on the field when the storage is full', () => {
     const g = newGame(), p = plots(g)[0];
-    workPlot(g, p.id, null); tick(g, 10); g.stock.wheat = 40;
+    workPlot(g, p.id, null); tick(g, 10); g.stock.wheat = STORAGE_BASE;
     expect(workPlot(g, p.id, null)).toEqual([{ type: 'full', good: 'wheat' }]);
     expect(p.crop!.left).toBe(0);
-    expect(g.stock.wheat).toBe(40);
+    expect(g.stock.wheat).toBe(STORAGE_BASE);
+  });
+  it('lets a crop from before the calmer pace ripen in its own time', () => {
+    const g = newGame(), p = plots(g)[0];
+    g.flags.sown = true; g.made.wheat = 30;
+    p.crop = { kind: 'wheat', left: 8, total: 20, watered: false };
+    tick(g, 8);
+    workPlot(g, p.id, null);
+    expect(g.stock.wheat).toBe(CROPS.wheat.yield);
+    expect(p.crop.left).toBe(CROPS.wheat.seconds);
   });
 });
 
@@ -43,8 +52,25 @@ describe('hens', () => {
     buy(g, 'hen');
     expect(workHome(g, home(g).id)).toEqual([{ type: 'hungry' }]);
     g.stock.wheat = 2;
-    workHome(g, home(g).id); tick(g, 40); workHome(g, home(g).id);
-    expect(g.stock).toEqual({ wheat: 0, egg: 1 });
+    workHome(g, home(g).id); tick(g, ANIMALS.hen.seconds); workHome(g, home(g).id);
+    expect(g.stock).toEqual({ wheat: 0, egg: 2 });
+  });
+  it('that are fed a little later are ready together with the others', () => {
+    const g = rich({ wheat: 10 }), { seconds } = ANIMALS.hen;
+    g.stock.wheat = 20;
+    buy(g, 'hen'); workHome(g, home(g).id);
+    tick(g, 30);
+    buy(g, 'hen'); workHome(g, home(g).id);
+    expect(g.animals.map((a) => a.left)).toEqual([seconds - 30, seconds - 30]);
+    tick(g, 50);
+    buy(g, 'hen'); workHome(g, home(g).id);
+    expect(g.animals[2].left).toBe(seconds);
+  });
+  it('get the look that the fewest others have', () => {
+    const g = rich({ wheat: 10 });
+    // A farm from the time when there were three looks.
+    for (const colour of ['white', 'brown', 'black']) { buy(g, 'hen'); g.animals.at(-1)!.colour = colour; }
+    expect((buy(g, 'hen') as { colour: string }).colour).toBe(HEN_COLOURS[3]);
   });
   it('trust more after petting, with a rest in between, and never less', () => {
     const g = rich({ wheat: 10 });
@@ -76,6 +102,22 @@ describe('market and shop', () => {
     g.made.wheat = 30; g.time = 300;
     expect(shopStatus(g, 'carrots')).toBe('ready');
     expect(calendar(g)).toMatchObject({ season: 'summer', year: 1 });
+  });
+  it('sells fields at one price until the rest of the meadow is needed for other things', () => {
+    const g = rich();
+    let x = 2, y = 2, n = 0;
+    while (shopStatus(g, 'plot') === 'ready') {
+      if (x > 36) { x = 2; y += 2; }
+      const coins = g.coins;
+      if (buy(g, 'plot', { x, y })) { n++; expect(coins - g.coins).toBe(SHOP.plot.cost); g.coins = 9999; }
+      x += 2;
+    }
+    expect(shopStatus(g, 'plot')).toBe('full');
+    expect(n).toBeGreaterThan(40);
+    expect(KEEP_FREE).toBeGreaterThan(0);
+    // There is still room for everything else.
+    Object.assign(g, { time: 900, made: { carrot: 10, egg: 25 } });
+    for (const item of ['barn', 'stall']) expect(buy(g, item, suggestSpot(g, item, { x: 20, y: 14 })), item).not.toBeNull();
   });
   it('takes no money when a building cannot stand there', () => {
     const g = rich();
@@ -111,41 +153,4 @@ describe('the grid', () => {
     g.things.push({ id: 97, kind: 'cart', x: 36, y: 15 });
     expect(placeProblem(g, 'cart', 34, 16)).toBe('stuck');
   });
-});
-
-/** A relaxed player on the real rules: one job every 5 seconds. Guards the approved pace. */
-it('year 1 keeps a relaxed player buying', () => {
-  const g = newGame();
-  const log: [number, string][] = [];
-  while (g.time < 1200) {
-    let busy = false;
-    for (const item of Object.keys(SHOP).sort((a, b) => shopPrice(g, a) - shopPrice(g, b))) {
-      if (shopStatus(g, item) !== 'ready') continue;
-      const gives = SHOP[item].gives;
-      const ok = buy(g, item, gives.kind === 'building' ? suggestSpot(g, gives.id, { x: 22, y: 13 }) : undefined);
-      if (ok) { log.push([Math.round(g.time), item]); busy = true; break; }
-    }
-    if (!busy) {
-      const h = g.animals.some((a) => a.left === 0 || (a.left === null && (g.stock.wheat ?? 0) > 0));
-      if (h) { workHome(g, home(g).id); busy = true; }
-    }
-    if (!busy) {
-      const ps = plots(g), ready = ps.filter((p) => !p.crop || p.crop.left === 0).slice(0, 4);
-      const done = ready.flatMap((p) => workPlot(g, p.id, g.bought.carrots && ps.indexOf(p) % 4 === 1 ? 'carrot' : g.bought.flowers && ps.indexOf(p) % 4 === 3 ? 'flower' : null));
-      // A full storage is no work: time to sell.
-      busy = done.some((e) => e.type !== 'full');
-    }
-    if (!busy && !g.cart) {
-      const load = { ...g.stock, wheat: Math.max(0, (g.stock.wheat ?? 0) - 8) };
-      busy = Object.keys(load).some((k) => GOODS[k]) && sell(g, load);
-    }
-    tick(g, busy ? 5 : 1);
-  }
-  const at = (item: string) => log.find((l) => l[1] === item)?.[0] ?? Infinity;
-  expect(at('plot')).toBeLessThan(120);
-  expect(at('hen')).toBeLessThan(200);
-  expect(at('barn')).toBeLessThan(1200);
-  // The approved plan says about 2,020 coins in year 1.
-  expect(g.earned).toBeGreaterThan(1700);
-  expect(g.earned).toBeLessThan(2600);
 });

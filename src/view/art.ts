@@ -18,7 +18,7 @@ const STAND_IN: [RegExp, number, number, string][] = [
   [/^cart/, 48, 34, '#7a5236'], [/^soil\.wet/, 48, 48, '#5a3a28'], [/^soil/, 48, 48, '#7d5437'],
   [/^crop\.wheat/, 40, 40, '#e0b13c'], [/^crop\.carrot/, 40, 40, '#e07a2e'], [/^crop\.flower/, 40, 40, '#d65a86'],
   [/^farmer\.a/, 18, 36, '#4a6fa5'], [/^farmer\.b/, 18, 36, '#4d8f7d'],
-  [/^hen\..*close/, 90, 90, '#f1ede2'], [/^hen\.white/, 16, 14, '#f1ede2'], [/^hen\.brown/, 16, 14, '#a85a2c'], [/^hen\.black/, 16, 14, '#33303a'],
+  [/^hen\..*close/, 90, 90, '#f1ede2'], [/^hen\.white/, 16, 14, '#f1ede2'], [/^hen\.brown/, 16, 14, '#a85a2c'], [/^hen\.black/, 16, 14, '#33303a'], [/^hen\./, 16, 14, '#c88c46'],
   [/^icon\.wheat/, 20, 20, '#e0b13c'], [/^icon\.carrot/, 20, 20, '#e07a2e'], [/^icon\.flower/, 20, 20, '#d65a86'], [/^icon\.egg/, 16, 20, '#f6e6cc'],
   [/^icon\.coin/, 20, 20, '#e8bd3f'], [/^icon\.heart\.empty/, 18, 18, '#d9c9ae'], [/^icon\.heart/, 18, 18, '#cf3d4a'], [/^icon\.plot/, 20, 20, '#7d5437'],
 ];

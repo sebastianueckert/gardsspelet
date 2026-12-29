@@ -39,9 +39,62 @@ PLUMAGE = {
         tail=ramp("#110e18", "#191622", "#232231", "#282e44", "#2c4560", "#386c7c", "#62a098"),
         hackle=ramp("#3a2220", "#6e4224", "#9c6428", "#c68a34", "#e0ac4c", "#f2cc74", "#fbe6a8"),
         lobe=ramp("#8c2a30", "#ad3838", "#cc5048")),
+    # like ripe corn, all in one tone
+    "golden": dict(
+        body=ramp("#6e4028", "#98602c", "#bf8434", "#d9a443", "#ecc05c", "#f8d880", "#fdeaac"),
+        wing=ramp("#643a26", "#8c5829", "#b27a30", "#cf983e", "#e4b554", "#f3cf76", "#fbe5a4"),
+        tail=ramp("#573024", "#7c4a28", "#a0692c", "#bf8638", "#d6a34c", "#e8bf6a", "#f4d892"),
+        hackle=ramp("#80502a", "#b0762e", "#d69c3c", "#ecba50", "#f8d26c", "#fde592", "#fff3be"),
+        lobe=ramp("#8c2a30", "#ad3838", "#cc5048")),
+    # slate blue
+    "grey": dict(
+        body=ramp("#2e2d40", "#444659", "#5e6377", "#7a8296", "#97a2b4", "#b4bfcd", "#d2dbe3"),
+        wing=ramp("#292839", "#3d3f52", "#555a6e", "#6f778c", "#8b96aa", "#a8b4c4", "#c8d2dc"),
+        tail=ramp("#232231", "#343547", "#494d61", "#60677c", "#7a8499", "#96a2b4", "#b6c1ce"),
+        hackle=ramp("#232233", "#343548", "#484c62", "#5e657c", "#778197", "#929db1", "#b2bcca"),
+        lobe=ramp("#a89fa8", "#e6ded6", "#fffaf0")),
+    # a Swedish flower hen: red brown, every other feather with a white tip
+    "flowery": dict(
+        body=ramp("#3a1a22", "#5a2624", "#7c3527", "#9c482c", "#b75f38", "#cd7a4c", "#e09a6a"),
+        wing=ramp("#32171f", "#4e2122", "#6c2e25", "#8a3f2a", "#a55334", "#be6d46", "#d58e62"),
+        tail=ramp("#191420", "#252030", "#33303f", "#454452", "#5a5b68", "#737682", "#9296a0"),
+        hackle=ramp("#4a2224", "#743426", "#9c4c2a", "#be6a34", "#d88a46", "#eaa862", "#f6c88c"),
+        lobe=ramp("#8c2a30", "#ad3838", "#cc5048"),
+        tips=("#a898a4", "#cfc0c0", "#ede0d2", "#fdf6e8"), share=0.5),
+    # white with a black collar and tail
+    "collar": dict(
+        body=ramp("#857a90", "#a99fae", "#c9bfc6", "#e2d8d2", "#f2e9dc", "#fbf5e9", "#fffdf6"),
+        wing=ramp("#7d728a", "#a096a8", "#c0b6c0", "#dad0cd", "#eee4d8", "#faf3e6", "#fffdf6"),
+        tail=ramp("#110e18", "#191622", "#232231", "#282e44", "#2c4560", "#386c7c", "#62a098"),
+        hackle=ramp("#18141f", "#232030", "#343140", "#4b4957", "#8d8791", "#d8cfcc", "#fbf4e8"),
+        lobe=ramp("#8c2a30", "#ad3838", "#cc5048")),
+    # striped in light and dark grey
+    "striped": dict(
+        body=ramp("#4e4a5c", "#7a7686", "#a3a0aa", "#c4c1c6", "#dcd9d9", "#ecebe6", "#faf9f2"),
+        wing=ramp("#484456", "#726e80", "#9a97a3", "#bbb8bf", "#d5d2d3", "#e8e6e2", "#f8f7f0"),
+        tail=ramp("#413d50", "#686476", "#8f8c99", "#b1aeb6", "#cdcacd", "#e2e0dd", "#f5f3ec"),
+        hackle=ramp("#565264", "#85818f", "#aeabb3", "#cdcace", "#e3e0df", "#f1efea", "#fcfbf5"),
+        lobe=ramp("#8c2a30", "#ad3838", "#cc5048"),
+        bars=("#17131e", "#231f2c", "#322f3d", "#454350", "#5d5c68")),
+    # dark chestnut with a black tail
+    "chestnut": dict(
+        body=ramp("#260f1b", "#3f161f", "#5c2022", "#7a2d26", "#963e2d", "#b0553c", "#c97654"),
+        wing=ramp("#210d19", "#37141d", "#501c20", "#6b2824", "#86372a", "#a04c37", "#ba6b4e"),
+        tail=ramp("#110e18", "#191622", "#232231", "#262c40", "#294056", "#336270", "#5c968e"),
+        hackle=ramp("#34131d", "#561d20", "#7c2c24", "#a0422a", "#bf5c36", "#d67c4c", "#e8a26e"),
+        lobe=ramp("#8c2a30", "#ad3838", "#cc5048")),
+    # black with white dots, like the first snow
+    "dotted": dict(
+        body=ramp("#15111d", "#1f1b28", "#2b2735", "#383442", "#474451", "#5a5a66", "#7a7d88"),
+        wing=ramp("#120f1a", "#1b1824", "#262330", "#32303d", "#403f4c", "#535460", "#727681"),
+        tail=ramp("#110e18", "#191622", "#232231", "#2d2c3c", "#3a3b4a", "#4d505e", "#6c717d"),
+        hackle=ramp("#17131f", "#211d2a", "#2e2a38", "#3c3946", "#4d4b58", "#62636f", "#838791"),
+        lobe=ramp("#a89fa8", "#e6ded6", "#fffaf0"),
+        tips=("#a298a8", "#c9c0c6", "#e9e1da", "#fffaf0"), share=0.62),
 }
 for part in ("body", "wing", "tail", "hackle"):  # half of the evening tint taken out again: a white hen is white
-    PLUMAGE["white"][part] = np.clip(PLUMAGE["white"][part] * np.array([0.975, 1.0, 1.045]) - np.array([3, 1, 0]), 0, 255)
+    for look in ("white", "collar"):
+        PLUMAGE[look][part] = np.clip(PLUMAGE[look][part] * np.array([0.975, 1.0, 1.045]) - np.array([3, 1, 0]), 0, 255)
 # which way the feathers lie: (x, y, degrees; 90 is down, 180 towards the tail)
 LIE = [(76, 32, 92), (66, 32, 108), (57, 34, 128), (44, 44, 172), (28, 46, 188), (80, 50, 108),
        (72, 64, 138), (54, 72, 160), (26, 62, 172), (40, 70, 160)]
@@ -120,7 +173,7 @@ class Bird:
     def shade(self, mask, amount):
         self.v[mask] += amount
 
-    def feather(self, x, y, deg, length, width, mat, lit, clip=None, point=0.55, rim=0.17, shaft=0.0, lace=None):
+    def feather(self, x, y, deg, length, width, mat, lit, clip=None, point=0.55, rim=0.17, shaft=0.0, tip=None, bars=None):
         """One feather from (x, y): a tongue with a shaded lower edge and a lighter upper one."""
         a = np.deg2rad(deg)
         u = (XX - x) * np.cos(a) + (YY - y) * np.sin(a)
@@ -142,8 +195,11 @@ class Bird:
             self.v[m & (np.abs(v) < 0.55) & (u < length * 0.85)] += shaft
         self.v[edge & low] -= rim
         self.v[edge & ~low] += rim * 0.35
-        if lace is not None:
-            self.m[edge] = lace
+        if tip is not None:
+            self.m[m & (u > length * 0.6) & ~(edge & low)] = tip
+        if bars is not None:  # two dark stripes across the feather
+            q = u / length
+            self.m[m & (((q > 0.34) & (q < 0.56)) | (q > 0.8))] = bars
         return m
 
     def dot(self, x, y, colour, w=1, h=1):
@@ -197,13 +253,21 @@ def close_hen(colour, breath=0.0, tilt=0.0, nod=(0, 0), eye=1.0, fluff=0.0):
         for tx, ty in ((x + 9, y - 2), (x + 7, y + 1), (x - 7, y)):  # claws
             b.dot(tx, ty, "#5a4038")
 
+    # patterns: white tips on some of the feathers, or dark stripes. Always on the same feathers, however she moves.
+    tips = b.mat(ramp(*P["tips"])) if "tips" in P else None
+    bars = b.mat(ramp(*P["bars"])) if "bars" in P else None
+    lucky = np.random.default_rng(11)
+
+    def tip():
+        return tips if tips is not None and lucky.random() < P["share"] else None
+
     # tail: a fan of long feathers, the lowest at the back
     tail = b.mat(P["tail"])
     fan = [(-162, 27, 8), (-154, 31, 8.5), (-146, 34, 9), (-138, 36, 9), (-130, 36, 9), (-122, 34, 8.5), (-114, 30, 8)]
     for i, (deg, length, wide) in enumerate(fan):
         x, y = body(31 + i * 0.5, 49 - i * 0.4)
         wob = fluff * (i - 3) * 1.6
-        b.feather(x, y, deg + wob, length * (1 + 0.02 * breath), wide, tail, 0.46 + 0.04 * i, point=0.72, rim=0.26, shaft=0.10)
+        b.feather(x, y, deg + wob, length * (1 + 0.02 * breath), wide, tail, 0.46 + 0.04 * i, point=0.72, rim=0.26, shaft=0.10, bars=bars)
 
     # thighs: fluffy, just below the belly
     skin = b.mat(P["body"])
@@ -236,11 +300,12 @@ def close_hen(colour, breath=0.0, tilt=0.0, nod=(0, 0), eye=1.0, fluff=0.0):
         deg = np.rad2deg(np.arctan2((w * np.sin(a)).sum(), (w * np.cos(a)).sum()))
         far = min(1, np.hypot(x - 68, y - 20) / 40)
         fx, fy = body(x, y)
+        white = tip()
         if y < 30 or not rest[int(y), [int(x), min(W - 1, int(x) + 4)]].all():
             continue
         size = 1 + 0.12 * fluff
         b.feather(fx, fy, deg + j * (5 + 9 * fluff), (6.5 + 4 * far) * size, (5.5 + 3.4 * far) * size, skin,
-                  lit + j * 0.025, mask if fluff < 0.5 else None, rim=0.25)
+                  lit + j * 0.025, mask if fluff < 0.5 else None, rim=0.25, tip=white, bars=bars)
 
     # wing: long quills folded back, two rows of coverts, small scallops at the shoulder
     wing_line = [(66, 47), (60, 43), (48, 44), (34, 47), (22, 52), (17, 57), (28, 61), (42, 66), (55, 66), (64, 60), (68, 53)]
@@ -253,14 +318,14 @@ def close_hen(colour, breath=0.0, tilt=0.0, nod=(0, 0), eye=1.0, fluff=0.0):
     b.fill(wm, wing, wl)
     for i in range(8):  # flight feathers, the lowest first
         fx, fy = body(58 - i * 1.2, 63.5 - i * 2.25)
-        b.feather(fx, fy, 181 - i * 1.6 + (3 - i) * fluff, 34 + min(i, 4) * 1.6, 5.4, wing, wl + 0.012 * i, None if i in (3, 4, 5) else wm, point=0.8, rim=0.3, shaft=0.07)
+        b.feather(fx, fy, 181 - i * 1.6 + (3 - i) * fluff, 34 + min(i, 4) * 1.6, 5.4, wing, wl + 0.012 * i, None if i in (3, 4, 5) else wm, point=0.8, rim=0.3, shaft=0.07, bars=bars)
     for i in range(6):  # great coverts
         fx, fy = body(62 - i * 1.6 - (i % 2) * 4, 63 - i * 3.2)
-        b.feather(fx, fy, 178, 17, 5.6, wing, wl + 0.02, wm, rim=0.24, shaft=0.05)
+        b.feather(fx, fy, 178, 17, 5.6, wing, wl + 0.02, wm, rim=0.24, shaft=0.05, tip=tip(), bars=bars)
     for col in range(5):  # small coverts
         for i in range(6):
             fx, fy = body(53 + col * 3.6 - i * 0.7, 63.5 - i * 3.5 - (col % 2) * 1.7)
-            b.feather(fx, fy, 172 - col * 3, 7.5 - col * 0.4, 5.2 - col * 0.2, wing, wl + 0.05, wm, rim=0.18)
+            b.feather(fx, fy, 172 - col * 3, 7.5 - col * 0.4, 5.2 - col * 0.2, wing, wl + 0.05, wm, rim=0.18, tip=tip(), bars=bars)
     # hackles: narrow neck feathers that fall over the shoulders
     hack = b.mat(P["hackle"])
     hm = area(curve(at(body, [(61, 15), (56, 28), (49, 38), (45, 44), (52, 49), (62, 51), (72, 50), (80, 46), (78, 40), (72.5, 31), (72, 18)])))
@@ -275,7 +340,7 @@ def close_hen(colour, breath=0.0, tilt=0.0, nod=(0, 0), eye=1.0, fluff=0.0):
             fx, fy = body(x + r.uniform(-0.5, 0.5), y + 2.5 * np.sin(min(q, 1) * 3.1) + r.uniform(-0.8, 0.8))
             b.feather(fx, fy, 138 - 50 * q + row * (0.5 - q) * -2, 10.5 - row * 0.45, 3.9 + 0.5 * fluff, hack,
                       hl + r.uniform(-0.05, 0.05), mask, point=0.35, rim=0.17,
-                      shaft=-0.24 if colour == "black" else 0.05)
+                      shaft=-0.24 if colour == "black" else 0.05, bars=bars)
 
     # head
     skull = b.shape(curve(at(head, [(60, 25), (59.5, 18), (63, 12.5), (69, 11), (75, 13), (78, 18), (77.5, 24), (73, 29), (66, 30)])), P["hackle"], -0.04)
@@ -315,7 +380,34 @@ SHEEN = ramp("#120e1a", "#1c1826", "#272636", "#2f3a48", "#3f6466")
 NECK = ramp("#5a3020", "#93592a", "#c88c36", "#e6b850", "#f8dc88")
 DARKTAIL = ramp("#1d141f", "#2e1e26", "#47292a", "#643c34", "#80543f")
 RUST = ramp("#4a2428", "#74382c", "#a05834", "#c67e48", "#e2a468")
-SMALL = {"white": (WHITE, WHITE, WHITE), "brown": (BRN, DARKTAIL, RUST), "black": (SHEEN, SHEEN, NECK)}
+GOLD = ramp("#8a5a2a", "#b8802f", "#dba440", "#f0c25c", "#fbdf8e")
+SLATE = ramp("#3a3b4e", "#565c72", "#7a849a", "#9ba8ba", "#c2cdd8")
+SLATE2 = ramp("#2a2a3b", "#3e4155", "#565d73", "#707a90", "#929db0")
+FOX = ramp("#46202a", "#6c2e28", "#94452c", "#b8623a", "#d68a58")
+STRIPE = ramp("#6e6a7a", "#9a97a3", "#bfbcc2", "#dcd9d9", "#f4f2ec")
+CHEST = ramp("#30121d", "#4c1a20", "#6e2824", "#8e3a2a", "#b05a40")
+CHEST2 = ramp("#4c1a20", "#742a24", "#9c402a", "#c05e38", "#dc8a58")
+INKY = ramp("#17131f", "#23202d", "#322f3c", "#454350", "#62636f")
+SNOW = ramp("#cfc6cc", "#e6ddd8", "#f6eee2", "#fffaf0")
+# body, tail, neck
+SMALL = {"white": (WHITE, WHITE, WHITE), "brown": (BRN, DARKTAIL, RUST), "black": (SHEEN, SHEEN, NECK),
+         "golden": (GOLD, GOLD, GOLD), "grey": (SLATE, SLATE2, SLATE2), "flowery": (FOX, INKY, FOX),
+         "collar": (WHITE, SHEEN, INKY), "striped": (STRIPE, STRIPE, STRIPE), "chestnut": (CHEST, SHEEN, CHEST2),
+         "dotted": (INKY, INKY, INKY)}
+
+
+def pattern(colour, x, y):
+    """White dots or dark stripes on a small hen whose body is at (x, y)."""
+    if colour in ("flowery", "dotted"):
+        def dots(X, Y):
+            i, j = np.floor(X - x), np.floor(Y - y)
+            return (j % 2 == 0) & ((i + j) % 4 == 0) & (j > 4)
+        return [(SNOW, dots)]
+    if colour == "striped":
+        return [(INKY, lambda X, Y: np.floor(Y - y + np.floor((X - x) / 3)) % 3 == 0)]
+    return None
+
+
 LEG, LEG2, RED, BEAK, INK = "#d9912f", "#a86c2a", "#d8453a", "#f0b040", "#160d12"
 
 
@@ -326,19 +418,19 @@ def hen(colour, head=(0, 0), down=0, up=0, feet=((7, 0), (9, 0)), eye=1, wing=No
     s = Sp(28, 26)
     x, y = 7, 9 - up + (3 if sit else 0)
     hx, hy = 11.6 + head[0], 4.4 + head[1]
-    tilt = down * 9
+    tilt, look = down * 9, dict(tex=pattern(colour, x, y))
     if wing == 1:
         s.e(x + 7.2, y + 2.4, -2, 1.8, 4.6, 1.2, np.array(R) * 0.8, rot=-16)
-    s.e(x + 3 - down * 0.4 - 0.6 * sit, y + 6 - down * 0.9, 0, 3.4, 2.2, 1.5, T, rot=48 + tail - (8 if sit else 0))
+    s.e(x + 3 - down * 0.4 - 0.6 * sit, y + 6 - down * 0.9, 0, 3.4, 2.2, 1.5, T, rot=48 + tail - (8 if sit else 0), **(look if colour == "striped" else {}))
     if colour != "white":
         s.e(x + 2.2 - down * 0.4, y + 4.6 - down * 0.9, 0.2, 2, 1.3, 1.5, T, rot=62 + tail - (8 if sit else 0))
-    s.e(x + 7.6, y + 9 - (0.6 if sit else 0), 0, 4.8 + puff, 3.8 + puff * 0.6, 3.6, R, rot=tilt)
+    s.e(x + 7.6, y + 9 - (0.6 if sit else 0), 0, 4.8 + puff, 3.8 + puff * 0.6, 3.6, R, rot=tilt, **look)
     if wing is None:
-        s.e(x + 6.6, y + 9 - down * 0.2, 2.8, 2.9, 2, 1, np.array(R) * (0.88 if colour != "black" else 1.1), rot=tilt)
-    s.cap([(x + 10.4 + min(down, 1) * 0.8, y + 7.6 + down * 0.4, 1, 2.3 + puff * 0.3), (x + hx, y + hy, 1, 1.7)], N)
+        s.e(x + 6.6, y + 9 - down * 0.2, 2.8, 2.9, 2, 1, np.array(R) * (0.88 if colour not in ("black", "dotted") else 1.1), rot=tilt, **look)
+    s.cap([(x + 10.4 + min(down, 1) * 0.8, y + 7.6 + down * 0.4, 1, 2.3 + puff * 0.3), (x + hx, y + hy, 1, 1.7)], N, **(look if colour == "striped" else {}))
     if wing is not None:
         a, b, c, d, rot = [(4.6, 7.0, 4.3, 1.9, 18), (4.4, 3.4, 2.3, 5.2, -38), (5.4, 10.6, 3.9, 2.0, -38)][wing]
-        s.e(x + a, y + b, 5, c, d, 1.4, np.array(R) * 0.94, rot=rot)
+        s.e(x + a, y + b, 5, c, d, 1.4, np.array(R) * 0.94, rot=rot, **look)
         for i in range(3):  # the tips of the quills
             q = [(1 + i, 5 + i), (i * 1.3, 1 - i), (2 + i, 12 + (i > 0))][wing]
             s.px(x + q[0], y + q[1], "#%02x%02x%02x" % tuple(np.array(R)[1].astype(int)))

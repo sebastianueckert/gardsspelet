@@ -1,10 +1,10 @@
 import {
   ANIMALS, APPLES, CART_SECONDS, CROPS, DRY, FIRST_CROP_SECONDS, FULL_TRUST_BONUS_EVERY, FULL_WINTER_FROM_YEAR, GOODS, GROWTH,
-  HARVEST_EXTRA, HEN_COLOURS, HOUSES, INDOOR_WORK, MARKETS, MAX_TRUST, PET_REST,
+  HARVEST_EXTRA, HEN_COLOURS, HOUSES, INDOOR_WORK, MARKETS, MAX_TRUST, PET_REST, ROUND_JOIN,
   SEASONS, SEASON_SECONDS, SHOP, STALL_BONUS, STORAGE_BASE, TRUST_FEED, TRUST_PER_HEART, TRUST_PET, WATER_BONUS, WINTER_PET,
   type HouseStep, type Season,
 } from '../data/balance';
-import { placeProblem, sizeOf, standing } from './grid';
+import { hasLand, placeProblem, sizeOf, standing } from './grid';
 import { newThing, type Animal, type GameState, type Thing } from './state';
 
 /** Things worth showing on the screen. The rules never draw anything themselves. */
@@ -61,6 +61,7 @@ export const houseStep = (t: Thing): HouseStep | undefined => HOUSES[t.kind]?.[(
 /** How many animals have a place in this kind of house. */
 export const places = (g: GameState, home: string) => g.things.reduce((n, t) => n + (t.kind === home ? houseStep(t)?.room ?? 0 : 0), 0);
 export const living = (g: GameState, home: string) => g.animals.filter((a) => ANIMALS[a.kind]?.home === home).length;
+export const freePlaces = (g: GameState, home: string) => Math.max(0, places(g, home) - living(g, home));
 
 export const capacity = (g: GameState) => places(g, 'barn') || STORAGE_BASE;
 export const room = (g: GameState, good: string) => Math.max(0, capacity(g) - (g.stock[good] ?? 0));
@@ -170,6 +171,16 @@ export function workAt(g: GameState, t: Thing, seed: string | null): GameEvent[]
   return t.kind === 'appletree' ? pickApples(g, t.id) : workHome(g, t.id);
 }
 
+/**
+ * How long an animal that is fed now needs. If the others have eaten not long ago, it is ready together with them,
+ * so that one tap is enough for all of them and not one for each.
+ */
+function joinRound(g: GameState, kind: string): number {
+  const { seconds } = ANIMALS[kind];
+  const others = Math.max(0, ...g.animals.filter((a) => a.kind === kind).map((a) => a.left ?? 0));
+  return others >= seconds * ROUND_JOIN ? others : seconds;
+}
+
 /** Collects from every animal of the house and feeds the hungry ones. */
 export function workHome(g: GameState, id: number): GameEvent[] {
   const home = g.things.find((t) => t.id === id);
@@ -193,7 +204,7 @@ export function workHome(g: GameState, id: number): GameEvent[] {
     if (a.left === null) {
       if ((g.stock[k.feed] ?? 0) >= k.feedAmount) {
         g.stock[k.feed] -= k.feedAmount;
-        a.left = k.seconds;
+        a.left = joinRound(g, a.kind);
         a.trust += TRUST_FEED;
         fed++;
       } else hungry = true;
@@ -240,30 +251,31 @@ export function sell(g: GameState, load: Record<string, number>): boolean {
   return true;
 }
 
-/** 'full' means that there is no place for another animal. */
+/** 'full' means that there is no room for another one: no place in the house, or no free land. */
 export type ShopStatus = 'ready' | 'poor' | 'later' | 'locked' | 'soldout' | 'full';
 export function shopStatus(g: GameState, item: string): ShopStatus {
-  const s = SHOP[item];
-  if (s.gives.kind === 'animal') {
-    const home = ANIMALS[s.gives.id].home;
-    if (living(g, home) >= places(g, home)) return 'full';
-  } else if ((g.bought[item] ?? 0) >= s.costs.length) return 'soldout';
-  if (seasonIndex(g) < s.fromSeason) return 'later';
-  if (Object.entries(s.needs).some(([k, v]) => (g.made[k] ?? 0) < v)) return 'locked';
-  return g.coins >= shopPrice(g, item) ? 'ready' : 'poor';
+  const { gives, many, fromSeason, needs } = SHOP[item];
+  if (!many && has(g, item)) return 'soldout';
+  if (gives.kind === 'animal' && !freePlaces(g, ANIMALS[gives.id].home)) return 'full';
+  if (seasonIndex(g) < fromSeason) return 'later';
+  if (Object.entries(needs).some(([k, v]) => (g.made[k] ?? 0) < v)) return 'locked';
+  if (many && gives.kind === 'building' && !hasLand(g, gives.id)) return 'full';
+  return g.coins >= SHOP[item].cost ? 'ready' : 'poor';
 }
-export const shopPrice = (g: GameState, item: string) => {
-  const { costs, gives } = SHOP[item], n = g.bought[item] ?? 0;
-  return costs[gives.kind === 'animal' ? Math.min(n, costs.length - 1) : n] ?? 0;
-};
 
 /** Whoever stands where something has just been put steps aside. */
 const stepAside = (g: GameState) => { for (const f of g.farmers) Object.assign(f, standing(g.things, f)); };
 
+/** The next hen gets the look that the fewest hens have. */
+export function nextColour(g: GameState): string {
+  const count = (c: string) => g.animals.filter((a) => a.colour === c).length;
+  return HEN_COLOURS.reduce<string>((best, c) => (count(c) < count(best) ? c : best), HEN_COLOURS[0]);
+}
+
 /** Buys an item. Buildings need the place where they should stand. */
 export function buy(g: GameState, item: string, at?: { x: number; y: number }): Thing | Animal | true | null {
   if (shopStatus(g, item) !== 'ready') return null;
-  const gives = SHOP[item].gives, cost = shopPrice(g, item);
+  const gives = SHOP[item].gives, cost = SHOP[item].cost;
   let result: Thing | Animal | true = true;
   if (gives.kind === 'building') {
     if (!at || placeProblem(g, gives.id, at.x, at.y)) return null;
@@ -272,9 +284,8 @@ export function buy(g: GameState, item: string, at?: { x: number; y: number }): 
     stepAside(g);
     result = t;
   } else if (gives.kind === 'animal') {
-    const n = g.animals.filter((a) => a.kind === gives.id).length;
     const a: Animal = {
-      id: g.nextId++, kind: gives.id, colour: HEN_COLOURS[n % HEN_COLOURS.length], name: '',
+      id: g.nextId++, kind: gives.id, colour: nextColour(g), name: '',
       trust: 0, petRest: 0, left: null, collected: 0,
     };
     g.animals.push(a);

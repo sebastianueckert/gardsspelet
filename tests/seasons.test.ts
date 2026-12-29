@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { newGame, type GameState } from '../src/core/state';
 import { applesReady, buy, fieldsRest, growth, jobAt, pet, pickApples, plotJob, price, sell, specialDays, tick, workPlot, type GameEvent } from '../src/core/rules';
-import { INDOOR_WORK, MARKETS, SEASON_SECONDS as S } from '../src/data/balance';
+import { APPLES, INDOOR_WORK, MARKETS, STORAGE_BASE, SEASON_SECONDS as S } from '../src/data/balance';
 import { sv } from '../src/data/sv';
 
 const SPRING = 0, SUMMER = S, AUTUMN = 2 * S, WINTER = 3 * S, YEAR = 4 * S;
@@ -16,7 +16,7 @@ describe('growing', () => {
     expect(growth(at(SUMMER), flower)).toBe(1.25);
   });
   it('gives extra wheat and carrots in autumn only', () => {
-    for (const [time, kind, n] of [[SUMMER, 'wheat', 2], [AUTUMN, 'wheat', 3], [AUTUMN, 'carrot', 3], [AUTUMN, 'flower', 2]] as const) {
+    for (const [time, kind, n] of [[SUMMER, 'wheat', 5], [AUTUMN, 'wheat', 7], [AUTUMN, 'carrot', 7], [AUTUMN, 'flower', 5]] as const) {
       const g = at(time);
       workPlot(g, sown(g, kind, 0).id, null);
       expect(g.stock[kind]).toBe(n);
@@ -74,16 +74,16 @@ describe('apples', () => {
     const g = at(AUTUMN), tree = g.things.find((t) => t.kind === 'appletree')!;
     expect(jobAt(g, tree)).toBe('harvest');
     pickApples(g, tree.id);
-    expect(g.stock.apple).toBe(4);
+    expect(g.stock.apple).toBe(APPLES.yield);
     expect(pickApples(g, tree.id)).toEqual([]);
-    tick(g, 75);
+    tick(g, APPLES.seconds);
     expect(applesReady(g, tree)).toBe(true);
     tick(g, S);
     expect(jobAt(g, tree)).toBeNull();
   });
   it('stay on the tree when the storage is full', () => {
     const g = at(AUTUMN), tree = g.things.find((t) => t.kind === 'appletree')!;
-    g.stock.apple = 38;
+    g.stock.apple = STORAGE_BASE - APPLES.yield + 1;
     expect(pickApples(g, tree.id)).toEqual([{ type: 'full', good: 'apple' }]);
     expect(applesReady(g, tree)).toBe(true);
   });

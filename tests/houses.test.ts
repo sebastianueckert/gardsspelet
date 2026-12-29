@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { newGame, type GameState, type Thing } from '../src/core/state';
-import { buy, capacity, houseStatus, houseStep, improve, living, move, places, shopPrice, shopStatus, tick, workHome } from '../src/core/rules';
+import { buy, capacity, houseStatus, freePlaces, houseStep, improve, living, move, places, shopStatus, tick, workHome } from '../src/core/rules';
 import { findPath, growSpot, placeProblem, sizeOf, thingAt, workSpots } from '../src/core/grid';
-import { BUILDINGS, HOUSES } from '../src/data/balance';
+import { BUILDINGS, HOUSES, SHOP } from '../src/data/balance';
 import { sv } from '../src/data/sv';
 
 const rich = (): GameState => Object.assign(newGame(), { coins: 99999, time: 900, made: { wheat: 999, egg: 999, carrot: 999 }, stock: { wheat: 40 } });
@@ -39,10 +39,20 @@ describe('the henhouse', () => {
       while (buy(g, 'hen'));
       expect(living(g, 'henhouse')).toBe(room);
       expect(shopStatus(g, 'hen')).toBe('full');
-      if (room < 10) { expect(grow(g, t)).toBe(true); finish(g, t); expect(shopPrice(g, 'hen')).toBe(130); }
+      if (room < 10) { expect(grow(g, t)).toBe(true); finish(g, t); }
     }
     expect(houseStatus(g, t)).toBe('done');
     expect(improve(g, t.id, t)).toBe(false);
+  });
+  it('takes the same price for every hen, and each gets her own look', () => {
+    const g = rich(), t = home(g);
+    for (let n = 0; n < 10; n++) {
+      if (!freePlaces(g, 'henhouse')) { grow(g, t); finish(g, t); }
+      const coins = g.coins;
+      expect(buy(g, 'hen')).not.toBeNull();
+      expect(coins - g.coins).toBe(SHOP.hen.cost);
+    }
+    expect(new Set(g.animals.map((a) => a.colour)).size).toBe(10);
   });
   it('costs coins once and is ready after a while, and the hens lay meanwhile', () => {
     const g = rich(), t = home(g), step = HOUSES.henhouse[1];
@@ -57,7 +67,7 @@ describe('the henhouse', () => {
     expect(tick(g, 1)).toEqual([{ type: 'built', thing: t.id }]);
     expect(t.building).toBeNull();
     expect(tick(g, 1)).toEqual([]);
-    tick(g, 40);
+    tick(g, 100);
     expect(workHome(g, t.id)[0]).toMatchObject({ type: 'gain', good: 'egg' });
   });
   it('waits for eggs and coins', () => {
@@ -108,7 +118,7 @@ describe('growing', () => {
 
 it('the barn holds more with every step, never less while building', () => {
   const g = rich();
-  expect(capacity(g)).toBe(40);
+  expect(capacity(g)).toBe(60);
   const barn = buy(g, 'barn', { x: 24, y: 6 }) as Thing;
   for (const [now, next] of [[150, 300], [300, 600]]) {
     expect(capacity(g)).toBe(now);

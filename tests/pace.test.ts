@@ -1,0 +1,79 @@
+import { expect, it } from 'vitest';
+import { newGame } from '../src/core/state';
+import { applesReady, buy, houseStatus, improve, nextStep, pickApples, price, room, sell, shopStatus, tick, workHome, workPlot } from '../src/core/rules';
+import { growSpot, suggestSpot } from '../src/core/grid';
+import { ANIMALS, SHOP } from '../src/data/balance';
+
+const YEAR = 1200;
+
+/**
+ * A player on the real rules, who does everything soon after it is ready and always buys the cheapest thing.
+ * Work is done when half of the fields or all the hens are ready, or after a few seconds.
+ * `jobs` counts strokes over the fields, taps and trips to the market, but not shopping.
+ */
+function play(years: number, fields: number, water: boolean) {
+  const PATIENCE = 8;
+  const g = newGame(), bought: [number, string][] = [], earned: number[] = [], jobs: number[] = [];
+  let hensSince = Infinity, fieldsSince = Infinity;
+  const spot = (kind: string) => suggestSpot(g, kind, { x: 22, y: 13 });
+  while (g.time < years * YEAR - 0.5) {
+    const year = Math.floor(g.time / YEAR);
+    const open = (s: string) => s === 'ready' || s === 'poor';
+    const wishes = [
+      ...Object.keys(SHOP).filter((i) => open(shopStatus(g, i)) && !(i === 'plot' && (g.bought.plot ?? 0) >= fields))
+        .map((i) => ({ name: i, cost: SHOP[i].cost, get: () => { const { kind, id } = SHOP[i].gives as { kind: string; id: string }; return buy(g, i, kind === 'building' ? spot(id) : undefined); } })),
+      ...g.things.filter((t) => open(houseStatus(g, t))).map((t) => ({ name: `${t.kind}.${t.level! + 1}`, cost: nextStep(t)!.cost, get: () => improve(g, t.id, growSpot(g, t, t.level! + 1) ?? suggestSpot(g, t.kind, t, t.id, t.level! + 1)) })),
+    ].sort((a, b) => a.cost - b.cost);
+    const wish = wishes[0];
+
+    const work = (): number => {
+      const hungry = g.animals.filter((a) => a.left === 0 || (a.left === null && (g.stock.wheat ?? 0) >= ANIMALS[a.kind].feedAmount)).length;
+      hensSince = hungry ? Math.min(hensSince, g.time) : Infinity;
+      if (hungry && (hungry === g.animals.length || g.time - hensSince >= PATIENCE)
+        && workHome(g, g.things.find((t) => t.kind === 'henhouse')!.id).some((e) => e.type === 'gain' || e.type === 'fed')) return 2;
+      for (const t of g.things) if (t.kind === 'appletree' && applesReady(g, t) && pickApples(g, t.id)[0].type === 'gain') return 2;
+      const all = g.things.filter((t) => t.kind === 'plot'), ripe = all.filter((p) => !p.crop || p.crop.left === 0);
+      fieldsSince = ripe.length ? Math.min(fieldsSince, g.time) : Infinity;
+      if (ripe.length * 2 >= all.length || g.time - fieldsSince >= PATIENCE) {
+        const seed = (n: number) => (g.bought.carrots && n % 4 === 1 ? 'carrot' : g.bought.flowers && n % 4 === 3 ? 'flower' : null);
+        const done = ripe.filter((p) => workPlot(g, p.id, seed(all.indexOf(p))).some((e) => e.type !== 'full')).length;
+        if (done) return 1.5 + done / 2;
+      }
+      const dry = water ? all.filter((p) => p.crop && p.crop.left > 10 && !p.crop.watered) : [];
+      for (const p of dry) workPlot(g, p.id, null);
+      if (dry.length) return 1.5 + dry.length / 2;
+      const feed = g.animals.reduce((n, a) => n + 2 * ANIMALS[a.kind].feedAmount, 0);
+      const load: Record<string, number> = { ...g.stock, wheat: Math.max(0, (g.stock.wheat ?? 0) - Math.max(8, feed)) };
+      const value = Object.keys(load).reduce((n, k) => n + load[k] * price(g, k), 0);
+      const full = Object.keys(load).some((k) => load[k] > 0 && room(g, k) < 12);
+      return value > 0 && (full || g.time < 200 || value >= (wish ? wish.cost - g.coins : 300)) && sell(g, load) ? 3 : 0;
+    };
+
+    let seconds = 1;
+    if (wish && wish.cost <= g.coins && wish.get()) { bought.push([g.time, wish.name]); seconds = 5; }
+    else { const t = work(); if (t) { seconds = t; jobs[year] = (jobs[year] ?? 0) + 1; } }
+    const before = g.earned;
+    tick(g, seconds);
+    earned[year] = (earned[year] ?? 0) + g.earned - before;
+  }
+  const at = (item: string) => bought.find((b) => b[1] === item)?.[0] ?? Infinity;
+  const wait = Math.max(...bought.slice(1).map((b, i) => b[0] - bought[i][0]));
+  return { g, at, bought, earned, wait, perMinute: jobs.map((n) => n / (YEAR / 60)) };
+}
+
+for (const [name, fields, water] of [['a usual farm', 8, false], ['a farm that is watered too', 8, true], ['a farm with many fields', 24, false]] as const)
+  it(`${name} is calm, and there is always something to look forward to`, () => {
+    const p = play(2, fields, water);
+    if (process.env.PACE) console.log(name, p.earned, p.perMinute, `wait ${p.wait}`, p.bought.map((b) => `${b[1]}@${(b[0] / 60).toFixed(1)}`).join(' '));
+    // Before version 0.5.0 it was 7-8 jobs a minute, or 11-13 with watering, and that was too much.
+    expect(p.perMinute[0]).toBeLessThan(water ? 10 : 6.5);
+    expect(p.perMinute[1]).toBeLessThan(water ? 7 : 5);
+    // Quick progress in the beginning.
+    expect(p.bought[0][0]).toBeLessThan(90);
+    expect(p.bought[4][0]).toBeLessThan(360);
+    expect(p.at('barn')).toBeLessThan(YEAR);
+    expect(p.wait).toBeLessThan(420);
+    expect(p.earned[0]).toBeGreaterThan(2000);
+    expect(p.earned[0]).toBeLessThan(3600);
+    expect(p.g.animals).toHaveLength(10);
+  });
