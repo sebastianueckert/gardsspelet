@@ -1,6 +1,6 @@
 import {
   ANIMALS, ANIMAL_PRICES, APPLES, BROOD, CART_SECONDS, CROPS, DRY, FEED_ROUNDS, FIELD_JOIN, FIRST_CROP_SECONDS, FIRST_EGGS, FULL_TRUST_BONUS_EVERY, FULL_WINTER_FROM_YEAR, GOODS, GROWTH,
-  HARVEST_EXTRA, HEN_COLOURS, homeOf, HOUSES, INDOOR_WORK, KEEP_FEED_ROUNDS, MARKETS, MAX_TRUST, MILL, MIX, NEARLY_FULL, NEST_ROUNDS, PET_REST, ROUND_JOIN,
+  HARVEST_EXTRA, HEN_COLOURS, homeOf, HOUSES, INDOOR_WORK, KEEP_FEED_ROUNDS, MARKETS, MAX_TRUST, MILL, MIX, NEARLY_FULL, NEST_ROUNDS, OVEN, PET_REST, RECIPES, ROUND_JOIN,
   SALES, SEASONS, SEASON_SECONDS, SEED_DRILL, SEED_KEPT, SHOP, STALL_CALLS, STORAGE_BASE, TRUST_FEED, TRUST_PER_HEART, TRUST_PET, WATER_BONUS, WINTER_PET, WISHES,
   type HouseStep, type Sales, type Season,
 } from '../data/balance';
@@ -32,6 +32,10 @@ export type GameEvent =
   | { type: 'coins'; amount: number; thing: number }
   /** A girl has poured wheat into the mill. `first` is the very first time. */
   | { type: 'milling'; thing: number; amount: number; first: boolean }
+  /** A girl has filled the oven. `first` is the very first time. */
+  | { type: 'baking'; thing: number; good: string; amount: number; first: boolean }
+  /** Something new can be baked from now on. */
+  | { type: 'recipe'; thing: number; good: string }
   /** A girl has put goods out at the stall. */
   | { type: 'stocked'; thing: number; good: string; amount: number }
   /** A neighbour has been at the stall. Without goods they just wave. */
@@ -181,6 +185,11 @@ export function tick(g: GameState, dt: number, dice: () => number = Math.random)
     mill.left -= dt;
     while (mill.left <= 0 && mill.wheat) { mill.wheat--; mill.flour++; mill.left += MILL.seconds; }
     if (!mill.wheat) mill.left = MILL.seconds;
+  }
+  for (const { oven } of g.things) if (oven?.dough) {
+    oven.left -= dt;
+    while (oven.left <= 0 && oven.dough) { oven.dough--; oven.ready++; oven.left += OVEN.seconds; }
+    if (!oven.dough) oven.left = OVEN.seconds;
   }
   for (const t of g.things) if (t.shop) {
     t.shop.next -= dt;
@@ -356,6 +365,7 @@ export function jobAt(g: GameState, t: Thing): 'sow' | 'water' | 'harvest' | 'co
   if (t.kind === 'appletree') return applesReady(g, t) ? 'harvest' : null;
   if (t.shop) return stallJob(g, t) ? 'stock' : null;
   if (t.mill) return millJob(g, t) ? 'stock' : null;
+  if (t.oven) return ovenJob(g, t) ? 'stock' : null;
   if (t.kind === 'trough') return troughFill(g) > 0 ? 'feed' : null;
   return toFetch(g, t.kind) || (troughCalls(g) && troughFill(g) > 0) ? 'collect' : null;
 }
@@ -363,6 +373,7 @@ export function workAt(g: GameState, t: Thing, seed: string | null): GameEvent[]
   if (t.kind === 'plot') return workPlot(g, t.id, seed);
   if (t.shop) return workStall(g, t.id);
   if (t.mill) return workMill(g, t.id);
+  if (t.oven) return workOven(g, t.id);
   if (t.kind === 'trough') return fillTrough(g);
   return t.kind === 'appletree' ? pickApples(g, t.id) : workHome(g, t.id);
 }
@@ -513,7 +524,7 @@ export function sell(g: GameState, load: Record<string, number>): GameEvent[] | 
 export const salesOf = (t: Thing): Sales => SALES[(t.level ?? 1) - (t.building ? 2 : 1)];
 /** What a neighbour pays for one of these today. */
 export const stallPrice = (g: GameState, t: Thing, good: string) => Math.round(price(g, good) * salesOf(t).pays);
-/** How many of a good may leave the storage for the stall or the mill: the animals' feed and the wheat to sow stay at home. */
+/** How many of a good may leave the storage for the stall, the mill or the oven: the animals' feed and the wheat to sow stay at home. */
 function spare(g: GameState, good: string): number {
   return Math.max(0, (g.stock[good] ?? 0) - feedNeeded(g, good, feedRounds(g)) - (CROPS[good]?.ownSeed ? seedReserve(g) : 0));
 }
@@ -599,6 +610,56 @@ export function workMill(g: GameState, id: number): GameEvent[] {
   return ev;
 }
 
+// --- the oven --------------------------------------------------------------------
+/** What can be baked by now, in the order of RECIPES. */
+export const recipes = (g: GameState) => Object.keys(RECIPES).filter((k) => Object.entries(RECIPES[k].needs).every(([good, n]) => (g.made[good] ?? 0) >= n));
+/** How much of a good may go into the oven. What a neighbour has wished for stays at home. */
+export const forBaking = (g: GameState, good: string) =>
+  Math.max(0, spare(g, good) - g.things.reduce((n, t) => n + (t.shop?.wish?.good === good ? t.shop.wish.amount : 0), 0));
+/** How many of a kind there is room for in the oven. Different kinds are never in it together. */
+export const ovenRoom = (t: Thing, good: string) => OVEN.holds - (!t.oven!.dough ? 0 : t.oven!.kind === good ? t.oven!.dough : OVEN.holds);
+/** How many of a kind a girl would put in now. */
+export const ovenFill = (g: GameState, t: Thing, good = t.oven!.choice) =>
+  Math.min(ovenRoom(t, good), ...Object.entries(RECIPES[good].uses).map(([k, n]) => Math.floor(forBaking(g, k) / n)));
+/** Is there anything for a girl to do at the bakehouse? */
+export const ovenJob = (g: GameState, t: Thing) => t.oven!.ready > 0 || ovenFill(g, t) > 0;
+/** Is a trip to the bakehouse worth it? Only when the oven is empty: everything is ready, or there is enough at home for a good batch. */
+export function ovenCalls(g: GameState, t: Thing): string | null {
+  const { dough, ready, kind } = t.oven!;
+  if (dough) return null;
+  return ready ? kind : recipes(g).some((k) => ovenFill(g, t, k) >= OVEN.calls) ? 'flour' : null;
+}
+/** Chooses what to bake from now on. A girl fills the oven later, see workOven. */
+export function chooseRecipe(g: GameState, t: Thing, good: string): boolean {
+  if (!t.oven || !recipes(g).includes(good)) return false;
+  t.oven.choice = good;
+  return true;
+}
+
+/** One visit does it all: takes home what is ready and fills the oven again. */
+export function workOven(g: GameState, id: number): GameEvent[] {
+  const t = g.things.find((q) => q.id === id), o = t?.oven;
+  if (!t || !o) return [];
+  const ev: GameEvent[] = [], amount = Math.min(o.ready, room(g, o.kind)), known = recipes(g);
+  if (amount) {
+    o.ready -= amount;
+    add(g.made, o.kind, amount);
+    ev.push({ type: 'gain', good: o.kind, amount, thing: id }, store(g, o.kind, amount, id));
+    for (const good of recipes(g)) if (!known.includes(good)) ev.push({ type: 'recipe', thing: id, good });
+  }
+  // The rest waits on the table until there is room for it.
+  if (o.ready) return [...ev, { type: 'full', good: o.kind }];
+  const n = ovenFill(g, t);
+  if (n > 0) {
+    o.kind = o.choice;
+    o.dough += n;
+    ev.push({ type: 'baking', thing: id, good: o.kind, amount: n, first: !g.flags.baked });
+    for (const [k, each] of Object.entries(RECIPES[o.kind].uses)) ev.push(store(g, k, -n * each, id));
+    g.flags.baked = true;
+  }
+  return ev;
+}
+
 const between = ([a, b]: [number, number], dice: () => number) => a + Math.min(b - a, Math.floor(dice() * (b - a + 1)));
 
 /** A neighbour comes by, takes something and leaves coins in the box. */
@@ -613,10 +674,11 @@ function neighbour(g: GameState, t: Thing, dice: () => number): GameEvent[] {
     ev.push({ type: 'bought', thing: t.id, good, amount, coins });
   } else ev.push({ type: 'waved', thing: t.id });
   if (!s.wish && dice() < WISHES.chance) {
-    // Only what the farm can make. Apples are only wished for when they are ripe.
-    const can = WISHES.goods.filter((k) => (g.made[k] ?? 0) > 0 && (k !== APPLES.good || calendar(g).season === APPLES.season));
+    // Only what the farm can make. Apples, and cakes with apples, are only wished for when they are ripe.
+    const apples = (k: string) => k === APPLES.good || !!RECIPES[k]?.uses[APPLES.good];
+    const can = WISHES.goods.filter((k) => (g.made[k] ?? 0) > 0 && (!apples(k) || calendar(g).season === APPLES.season));
     if (can.length) {
-      const good = can[Math.min(can.length - 1, Math.floor(dice() * can.length))], amount = between(WISHES.amount, dice);
+      const good = can[Math.min(can.length - 1, Math.floor(dice() * can.length))], amount = between(WISHES.few[good] ?? WISHES.amount, dice);
       s.wish = { good, amount, coins: Math.round(amount * GOODS[good].price * WISHES.pays) };
       ev.push({ type: 'wish', thing: t.id, good, amount });
     }

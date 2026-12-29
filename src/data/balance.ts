@@ -31,17 +31,17 @@ export interface Market { season: Season; from: number; to: number; prices: Reco
 export const MARKETS: Record<string, Market> = {
   midsummer: { season: 'summer', from: 0.35, to: 0.75, prices: { flower: 12 } },
   harvest: { season: 'autumn', from: 0.5, to: 0.9, prices: { wheat: 3, carrot: 7, apple: 6 } },
-  christmas: { season: 'winter', from: 0.2, to: 0.6, prices: { wheat: 3, egg: 9, apple: 8, flour: 8 } },
+  christmas: { season: 'winter', from: 0.2, to: 0.6, prices: { wheat: 3, egg: 9, apple: 8, flour: 8, bread: 26, carrotcake: 52, applecake: 50 } },
 };
 /** Every second summer, never the first, ends with dry weather. Plots without water grow slowly then, nothing withers. */
 export const DRY = { season: 'summer' as Season, from: 0.75, to: 1, everyYears: 2, growth: 0.5 };
 
 /**
  * In a full winter the fields rest under the snow until spring. It needs work to do indoors, so it only comes
- * from this year on and when one of these shop items is owned. Add the oven and so on when they are built.
+ * from this year on and when one of these shop items is owned.
  */
 export const FULL_WINTER_FROM_YEAR = 2;
-export const INDOOR_WORK: string[] = ['mill'];
+export const INDOOR_WORK: string[] = ['mill', 'bakery'];
 
 export interface Good { price: number; icon: string }
 export const GOODS: Record<string, Good> = {
@@ -51,6 +51,9 @@ export const GOODS: Record<string, Good> = {
   egg: { price: 6, icon: 'icon.egg' },
   apple: { price: 4, icon: 'icon.apple' },
   flour: { price: 6, icon: 'icon.flour' },
+  bread: { price: 20, icon: 'icon.bread' },
+  carrotcake: { price: 40, icon: 'icon.carrotcake' },
+  applecake: { price: 38, icon: 'icon.applecake' },
 };
 
 /**
@@ -159,6 +162,7 @@ export const BUILDINGS: Record<string, Building> = {
   barn: { w: 5, h: 3, solid: true },
   stall: { w: 3, h: 2, solid: true },
   mill: { w: 3, h: 2, solid: true },
+  bakery: { w: 4, h: 2, solid: true },
   flagpole: { w: 1, h: 1, solid: true },
   appletree: { w: 1, h: 1, solid: true },
   laundry: { w: 3, h: 1, solid: true },
@@ -217,7 +221,7 @@ export interface Sales {
 export const SALES: Sales[] = [
   { kinds: 2, every: 20, takes: [3, 5], pays: 1.5 },
   { kinds: 3, every: 16, takes: [3, 5], pays: 1.6 },
-  { kinds: 6, every: 12, takes: [4, 6], pays: 1.75 },
+  { kinds: 10, every: 12, takes: [4, 6], pays: 1.75 },
 ];
 /** Seconds until the first neighbour comes to a new stall. */
 export const FIRST_NEIGHBOUR = 15;
@@ -225,7 +229,11 @@ export const FIRST_NEIGHBOUR = 15;
  * Now and then a neighbour wishes for something special. The wish waits until the girls have it, however long it takes.
  * `chance` is for each neighbour who comes, `pays` a multiple of what the village pays.
  */
-export const WISHES = { chance: 0.08, goods: ['carrot', 'flower', 'egg', 'apple', 'flour'], amount: [6, 10] as [number, number], pays: 2.5 };
+export const WISHES = {
+  chance: 0.08, goods: ['carrot', 'flower', 'egg', 'apple', 'flour', 'bread', 'carrotcake', 'applecake'], amount: [6, 10] as [number, number], pays: 2.5,
+  /** Fewer of what is worth much. */
+  few: { bread: [3, 6], carrotcake: [2, 3], applecake: [2, 3] } as Record<string, [number, number]>,
+};
 /** The stall asks for a girl when this share of the goods is left and there are this many coins, or to put out this many goods. */
 export const STALL_CALLS = { left: 0.2, coins: 400, goods: 40 };
 /** The stall leaves enough feed at home for this many rounds. */
@@ -242,6 +250,29 @@ export const MILL = {
   seconds: 2.5,
   /** An empty mill asks for wheat when there is at least this much to pour in. */
   calls: 30,
+};
+
+/**
+ * What the oven in the bakehouse can make. `uses` is for one loaf or cake, which is always worth more than what goes into
+ * it, also on market days. `needs` is lifetime production, so that the recipes come one after the other.
+ */
+export interface Recipe { uses: Record<string, number>; needs: Record<string, number> }
+export const RECIPES: Record<string, Recipe> = {
+  bread: { uses: { flour: 2 }, needs: {} },
+  carrotcake: { uses: { flour: 2, egg: 1, carrot: 1 }, needs: { bread: 20, carrot: 1 } },
+  applecake: { uses: { flour: 2, egg: 1, apple: 1 }, needs: { bread: 40, apple: 1 } },
+};
+/**
+ * The oven bakes by itself, one after the other, like the mill. A full oven takes as long as a full mill and uses half
+ * of its flour, so both are looked after on the same round. It goes on with the same recipe until another one is chosen.
+ */
+export const OVEN = {
+  /** How many loaves or cakes it is filled with. */
+  holds: 25,
+  /** Seconds for each. */
+  seconds: 10,
+  /** An empty oven asks for a girl when there is enough at home for this many. */
+  calls: 8,
 };
 
 /** The parts of the catalogue, in the order of the tabs. One without anything in it does not show. */
@@ -270,6 +301,7 @@ export const SHOP: Record<string, ShopItem> = {
   barn: { section: 'houses', cost: 250, fromSeason: 2, needs: { carrot: 10 }, gives: { kind: 'building', id: 'barn' }, icon: 'barn' },
   stall: { section: 'houses', cost: 350, fromSeason: 3, needs: { egg: 25 }, gives: { kind: 'building', id: 'stall' }, icon: 'stall' },
   mill: { section: 'houses', cost: 800, fromSeason: 4, needs: { wheat: 200 }, gives: { kind: 'building', id: 'mill' }, icon: 'mill' },
+  bakery: { section: 'houses', cost: 1000, fromSeason: 5, needs: { flour: 60 }, gives: { kind: 'building', id: 'bakery' }, icon: 'bakery' },
 };
 
 /** Shown as shadows in the catalogue, because they are not in the game yet. */

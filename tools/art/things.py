@@ -1017,9 +1017,12 @@ def farm_shop(season, raw=False):
     wall_foot(f, X + ov, X + ov + W, base, season, 43, [(X + m - 14, X + m + 14)])
     f.r(X + m - 13, base - 1, 27, 6, STONE[3]).r(X + m - 13, base - 1, 27, 1, STONE[5]).r(X + m - 13, base + 4, 27, 1, STONE[1])  # step
     for x0, x1 in ((X + ov + 2, X + m - 13), (X + m + 14, X + ov + W - 2)):
-        t = Cv(x1 - x0, 17)
-        table(t, 0, x1 - x0, 0, 17)
-        paste(f, t.im(), x0 - 1, base - 13)
+        t = Cv(x1 - x0, 29)  # a shelf at the back, and a table in front of it
+        for x in (1, (x1 - x0) // 2 - 1, x1 - x0 - 4):
+            t.r(x, 2, 3, 16, WOOD[2]).r(x, 2, 1, 16, WOOD[3])
+        t.r(0, 0, x1 - x0, 3, WOOD[4]).r(0, 0, x1 - x0, 1, "#d0ab78").r(0, 2, x1 - x0, 1, WOOD[1])
+        table(t, 0, x1 - x0, 17, 29)
+        paste(f, t.im(), x0 - 1, base - 25)
     if winter:
         icicles(f, X + 3, X + c.w - 4, PAD + 1 + yw + 3, 9, 6)
         paste(f, lantern(), X + m - 24, base - 8)
@@ -1034,7 +1037,7 @@ def farm_shop(season, raw=False):
 WARES = {
     1: [(-23, -27), (3, -27), (26, -27)],
     2: [(-28, -17), (-7, -17), (14, -17), (32, -17)],
-    3: [(-56, -14), (-39, -14), (21, -14), (34, -14), (46, -14), (57, -14), (-22, -14)],
+    3: [(-56, -9), (-39, -9), (22, -9), (39, -9), (55, -9), (-48, -26), (-28, -26), (22, -26), (39, -26), (55, -26), (-22, -9)],
 }
 
 
@@ -1070,6 +1073,25 @@ def ware(good, n):
         for x, y in (((3, 5),), ((0, 5), (6, 5)), ((3, 0), (0, 5), (6, 5)))[n - 1]:
             paste(c, small, x, y)
         return c.im(None)
+    if good == "bread":
+        c = Cv(20, 17)
+        for x, y in (((4, 10),), ((0, 10), (8, 10)), ((0, 10), (8, 10), (4, 4)))[n - 1]:
+            c.r(x + 1, y, 9, 6, "#c98440").r(x, y + 1, 11, 4, "#c98440").r(x + 1, y, 8, 2, "#e6ae62").r(x + 1, y + 5, 9, 1, "#8f5228")
+            for k in (2, 5, 8):
+                c.r(x + k, y + 1, 1, 3, "#f7d596")
+        return c.im()
+    if good in ("carrotcake", "applecake"):
+        c, carrot = Cv(18, 19), good == "carrotcake"
+        for y in (13, 7, 1)[:n]:
+            side, top = ("#a85c2c", "#fff6e4") if carrot else ("#c98a44", "#f3c870")
+            c.r(0, y + 4, 18, 1, "#dce8ee").r(3, y + 5, 12, 1, "#a3b4bf")
+            c.r(2, y + 1, 14, 3, side).r(2, y, 14, 2, top).r(3, y - 1, 12, 1, top).r(13, y + 2, 3, 2, "#7a4226")
+            for k in range(4):
+                if carrot:
+                    c.r(4 + k * 3, y - 1, 2, 1, "#ee8434").r(4 + k * 3, y - 1, 1, 1, "#5a994d")
+                else:
+                    c.r(4 + k * 3, y - 1, 2, 2, "#fbe8b0").r(5 + k * 3, y - 1, 1, 1, "#cf3f42")
+        return c.im()
     c = Cv(16, 15)  # eggs and apples in a basket
     paste(c, basket("none"), 0, 1)
     spots = ((2, 5), (7, 5), (11, 5), (4, 3), (9, 3), (6, 1), (12, 3), (1, 3))[:(2, 5, 8)[n - 1]]
@@ -1098,7 +1120,7 @@ def add_stalls(at):
         im = im.copy()
         *places, box = WARES[step]
         put = lambda q, x, y: im.alpha_composite(q, (ax + x - q.width // 2, ay + y - q.height + 1))
-        for (x, y), good in zip(places, ("egg", "carrot", "flower", "wheat", "apple", "flour")):
+        for (x, y), good in sorted(zip(places, ("egg", "bread" if step > 2 else "carrot", "carrot" if step > 2 else "flower", "flower", "wheat", "apple", "flour", "carrotcake", "applecake")), key=lambda q: q[0][1]):
             put(ware(good, 3), x, y)
         put(honesty_box(1), *box)
         return im, ax, ay
@@ -1114,7 +1136,7 @@ def add_stalls(at):
         at.add(name + ".shadow", *shadow_of_building(W, high, depth))
     for step, places in WARES.items():
         at.spots["stall" + (f".{step}" if step > 1 else "") + ".wares"] = [list(p) for p in places]
-    for good in ("wheat", "carrot", "flower", "egg", "apple", "flour"):
+    for good in ("wheat", "carrot", "flower", "egg", "apple", "flour", "bread", "carrotcake", "applecake"):
         for n in (1, 2, 3):
             im = ware(good, n)
             at.add(f"ware.{good}.{n}", im, im.width // 2, im.height - 1)
@@ -1252,6 +1274,107 @@ def add_mill(at):
         at.add("mill" + end(season), whole, X, Y)
     at.spots["mill.hub"] = [[0, -MILL_HUB]]
     at.spots["mill.sacks"] = [list(p) for p in MILL_SACKS]
+
+
+# ---- the bakehouse ----
+BAKERY_W, BAKERY_WALL, BAKERY_ROOF = 88, 40, 30
+MOUTH = (53, 13, 24, 19)  # the opening of the oven, from the corner of the wall: x, y, width and height
+
+
+def in_mouth(i, j, w, h, grow=0):
+    """Is this point inside the arch?"""
+    r = w / 2 + grow
+    if not -grow <= j < h:
+        return False
+    return abs(i + 0.5 - w / 2) <= (r if j >= w / 2 else np.sqrt(max(0.0, r * r - (w / 2 - j - 0.5) ** 2)))
+
+
+def bakery(season):
+    """A whitewashed bakehouse with a brick oven in the wall and a table for what is ready. The fire is put in by the game."""
+    W, hw, hr, winter = BAKERY_W, BAKERY_WALL, BAKERY_ROOF, season == "winter"
+    c = kit.wallroof(W, hw, hr, lambda w, h: kit.plaster(w, h, seed=71), lambda w, h: pantile(w, h, seed=72), seed=9, ridge=TILE, trim=WHT, corner=0, chim=[72])
+    ov, yw = c.ov, c.yw
+    if winter:
+        snow_on_roof(c, 14, hr, 29, [72])
+        c.r(72, 0, 13, 2, SNOW[4])
+    if season == "autumn":
+        leaves_on_roof(c, 4, 68, 16, yw - 2, 26, 18)
+    for x in (ov, ov + W - 4, ov + 45):  # dark timber
+        c.r(x, yw + 2, 4, hw - 6, WOOD[2]).r(x, yw + 2, 1, hw - 6, WOOD[3]).r(x + 3, yw + 2, 1, hw - 6, WOOD[0])
+    c.r(ov, yw + 2, W, 3, WOOD[2]).r(ov, yw + 2, W, 1, WOOD[1]).r(ov, yw + 4, W, 1, WOOD[0])
+    kit.door(c, ov + 7, yw + 11, 14, 27, "#2f6cb0")
+    pane(c, ov + 27, yw + 12, 15, 14, season, rows=2)
+    if winter:
+        wreath(c, ov + 14, yw + 18)
+    else:
+        window_box(c, ov + 26, yw + 26, 17, season, 6)
+    mx, my, mw, mh = MOUTH
+    brick = ramp("#6a2f2c", "#8a4438", "#a85642", "#c2705a", "#dc9478")
+    for j in range(-5, mh + 1):
+        for i in range(-5, mw + 5):
+            if in_mouth(i, j, mw, mh):
+                c.r(ov + mx + i, yw + my + j, 1, 1, "#241418" if j < mh - 3 else "#3c2422")
+            elif in_mouth(i, j, mw, mh, 5):  # bricks round the arch
+                a = np.arctan2(mw / 2 - min(j, mw / 2), i + 0.5 - mw / 2) * 5 if j < mw / 2 else j / 3
+                q = 1 if a % 1 < 0.22 else 3 if int(a) % 2 else 2
+                c.r(ov + mx + i, yw + my + j, 1, 1, brick[q])
+    c.r(ov + mx - 6, yw + my + mh, mw + 12, 3, STONE[4]).r(ov + mx - 6, yw + my + mh, mw + 12, 1, STONE[5]).r(ov + mx - 6, yw + my + mh + 3, mw + 12, 1, STONE[1])
+    f = paste(Cv(c.w + 2 + 2 * PAD, c.h + 2 + 2 * PAD), soft_line(c.im()) if winter else c.im(), PAD, PAD)
+    X, base = PAD + 1, PAD + 1 + c.h
+    wall_foot(f, X + ov, X + ov + W, base, season, 61, [(X + ov + 4, X + ov + 24)])
+    f.r(X + ov + 5, base - 1, 18, 5, STONE[3]).r(X + ov + 5, base - 1, 18, 1, STONE[5]).r(X + ov + 5, base + 3, 18, 1, STONE[1])  # step
+    t = Cv(36, 14)
+    table(t, 0, 36, 0, 14)
+    paste(f, t.im(), X + ov + mx - 7, base - 7)
+    for i in range(6):  # firewood beside the wall
+        x, y = X + ov + W - 1 + (i % 2) * 5 + (i // 2 % 2), base - 4 - i // 2 * 4
+        disc(f, x + 2, y + 2, 2, 2, ramp("#6f4b2c", "#a87a48", "#d2a56c", "#ecca94", "#f8e2b8"))
+    if winter:
+        f.r(X + ov + W - 1, base - 14, 11, 2, SNOW[4])
+        icicles(f, X + 3, X + c.w - 4, PAD + 1 + yw + 3, 9, 6)
+    else:
+        paste(f, pumpkin(13) if season == "autumn" else flowerpot("#6f86e8", season, 12), X + ov - 9, base - (8 if season == "autumn" else 18))
+    return f.im(None), X + ov + W // 2, base + 1
+
+
+BAKERY_ANCHOR = (-BAKERY_W // 2, -1 - BAKERY_WALL)  # the top left corner of the wall, from the anchor
+BAKERY_WARES = [(-10, 5), (14, -4), (29, -4)]  # flour that waits to be baked, and what is ready on the table
+
+
+def bakery_fire(f):
+    """The glowing oven with loaves inside. It lies on the dark opening."""
+    _, _, w, h = MOUTH
+    c, r = Cv(w, h), RNG(80 + f)
+    for i in range(w):
+        flame = 8 + 3 * np.sin(i * 0.8 + f * 1.6) + 2 * np.sin(i * 0.37 - f * 2.4) + r.random() * 2
+        for j in range(h):
+            if in_mouth(i, j, w, h):
+                up = h - 4 - j
+                q = "#5a2420" if up > flame + 3 else "#8f3a22" if up > flame else "#e07a2e" if up > flame * 0.62 else "#ffbe58" if up > flame * 0.3 else "#ffe99a"
+                c.r(i, j, 1, 1, q if j < h - 3 else "#a8562a")
+    for x in (4, 10, 16):  # loaves in front of the fire
+        c.r(x, h - 5, 5, 3, "#c98440").r(x + 1, h - 6, 3, 1, "#e6ae62").r(x, h - 5, 1, 1, "#e6ae62").r(x + 4, h - 3, 1, 1, "#9c5a2c")
+    return c.im(None)
+
+
+def add_bakery(at):
+    """The game puts the fire, the flour and the goods on `bakery.body`. The plain names have them already and are used in the menus."""
+    mouth = (BAKERY_ANCHOR[0] + MOUTH[0], BAKERY_ANCHOR[1] + MOUTH[1])
+    for f in range(4):
+        at.add(f"bakery.fire.{f}", bakery_fire(f), 0, 0, trim=False)
+    at.anim("bakery.fire", [f"bakery.fire.{f}" for f in range(4)], 170)
+    for season in SEASONS:
+        im, ax, ay = bakery(season)
+        at.add("bakery.body" + end(season), im, ax, ay)
+        im = im.copy()
+        im.alpha_composite(bakery_fire(0), (ax + mouth[0], ay + mouth[1]))
+        for (x, y), q in zip(BAKERY_WARES, (sacks("flour", 3), ware("bread", 3), ware("carrotcake", 2))):
+            im.alpha_composite(q, (ax + x - q.width // 2, ay + y - q.height + 1))
+        at.add("bakery" + end(season), im, ax, ay)
+    at.add("bakery.body.shadow", *shadow_of_building(BAKERY_W, 60, 40))
+    at.spots["bakery.oven"] = [list(mouth)]
+    at.spots["bakery.smoke"] = [[BAKERY_ANCHOR[0] - 5 + 78, BAKERY_ANCHOR[1] - BAKERY_ROOF - 16]]
+    at.spots["bakery.wares"] = [list(p) for p in BAKERY_WARES]
 
 
 def crate(c, x, y):
@@ -2053,6 +2176,7 @@ def build():
             at.add(f"barn.{step}{e}", *barn(season, step))
     add_stalls(at)
     add_mill(at)
+    add_bakery(at)
     for name, W, high, depth in (("house", 132, 56, 46), ("barn", 114, 96, 60), ("henhouse", 60, 44, 34)):
         at.add(name + ".shadow", *shadow_of_building(W, high, depth))
     for step in (2, 3):
