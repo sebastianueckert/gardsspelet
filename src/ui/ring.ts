@@ -7,8 +7,11 @@ import { h, num, type Child } from './dom';
 export interface Spot { x: number; y: number }
 export interface Box { x0: number; y0: number; x1: number; y1: number }
 
-/** Room for a small card and the words under it, the same size as in style.css. The card is much smaller than a field. */
-export const BUTTON = { w: 88, h: 100 };
+/**
+ * Room for a small card and the words under it, the same size as in style.css. The card is much smaller than a field.
+ * Wide enough for the longest word ("morotskakor") and high enough for three lines.
+ */
+export const BUTTON = { w: 114, h: 118 };
 const GAP = 6, EDGE = 12, BEND = 16;
 /** Room that stays free round the place that was tapped, so that a second tap there hits the farm and not a button. */
 const FREE = 34;
@@ -121,8 +124,8 @@ export class Ring {
 
   private button(a: Action, best: boolean, at: Spot): HTMLElement {
     const words = sv.ring, good = a.good ? sv.goods[a.good] : '';
-    // Long words may be broken on the small cards.
-    const soft = (s: string) => s.replace(/(?<=\w)(kakor|bullar)/, '\u00AD$1');
+    // Several of the same kind lie side by side, so a grey one also says which one it is.
+    const which = a.id === 'sow' || a.id === 'swap' || a.id === 'bake';
     const icon = a.id === 'sow' || a.id === 'swap' ? `icon.seeds.${a.good}` : a.id === 'grant' || a.id === 'bake' ? GOODS[a.good!].icon : ICONS[a.id];
     const text = a.id === 'sow' || a.id === 'swap' || a.id === 'take' || a.id === 'bake' ? words[a.id](good) : a.id === 'grant' ? words.grant(a.amount!, good) : words[a.id];
     // What it costs or gives.
@@ -135,7 +138,7 @@ export class Ring {
         this.now?.choose(a, false);
       },
     }, h('i', { class: 'box' }, this.icon(icon), note.length > 0 && h('small', {}, ...note)),
-    // The picture says what it is, so there is only room for why it can not be done.
-    h('span', {}, a.no ? words.why[a.no] : a.id === 'sow' || a.id === 'bake' ? soft(good) : a.id === 'take' ? words.fetch : text));
+    // The words say what happens. On a grey one there is only room for why it can not be done.
+    h('span', {}, ...(a.no ? [which && h('b', {}, good), words.why[a.no]] : [text])));
   }
 }

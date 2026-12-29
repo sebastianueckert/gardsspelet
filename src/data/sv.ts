@@ -110,11 +110,11 @@ export const sv = {
   placeProblem: {
     wild: 'Här går det inte att bygga', taken: 'Här står redan något', stuck: 'Då kommer man inte fram', yard: 'Tråget ska stå nära hönshuset',
   } as Record<string, string>,
-  /** The ring of buttons at a field or a house. Very short, because the buttons are small. */
+  /** The ring of buttons at a field or a house. Each says what happens: a verb and what it is about. Short, because the buttons are small. */
   ring: {
-    mend: 'Laga taket', ladybirds: 'Släpp ut nyckel\u00adpigor', water: 'Vattna', harvest: 'Skörda', eggs: 'Hämta ägg', feed: 'Mata', pick: 'Plocka', stock: 'Fyll på', coins: 'Hämta mynt', choose: 'Välj varor',
+    mend: 'Laga taket', ladybirds: 'Släpp ut nyckelpigor', water: 'Vattna', harvest: 'Skörda', eggs: 'Hämta ägg', feed: 'Mata hönorna', pick: 'Plocka äpplen', stock: 'Fyll på varor', coins: 'Hämta mynt', choose: 'Välj varor',
     flour: 'Hämta mjöl', grind: 'Mal vete', shear: 'Klipp fåren', winterFeed: 'Mata fåren', milk: 'Mjölka korna', feedCows: 'Mata korna',
-    fetch: 'Hämta', take: (good: string) => `Hämta ${good.toLowerCase()}`, bake: (good: string) => `Baka ${good.toLowerCase()}`,
+    take: (good: string) => `Hämta ${good.toLowerCase()}`, bake: (good: string) => `Baka ${good.toLowerCase()}`,
     sow: (good: string) => `Så ${good.toLowerCase()}`, swap: (good: string) => `Byt till ${good.toLowerCase()}`, grant: (n: number, good: string) => `Ge ${n} ${good.toLowerCase()}`,
     free: 'gratis', what: 'Vad vill du göra?',
     why: {
@@ -281,7 +281,7 @@ export const sv = {
     harvest: 'Vetet är moget! Dra fingret över åkern för att skörda.',
     sell: 'Tryck på vagnen vid vägen för att sälja vetet.',
     shop: 'Nu räcker mynten till något nytt. Öppna katalogen!',
-    trough: 'Tryck på hönshuset och välj Mata, så fylls tråget med vete.',
+    trough: 'Tryck på hönshuset och välj Mata hönorna, så fylls tråget med vete.',
     hen: 'Hönorna har värpt! Tryck på hönshuset och hämta äggen.',
     shear: 'Fåren har tjock ull! Tryck på fårhuset, eller på ett får och klipp själv.',
     milk: 'Korna har mjölk! Tryck på kostallet, eller på en ko och mjölka själv.',
