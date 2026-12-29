@@ -439,6 +439,41 @@ def mill():
     return c.oval(9, 7, 12, 10, GOLD)
 
 
+def wool():
+    """A ball of yarn-to-be: a fat fleece with a loose end."""
+    s, W = Sp(22, 22), ramp("#8c7f8e", "#b7aaa8", "#dccfbd", "#f3ead6", "#fffaf0")
+    s.e(11, 11.5, 0, 9, 7.6, 7, W, g=1)
+    for i in range(15):
+        a, q = i * 2.4, np.sqrt((i + 0.5) / 15)
+        s.e(11 + np.cos(a) * q * 7.4, 11 + np.sin(a) * q * 6, 5 * (1 - q * q), 3.4, 3.2, 3, W, g=10 + i)
+    return Ic().ball(s)
+
+
+def shears():
+    """Old sheep shears: two blades and a bow of steel."""
+    c = Ic()
+    c.oval(0, 11, 10, 21, STEEL)
+    c.a[Ic().oval(3, 14, 7, 18, STEEL).a[..., 3] > 0] = 0
+    c.a[(np.mgrid[0:22, 0:22][0] < 15) & (np.mgrid[0:22, 0:22][1] > 5)] = 0
+    c.poly([(1, 13), (4, 12), (14, 0), (17, 1), (16, 4), (5, 15)], STEEL)
+    c.poly([(7, 20), (8, 17), (19, 5), (21, 8), (20, 10), (10, 21)], STEEL)
+    return c.l(2, 14, 6, 10, RED[2], 2, 2).l(8, 19, 12, 15, RED[2], 2, 2)
+
+
+def sheep():
+    s, W = Sp(22, 22), ramp("#8c7f8e", "#b7aaa8", "#dccfbd", "#f3ead6", "#fffaf0")
+    for i in range(12):
+        a = i * 6.283 / 12
+        s.e(11 + np.cos(a) * 7, 10 + np.sin(a) * 6.4, 0, 3.6, 3.4, 3, W, g=1 + i)
+    for k in (-1, 1):
+        s.e(11 + k * 6.4, 10, 5, 3, 1.5, 1.4, BLK, rot=k * 20)
+    s.e(11, 12.4, 5, 4.6, 6.8, 4, BLK, g=50).e(8.6, 5.6, 7, 2.8, 2.2, 2.4, W, g=60).e(12.8, 5.2, 7, 3, 2.4, 2.4, W, g=61)
+    c = Ic().ball(s, inner=3)
+    for x in (8, 13):
+        c.r(x, 10, 2, 2, GOLD[4]).r(x, 11, 1, 1, PLUM)
+    return c.r(9, 16, 1, 1, PINK[1]).r(12, 16, 1, 1, PINK[1])
+
+
 # ---- tools and things ----
 def seed_bag(top, draw):
     c = Ic()
@@ -709,6 +744,7 @@ ICONS = {
     "coin": coin, "coins": coins, "plot": plot,
     "heart": lambda: centred(heart(20, 18, RED).r(4, 4, 3, 1, RED[4]).r(3, 5, 2, 2, RED[4])),
     "heart.empty": lambda: centred(heart(20, 18, SAND[[1, 2, 3, 3, 4]])),
+    "wool": wool, "shears": shears, "sheep": sheep,
     "hen": hen_icon, "cow": cow, "henhouse": henhouse, "barn": barn, "stall": stall, "cart": cart, "house": house, "mill": mill,
     "seeds.wheat": seeds_wheat, "seeds.carrot": seeds_carrot, "seeds.flower": seeds_flower,
     "basket": basket, "water": water, "sickle": sickle, "feed": feed, "hand": hand,

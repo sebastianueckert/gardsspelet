@@ -50,7 +50,7 @@ export function ringSpots(n: number, thing: Box, tap: Spot, view: Box): Spot[] {
   });
 }
 
-const ICONS = { water: 'icon.water', harvest: 'icon.sickle', eggs: 'icon.egg', feed: 'icon.feed', pick: 'icon.apple', stock: 'icon.basket', coins: 'icon.coin', choose: 'icon.stall', flour: 'icon.flour', grind: 'icon.mill', take: 'icon.basket' };
+const ICONS = { water: 'icon.water', harvest: 'icon.sickle', eggs: 'icon.egg', feed: 'icon.feed', pick: 'icon.apple', stock: 'icon.basket', coins: 'icon.coin', choose: 'icon.stall', flour: 'icon.flour', grind: 'icon.mill', take: 'icon.basket', shear: 'icon.shears', winterFeed: 'icon.feed' };
 
 export interface Open {
   thing: number;
@@ -126,7 +126,7 @@ export class Ring {
     const icon = a.id === 'sow' || a.id === 'swap' ? `icon.seeds.${a.good}` : a.id === 'grant' || a.id === 'bake' ? GOODS[a.good!].icon : ICONS[a.id];
     const text = a.id === 'sow' || a.id === 'swap' || a.id === 'take' || a.id === 'bake' ? words[a.id](good) : a.id === 'grant' ? words.grant(a.amount!, good) : words[a.id];
     // What it costs or gives.
-    const note: Child[] = a.no && a.no !== 'poor' ? [] : a.coins ? [this.icon('icon.coin'), ` ${a.id === 'sow' || a.id === 'swap' ? '' : '+'}${num(a.coins)}`] : a.seed === 'gift' ? [words.free] : a.seed === 'own' ? [this.icon(GOODS[a.good!].icon), ` ${a.amount}`] : a.amount && ['flour', 'grind', 'take', 'bake'].includes(a.id) ? [this.icon(GOODS[a.good!].icon), ` ${a.amount}`] : [];
+    const note: Child[] = a.no && a.no !== 'poor' ? [] : a.coins ? [this.icon('icon.coin'), ` ${a.id === 'sow' || a.id === 'swap' ? '' : '+'}${num(a.coins)}`] : a.seed === 'gift' ? [words.free] : a.seed === 'own' ? [this.icon(GOODS[a.good!].icon), ` ${a.amount}`] : a.amount && ['flour', 'grind', 'take', 'bake', 'winterFeed'].includes(a.id) ? [this.icon(GOODS[a.good!].icon), ` ${a.amount}`] : [];
     return h('button', {
       class: best ? 'best' : undefined, style: `left:${Math.round(at.x)}px;top:${Math.round(at.y)}px`, 'aria-disabled': a.no && 'true', 'aria-label': a.no ? `${text}: ${words.why[a.no]}` : text,
       onclick: (e: MouseEvent) => {

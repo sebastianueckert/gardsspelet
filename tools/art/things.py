@@ -1073,6 +1073,13 @@ def ware(good, n):
         for x, y in (((3, 5),), ((0, 5), (6, 5)), ((3, 0), (0, 5), (6, 5)))[n - 1]:
             paste(c, small, x, y)
         return c.im(None)
+    if good == "wool":
+        c = Cv(18, 18)
+        for i, (x, y) in enumerate(((4, 13), (12, 13), (8, 7))[:n]):  # balls of white and grey wool
+            R = WHT if i != 1 else ramp("#4a4a5c", "#6d6e80", "#9496a2", "#b8bac0", "#dcdcda")
+            disc(c, x, y, 4, 4, R, 0.6)
+            c.l(x - 2, y - 2, x + 1, y + 2, R[1]).l(x + 1, y - 2, x + 3, y + 1, R[1]).l(x - 3, y + 1, x - 1, y + 3, R[2])
+        return c.im()
     if good == "bread":
         c = Cv(20, 17)
         for x, y in (((4, 10),), ((0, 10), (8, 10)), ((0, 10), (8, 10), (4, 4)))[n - 1]:
@@ -1120,7 +1127,7 @@ def add_stalls(at):
         im = im.copy()
         *places, box = WARES[step]
         put = lambda q, x, y: im.alpha_composite(q, (ax + x - q.width // 2, ay + y - q.height + 1))
-        for (x, y), good in sorted(zip(places, ("egg", "bread" if step > 2 else "carrot", "carrot" if step > 2 else "flower", "flower", "wheat", "apple", "flour", "carrotcake", "applecake")), key=lambda q: q[0][1]):
+        for (x, y), good in sorted(zip(places, ("egg", "bread" if step > 2 else "carrot", "carrot" if step > 2 else "flower", "flower", "wheat", "apple", "flour", "carrotcake", "applecake", "wool")), key=lambda q: q[0][1]):
             put(ware(good, 3), x, y)
         put(honesty_box(1), *box)
         return im, ax, ay
@@ -1136,13 +1143,146 @@ def add_stalls(at):
         at.add(name + ".shadow", *shadow_of_building(W, high, depth))
     for step, places in WARES.items():
         at.spots["stall" + (f".{step}" if step > 1 else "") + ".wares"] = [list(p) for p in places]
-    for good in ("wheat", "carrot", "flower", "egg", "apple", "flour", "bread", "carrotcake", "applecake"):
+    for good in ("wheat", "carrot", "flower", "egg", "apple", "flour", "bread", "carrotcake", "applecake", "wool"):
         for n in (1, 2, 3):
             im = ware(good, n)
             at.add(f"ware.{good}.{n}", im, im.width // 2, im.height - 1)
     for n in range(4):
         im = honesty_box(n)
         at.add(f"honesty.{n}", im, im.width // 2, im.height - 1)
+
+
+# ---- the sheepfold ----
+# wall width, wall height, roof height, x of the wide door, windows as (x, width), width of the pen
+SHEEPFOLD = {1: (62, 27, 27, 10, ((41, 13),), 32), 2: (84, 30, 32, 14, ((46, 14), (66, 13)), 32), 3: (106, 33, 38, 38, ((10, 15), (74, 13), (90, 12)), 36)}
+
+
+def sheep_pen(f, x0, x1, base, season):
+    """A pen of split poles beside the sheepfold. The manger stands in it, see MANGERS."""
+    winter = season == "winter"
+    r = RNG(21)
+    for _ in range(26):
+        f.r(x0 + r.integers(1, x1 - x0 - 3), base - r.integers(1, 15), 2, 1, GOLD[2 + r.integers(3)])
+    rail = lambda x, y, w: f.r(x, y, w, 2, WOOD[3]).r(x, y, w, 1, SNOW[4] if winter else WOOD[4]).r(x, y + 2, w, 1, WOOD[0])
+    for y in (-26, -21):
+        rail(x0, base + y, x1 - x0)
+    for j in range(17):  # the side facing away
+        f.r(x1 - 2, base - 24 + j, 1, 5, WOOD[2 + (j % 5 == 0)])
+    for x in (x0 + (x1 - x0) // 2, x1 - 3):
+        f.r(x, base - 30, 3, 15, WOOD[2]).r(x, base - 30, 1, 15, WOOD[4]).r(x, base - 31, 3, 1, SNOW[4] if winter else WOOD[4])
+
+
+def sheepfold(season, step=1, raw=False):
+    """A low red house with a wide half door. Steps 2 and 3 are the improved ones, `raw` is one that is being built."""
+    W, hw, hr, door, windows, run = SHEEPFOLD[step]
+    seed, winter = 50 + step, season == "winter"
+    tiles = (lambda w, h: rafters(w, h)) if raw else (lambda w, h: kit.turf(w, h, seed, GRASS["spring" if winter else season])) if step == 1 else (lambda w, h: pantile(w, h, TILE2 if step == 3 else TILE, seed=seed))
+    c = kit.wallroof(W, hw, hr, lambda w, h: raw_planks(w, h, seed, 5) if raw else planks(w, h, seed=seed, p=5), tiles, seed=step, ridge=RAW if raw else (None if step == 1 else TILE2 if step == 3 else TILE))
+    ov, yw = c.ov, c.yw
+    if winter:
+        snow_on_roof(c, 14, hr, 40 + step)
+    if season == "autumn":
+        leaves_on_roof(c, 4, c.w - 4, 16, yw - 2, 26 + 8 * step, 30 + step)
+    # the door: dark inside, straw on the floor, the lower half closed
+    x, w, top = ov + door, 22, yw + 5
+    c.r(x - 2, top - 2, w + 4, hw - 3, WHT[3]).r(x - 2, top - 2, w + 4, 1, WHT[4]).r(x, top, w, hw - 5, "#2a161c")
+    c.r(x, top + 5, w, 1, "#4a2c2a").r(x + 3, top, 1, 8, "#4a2c2a").r(x + w - 5, top, 1, 8, "#4a2c2a")
+    half = hw - 5 - 11
+    if raw:
+        c.t(x, top + 11, raw_planks(w, half, 3, 5))
+    else:
+        c.t(x, top + 11, planks(w, half, seed=9, p=5, shade=2))
+        c.r(x, top + 11, w, 2, WHT[4]).r(x, top + 9 + half, w, 2, WHT[3])
+        c.l(x, top + 9 + half, x + w - 2, top + 12, WHT[3], 2, 1)
+        c.r(x + 2, top + 9, w - 5, 2, GOLD[2]).r(x + 4, top + 8, 9, 1, GOLD[3])
+        # a painted sheep over the door
+        q = x + w // 2
+        c.r(q - 4, yw - 1, 8, 4, CREAM).r(q - 3, yw - 2, 6, 1, CREAM).r(q + 3, yw - 2, 3, 3, INK).r(q - 3, yw + 3, 1, 2, INK).r(q + 2, yw + 3, 1, 2, INK)
+    for k, (wx, ww) in enumerate(windows):
+        pane(c, ov + wx, yw + 7, ww, 12, season, rows=1)
+        if not raw and step > 1:
+            window_box(c, ov + wx - 1, yw + 20, ww + 2, season, wx + 3)
+    if step == 2 and not raw:  # hay looks out of the loft
+        g = ov + 56
+        c.r(g - 9, 14 + 9, 19, 17, WHT[3]).r(g - 7, 14 + 11, 15, 14, "#2c161c")
+        r = RNG(8)
+        for i in range(15):
+            h = int(5 + 3 * np.sin(i / 14 * 3.14) + r.integers(0, 2))
+            for j in range(h):
+                c.r(g - 7 + i, 14 + 24 - j, 1, 1, GOLD[int(np.clip(2 + j / 3 + r.normal(0, 0.7), 1, 4))])
+        for j in range(8):
+            c.r(g - 1 - j - 1, 14 + 2 + j, 2 * j + 4, 1, (SNOW if winter else TILE)[3])
+        c.r(g - 10, 14 + 9, 21, 1, WHT[4])
+    if step == 3:
+        up = 24
+        c = grown(c, top=up)
+        yw += up
+        cupola(c, ov + W // 2, up + 17, season)
+    f = paste(Cv(c.w + 2 + 2 * PAD + run, c.h + 2 + 2 * PAD), soft_line(c.im()) if winter else c.im(), PAD, PAD)
+    X, base = PAD + 1, PAD + 1 + c.h
+    left, right = X + ov, X + ov + W
+    middle = left + (W + run) // 2
+    if raw:
+        scaffold(f, left, right + run, base, hw + 22)
+        return f.im(None), middle + 1, base + 1
+    sheep_pen(f, right, right + run, base, season)
+    skip = [(X + x - 3, X + x + w + 3)]
+    wall_foot(f, left, right, base, season, 50 + step, skip)
+    r = RNG(5)
+    for _ in range(18):
+        f.r(X + x + r.integers(-3, w + 2), base + r.integers(-1, 3), 2, 1, GOLD[2 + r.integers(3)])
+    if winter:
+        icicles(f, X + 3, X + c.w - 4, PAD + 1 + yw + 3, 9, 5)
+    elif step > 1:
+        flower_bed(f, X + ov + (46 if step == 2 else 74), right - 2, base, season, 19)
+    if season == "autumn":
+        paste(f, pumpkin(11), right - 12, base - 7)
+    return f.im(None), middle + 1, base + 1
+
+
+# The middle of the foot of the manger in the pen, from the anchor of the sheepfold.
+MANGERS = {step: [(W + run) // 2 - run // 2 - 1, -4] for step, (W, _, _, _, _, run) in SHEEPFOLD.items()}
+
+
+def manger(meals, snow=False):
+    """A rack with sheaves of wheat. `meals` is how much is left: 0 is empty, 3 is enough for the whole winter."""
+    c = Cv(28, 24)
+    c.r(2, 5, 2, 18, WOOD[1]).r(24, 5, 2, 18, WOOD[1])
+    r = RNG(6)
+    for i in range((0, 9, 16, 22)[meals]):  # ears above the rack and straw below
+        x = 4 + (i * 7) % 20
+        h = 8 + 2 * meals + r.integers(0, 3)
+        c.l(x, 17, x + r.integers(-1, 2), 17 - h, GOLD[2 + r.integers(2)])
+        c.r(x + r.integers(-1, 1), 17 - h, 2, 3, GOLD[3 + r.integers(2)]).r(x, 18 - h, 1, 1, GOLD[1])
+    for x in range(3, 25, 4):  # slats
+        c.r(x, 9, 1, 10, WOOD[4]).r(x + 1, 9, 1, 10, WOOD[1])
+    for y in (8, 17):
+        c.r(1, y, 26, 3, WOOD[3]).r(1, y, 26, 1, "#d0ab78").r(1, y + 2, 26, 1, WOOD[0])
+    for x in (0, 25):
+        c.r(x, 5, 3, 19, WOOD[2]).r(x, 5, 1, 19, WOOD[4]).r(x + 2, 5, 1, 19, WOOD[0])
+    if snow:
+        c.r(1, 7, 26, 1, "#f4f8fc").r(0, 4, 3, 1, "#f4f8fc").r(25, 4, 3, 1, "#f4f8fc")
+    return c.im()
+
+
+def add_sheepfold(at):
+    """The game puts the manger in the pen. The plain names have a full one and are used in the menus."""
+    for n in range(4):
+        for e, snow in (("", False), (".winter", True)):
+            im = manger(n, snow)
+            at.add(f"manger.{n}{e}", im, im.width // 2, im.height - 1)
+    for step, (W, hw, hr, _, _, run) in SHEEPFOLD.items():
+        name = "sheepfold" + (f".{step}" if step > 1 else "")
+        for season in SEASONS:
+            im, ax, ay = sheepfold(season, step)
+            at.add(f"{name}.body{end(season)}", im, ax, ay)
+            im, q, (x, y) = im.copy(), manger(3, season == "winter"), MANGERS[step]
+            im.alpha_composite(q, (ax + x - q.width // 2, ay + y - q.height + 1))
+            at.add(name + end(season), im, ax, ay)
+        at.add(name + ".build", *sheepfold("summer", step, True))
+        im, _, ay = shadow_of_building(W, 12 + hw, 30 + 10 * (step == 3))
+        at.add(name + ".shadow", im, (W + run) // 2, ay)
+        at.spots[name + ".manger"] = [MANGERS[step]]
 
 
 # ---- the mill ----
@@ -2176,6 +2316,7 @@ def build():
             at.add(f"barn.{step}{e}", *barn(season, step))
     add_stalls(at)
     add_mill(at)
+    add_sheepfold(at)
     add_bakery(at)
     for name, W, high, depth in (("house", 132, 56, 46), ("barn", 114, 96, 60), ("henhouse", 60, 44, 34)):
         at.add(name + ".shadow", *shadow_of_building(W, high, depth))

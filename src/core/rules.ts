@@ -1,7 +1,7 @@
 import {
-  ANIMALS, ANIMAL_PRICES, APPLES, BROOD, CART_SECONDS, CROPS, DRY, FEED_ROUNDS, FIELD_JOIN, FIRST_CROP_SECONDS, FIRST_EGGS, FULL_TRUST_BONUS_EVERY, FULL_WINTER_FROM_YEAR, GOODS, GROWTH,
-  HARVEST_EXTRA, HEN_COLOURS, homeOf, HOUSES, INDOOR_WORK, KEEP_FEED_ROUNDS, MARKETS, MAX_TRUST, MILL, MIX, NEARLY_FULL, NEST_ROUNDS, OVEN, PET_REST, RECIPES, ROUND_JOIN,
-  SALES, SEASONS, SEASON_SECONDS, SEED_DRILL, SEED_KEPT, SHOP, STALL_CALLS, STORAGE_BASE, TRUST_FEED, TRUST_PER_HEART, TRUST_PET, WATER_BONUS, WINTER_PET, WISHES,
+  ANIMALS, ANIMAL_PRICES, APPLES, BROOD, CART_SECONDS, CROPS, DRY, FEED_ROUNDS, FIELD_JOIN, FIRST_CROP_SECONDS, FIRST_EGGS, FULL_TRUST_BONUS_EVERY, FULL_WINTER_FROM_YEAR, GOODS, GRAZING, GROWTH,
+  HARVEST_EXTRA, homeOf, HOUSES, INDOOR_WORK, KEEP_FEED_ROUNDS, LAMB_MIX, LAMBS, LOOKS, MARKETS, MAX_TRUST, MILL, MIX, NEARLY_FULL, NEST_ROUNDS, NEW_FLEECE, OVEN, PET_REST, RECIPES, ROUND_JOIN,
+  SALES, SEASONS, SEASON_SECONDS, SEED_DRILL, SEED_KEPT, SHEAR_CALLS, SHOP, STALL_CALLS, STORAGE_BASE, TRUST_FEED, TRUST_PER_HEART, TRUST_PET, WATER_BONUS, WINTER_PET, WISHES,
   type HouseStep, type Sales, type Season,
 } from '../data/balance';
 import { hasLand, placeProblem, sizeOf, standing, suggestSpot } from './grid';
@@ -48,8 +48,9 @@ export type GameEvent =
   /** A hen would like to sit on her eggs. */
   | { type: 'broody'; animal: number }
   | { type: 'hatched'; animal: number; chicks: number[] }
-  /** Chicks have become hens. */
-  | { type: 'grown'; animals: number[] }
+  | { type: 'lambs'; lambs: number[] }
+  /** Chicks have become hens, or lambs have become sheep. */
+  | { type: 'grown'; kind: string; animals: number[] }
   /** Good days at the market or dry weather begin, null = they are over. */
   | { type: 'days'; days: string | null };
 
@@ -112,14 +113,16 @@ export const freePlaces = (g: GameState, home: string) => Math.max(0, places(g, 
 /** Full grown, gives goods and does not sit on eggs: an animal that is fed and collected from. */
 export const works = (a: Animal) => !!ANIMALS[a.kind] && a.grow === null && !a.brood;
 /** Is there something to fetch in the house? Also from a hen who has begun to sit in the meantime. */
-export const toFetch = (g: GameState, home: string) => g.animals.some((a) => a.waiting > 0 && ANIMALS[a.kind]?.home === home);
+export const toFetch = (g: GameState, home: string) => g.animals.some((a) => a.waiting > 0 && ANIMALS[a.kind]?.home === home && ANIMALS[a.kind].keepsIn !== calendar(g).season);
+/** An animal that eats from the trough. The others graze, see GRAZING. */
+const eatsHere = (a: Animal) => works(a) && !ANIMALS[a.kind].grazes;
 /** Is a trip to the house worth it? Not for every egg: some animal can not go on before its goods are fetched. */
 export const homeCalls = (g: GameState, home: string) =>
   toFetch(g, home) && ((g.made.egg ?? 0) < FIRST_EGGS || g.animals.some((a) => ANIMALS[a.kind]?.home === home && a.waiting > 0 && !(a.left! > 0)));
 
 export const troughOf = (g: GameState) => g.things.find((t) => t.kind === 'trough');
-/** What all the animals eat in one round. */
-export const oneRound = (g: GameState) => g.animals.reduce((n, a) => n + (works(a) ? ANIMALS[a.kind].feedAmount : 0), 0);
+/** What all the hens eat in one round. */
+export const oneRound = (g: GameState) => g.animals.reduce((n, a) => n + (eatsHere(a) ? ANIMALS[a.kind].feedAmount : 0), 0);
 /** How much of a good to keep at home for this many rounds, besides what lies in the trough. */
 export const feedNeeded = (g: GameState, good: string, rounds: number) =>
   Object.values(ANIMALS).some((k) => k.feed === good) ? Math.max(0, oneRound(g) * rounds - (troughOf(g)?.feed ?? 0)) : 0;
@@ -172,11 +175,14 @@ export function tick(g: GameState, dt: number, dice: () => number = Math.random)
   const days = specialDays(g);
   if (days !== daysBefore) ev.push({ type: 'days', days });
   for (const t of g.things) if (t.crop && t.crop.left > 0) t.crop.left = Math.max(0, t.crop.left - dt * growth(g, t.crop));
+  const fed = graze(g, dt, ev);
   for (const a of g.animals) {
-    if (a.left !== null && a.left > 0 && works(a) && !(a.left = Math.max(0, a.left - dt))) a.waiting++;
+    if (works(a) && ANIMALS[a.kind].grazes) {
+      if (fed(ANIMALS[a.kind].home) && a.left! > 0 && !(a.left = Math.max(0, a.left! - dt)) && ++a.waiting < NEST_ROUNDS) a.left = ANIMALS[a.kind].seconds;
+    } else if (a.left !== null && a.left > 0 && works(a) && !(a.left = Math.max(0, a.left - dt))) a.waiting++;
     if (a.petRest > 0) a.petRest = Math.max(0, a.petRest - dt);
   }
-  ev.push(...family(g, dt), ...eat(g));
+  ev.push(...family(g, dt), ...lambing(g, dt), ...eat(g));
   for (const t of g.things) if (t.building) {
     t.building = Math.max(0, t.building - dt) || null;
     if (!t.building) ev.push({ type: 'built', thing: t.id });
@@ -221,7 +227,7 @@ function family(g: GameState, dt: number): GameEvent[] {
   for (const a of [...g.animals]) {
     if (a.grow !== null && (a.grow -= dt) <= 0) { a.grow = null; grown.push(a); }
     if (a.brood && (a.brood.left -= dt) <= 0) {
-      const chicks = Array.from({ length: a.brood.eggs }, (_, i) => chickOf(g, a, i));
+      const chicks = Array.from({ length: a.brood.eggs }, (_, i) => youngOf(g, a, i, MIX));
       a.brood = null;
       a.hatched++;
       a.left = roundLeft(g, a);
@@ -229,11 +235,9 @@ function family(g: GameState, dt: number): GameEvent[] {
       ev.push({ type: 'hatched', animal: a.id, chicks: chicks.map((c) => c.id) });
     }
   }
-  if (grown.length) {
-    // They have eaten with the others, so they give no extra work.
-    for (const a of grown) a.left = roundLeft(g, a);
-    ev.push({ type: 'grown', animals: grown.map((a) => a.id) });
-  }
+  // They have eaten with the others, so they give no extra work.
+  for (const a of grown) a.left = ANIMALS[a.kind].grazes ? fleeceLeft(g, a) : roundLeft(g, a);
+  for (const kind of new Set(grown.map((a) => a.kind))) ev.push({ type: 'grown', kind, animals: grown.filter((a) => a.kind === kind).map((a) => a.id) });
 
   const wish = g.animals.find((a) => a.broody);
   if (wish && (!clutch(g) || !cock(g))) wish.broody = false;
@@ -246,9 +250,9 @@ function family(g: GameState, dt: number): GameEvent[] {
   if (next) { next.broody = true; ev.push({ type: 'broody', animal: next.id }); }
   return ev;
 }
-/** Every other chick has the mixed colours, the others look like their mother. */
-function chickOf(g: GameState, mother: Animal, i: number): Animal {
-  const c = newAnimal(g.nextId++, mother.kind, i % 2 ? mother.colour : MIX[mother.colour] ?? mother.colour);
+/** Every other chick or lamb has the mixed colours, the others look like their mother. */
+function youngOf(g: GameState, mother: Animal, i: number, mix: Record<string, string>): Animal {
+  const c = newAnimal(g.nextId++, mother.kind, i % 2 ? mother.colour : mix[mother.colour] ?? mother.colour);
   c.grow = BROOD.growing;
   c.mother = mother.id;
   g.animals.push(c);
@@ -360,13 +364,14 @@ export function pickApples(g: GameState, id: number): GameEvent[] {
 }
 
 /** What the farmer would do at a thing right now, null means nothing. */
-export function jobAt(g: GameState, t: Thing): 'sow' | 'water' | 'harvest' | 'collect' | 'feed' | 'stock' | null {
+export function jobAt(g: GameState, t: Thing): 'sow' | 'water' | 'harvest' | 'collect' | 'feed' | 'shear' | 'stock' | null {
   if (t.kind === 'plot') return plotJob(g, t);
   if (t.kind === 'appletree') return applesReady(g, t) ? 'harvest' : null;
   if (t.shop) return stallJob(g, t) ? 'stock' : null;
   if (t.mill) return millJob(g, t) ? 'stock' : null;
   if (t.oven) return ovenJob(g, t) ? 'stock' : null;
   if (t.kind === 'trough') return troughFill(g) > 0 ? 'feed' : null;
+  if (t.manger) return toFetch(g, t.kind) ? 'shear' : mangerFill(g, t) > 0 ? 'feed' : null;
   return toFetch(g, t.kind) || (troughCalls(g) && troughFill(g) > 0) ? 'collect' : null;
 }
 export function workAt(g: GameState, t: Thing, seed: string | null): GameEvent[] {
@@ -375,6 +380,7 @@ export function workAt(g: GameState, t: Thing, seed: string | null): GameEvent[]
   if (t.mill) return workMill(g, t.id);
   if (t.oven) return workOven(g, t.id);
   if (t.kind === 'trough') return fillTrough(g);
+  if (t.manger) return workFold(g, t.id);
   return t.kind === 'appletree' ? pickApples(g, t.id) : workHome(g, t.id);
 }
 
@@ -393,7 +399,7 @@ function eat(g: GameState): GameEvent[] {
   const trough = troughOf(g), ate: number[] = [], closer: number[] = [];
   if (!trough) return [];
   for (const a of g.animals) {
-    if (!works(a) || a.left! > 0) continue;
+    if (!eatsHere(a) || a.left! > 0) continue;
     const { feedAmount } = ANIMALS[a.kind];
     if (a.waiting >= NEST_ROUNDS) { a.left = 0; continue; }
     a.left = null;
@@ -421,42 +427,147 @@ export function fillTrough(g: GameState): GameEvent[] {
 }
 
 /** How much lies ready from an animal in the next round, with the extra one for five hearts. */
-const laid = (a: Animal) => ANIMALS[a.kind].yield + (hearts(a) === MAX_TRUST && (a.collected + 1) % FULL_TRUST_BONUS_EVERY === 0 ? 1 : 0);
+const laid = (a: Animal) => ANIMALS[a.kind].yield + (hearts(a) === MAX_TRUST && (ANIMALS[a.kind].grazes || (a.collected + 1) % FULL_TRUST_BONUS_EVERY === 0) ? 1 : 0);
 
 /** Fetches everything that the animals of the house have ready, and fills the trough if it is empty. */
 export function workHome(g: GameState, id: number): GameEvent[] {
   const home = g.things.find((t) => t.id === id);
   if (!home) return [];
-  const ev: GameEvent[] = [];
+  const ev: GameEvent[] = fetchGoods(g, home);
+  ev.push(...eat(g));
+  // She does not walk past an empty trough, so one tap is enough for the whole round.
+  if (troughCalls(g)) ev.push(...fillTrough(g));
+  return ev;
+}
+/** Everything that the animals of a house have ready goes into the storage, as far as there is room. */
+function fetchGoods(g: GameState, home: Thing, only?: number): GameEvent[] {
+  const { id } = home, ev: GameEvent[] = [];
   const got: Record<string, number> = {};
   const golden: number[] = [];
   let full = '';
   for (const a of g.animals) {
     const k = ANIMALS[a.kind];
-    if (k?.home !== home.kind) continue;
+    if (k?.home !== home.kind || k.keepsIn === calendar(g).season || (only !== undefined && a.id !== only)) continue;
+    const before = a.waiting;
     while (a.waiting > 0) {
       if (room(g, k.good) < k.yield) { full = k.good; break; }
       const n = Math.min(room(g, k.good), laid(a));
       add(g.stock, k.good, n);
       add(g.made, k.good, n);
       add(got, k.good, n);
-      if (n > k.yield) golden.push(a.id);
+      if (n > k.yield && !k.grazes) golden.push(a.id);
       a.collected++;
       a.waiting--;
     }
+    // The wool grows from the beginning again, so the whole flock can be shorn together next time too.
+    if (k.grazes && !a.waiting && before) { a.left = k.seconds; a.trust += TRUST_FEED; }
   }
   for (const good in got) ev.push({ type: 'gain', good, amount: got[good], thing: id }, { type: 'stock', good, amount: got[good], thing: id });
   if (full) ev.push({ type: 'full', good: full });
   for (const animal of golden) { ev.push({ type: 'golden', animal, thing: id, first: !g.flags.golden }); g.flags.golden = true; }
-  ev.push(...eat(g));
-  // She does not walk past an empty trough, so one tap is enough for the whole round.
-  if (troughCalls(g)) ev.push(...fillTrough(g));
   return ev;
+}
+
+// --- animals that graze -------------------------------------------------------------
+/** What the animals of a house eat in one meal in winter. Lambs drink milk. */
+const oneMeal = (g: GameState, home: Thing) => g.animals.reduce((n, a) => n + (works(a) && ANIMALS[a.kind].home === home.kind ? ANIMALS[a.kind].feedAmount : 0), 0);
+/** What they need for the rest of the winter, or for all of the winter that comes next. */
+export function mangerNeed(g: GameState, home: Thing): number {
+  const { season, part } = calendar(g), left = season === GRAZING.fed ? Math.max(0, SEASON_SECONDS * (1 - part) - home.manger!.left) : SEASON_SECONDS;
+  // Nobody is called for the last second of the winter.
+  return oneMeal(g, home) * Math.max(0, Math.ceil((left - 1) / GRAZING.meal));
+}
+/** How many meals lie in the manger. */
+export const mealsLeft = (g: GameState, home: Thing) => (home.manger!.feed <= 0 ? 0 : Math.ceil(home.manger!.feed / Math.max(1, oneMeal(g, home))));
+/** The animals are hungry, or will be before the winter is over. */
+export const mangerCalls = (g: GameState, home: Thing) => calendar(g).season === GRAZING.fed && home.manger!.feed < Math.min(oneMeal(g, home), mangerNeed(g, home));
+/** Wheat to keep for the winter food that is not in the manger yet. */
+export function winterFeed(g: GameState, good: string): number {
+  const { season } = calendar(g);
+  if (season !== GRAZING.fed && season !== GRAZING.ready) return 0;
+  return g.things.reduce((n, t) => n + (t.manger && Object.values(ANIMALS).some((k) => k.home === t.kind && k.feed === good) ? Math.max(0, mangerNeed(g, t) - t.manger.feed) : 0), 0);
+}
+/** In a winter when nothing grows, the neighbour gives what is missing for the next meal, as for the hens. */
+const mangerGift = (g: GameState, home: Thing) => {
+  const missing = oneMeal(g, home) - home.manger!.feed;
+  return fieldsRest(g) && mangerCalls(g, home) && (g.stock[TROUGH_GOOD] ?? 0) < missing ? missing : 0;
+};
+/** How much a girl would put in the manger now. The next meal comes first, the rest leaves the wheat for the hens and to sow. */
+export function mangerFill(g: GameState, home: Thing): number {
+  const { season } = calendar(g), { feed } = home.manger!, have = g.stock[TROUGH_GOOD] ?? 0;
+  if (season !== GRAZING.fed && season !== GRAZING.ready) return 0;
+  const now = mangerCalls(g, home) ? Math.min(have, oneMeal(g, home) - feed) : 0;
+  return Math.max(mangerGift(g, home), 0, Math.min(mangerNeed(g, home) - feed, Math.max(now, have - feedNeeded(g, TROUGH_GOOD, 1) - seedReserve(g))));
+}
+/** Shears every sheep that has a full fleece and lays out food for the winter: one visit does it all. */
+export function workFold(g: GameState, id: number): GameEvent[] {
+  const home = g.things.find((t) => t.id === id);
+  if (!home?.manger) return [];
+  const ev = fetchGoods(g, home), amount = mangerFill(g, home);
+  if (amount > 0) {
+    const own = Math.min(amount, g.stock[TROUGH_GOOD] ?? 0);
+    home.manger.feed += amount;
+    g.flags.mangerFilled = true;
+    ev.push({ type: 'fed', thing: id, amount, gift: amount - own });
+    if (own) ev.push(store(g, TROUGH_GOOD, -own, id));
+  }
+  return ev;
+}
+/** Shorn not long ago, so she has only short wool. */
+export const isShorn = (a: Animal) => !!ANIMALS[a.kind]?.grazes && works(a) && !a.waiting && a.left! > ANIMALS[a.kind].seconds / 2;
+/** Can this sheep be shorn now? */
+export const shearable = (g: GameState, a: Animal) => !!ANIMALS[a.kind]?.grazes && a.waiting > 0 && ANIMALS[a.kind].keepsIn !== calendar(g).season;
+/** The girls shear one sheep themselves, from near. */
+export function shear(g: GameState, id: number): GameEvent[] {
+  const a = g.animals.find((x) => x.id === id), home = a && g.things.find((t) => t.kind === homeOf(a.kind));
+  return home && shearable(g, a) ? fetchGoods(g, home, id) : [];
+}
+/** Is a trip to the sheepfold worth it? Not for a single sheep: at least half of them can be shorn, or they are hungry. */
+export function foldCalls(g: GameState, home: Thing): 'goods' | 'feed' | null {
+  if (mangerCalls(g, home)) return 'feed';
+  const all = g.animals.filter((a) => works(a) && ANIMALS[a.kind].home === home.kind);
+  return all.length && toFetch(g, home.kind) && all.filter((a) => a.waiting).length >= all.length * SHEAR_CALLS ? 'goods' : null;
+}
+/** Meals in winter. Gives back for which houses the animals have had enough: hungry ones wait, and nothing else happens. */
+function graze(g: GameState, dt: number, ev: GameEvent[]): (home: string) => boolean {
+  const hungry = new Set<string>();
+  if (calendar(g).season !== GRAZING.fed) for (const t of g.things) { if (t.manger) t.manger.left = 0; }
+  else for (const t of g.things) if (t.manger) {
+    const m = t.manger, meal = oneMeal(g, t);
+    if ((m.left = Math.max(0, m.left - dt)) || !meal) continue;
+    if (m.feed < meal) { hungry.add(t.kind); continue; }
+    m.feed -= meal;
+    m.left = GRAZING.meal;
+    for (const a of g.animals) if (works(a) && ANIMALS[a.kind].home === t.kind) {
+      const before = hearts(a);
+      a.trust += TRUST_FEED;
+      if (hearts(a) > before) ev.push({ type: 'heart', animal: a.id });
+    }
+  }
+  return (home) => !hungry.has(home);
+}
+/** Seconds until a new one of the flock can be shorn: together with the others if there are any. */
+function fleeceLeft(g: GameState, a: Animal): number {
+  const others = g.animals.filter((o) => o !== a && o.kind === a.kind && works(o)).map((o) => o.left ?? 0);
+  return Math.max(0, ...others) || ANIMALS[a.kind].seconds * NEW_FLEECE;
+}
+/** How many lambs can be born now. */
+export const lambRoom = (g: GameState) => Math.min(LAMBS.most, freePlaces(g, 'sheepfold'), g.animals.filter((a) => a.kind === 'sheep' && works(a)).length);
+/** Once every spring, when there is a ram and room. */
+function lambing(g: GameState, dt: number): GameEvent[] {
+  const { season, year } = calendar(g);
+  if (season !== 'spring' || g.lambs.year >= year || !g.animals.some((a) => a.kind === 'ram')) return [];
+  const n = lambRoom(g);
+  if (!n || (g.lambs.left -= dt) > 0) return [];
+  g.lambs = { year, left: LAMBS.after };
+  // Those who trust the girls most, and who had the fewest lambs before.
+  const mothers = g.animals.filter((a) => a.kind === 'sheep' && works(a)).sort((a, b) => a.hatched - b.hatched || b.trust - a.trust).slice(0, n);
+  return [{ type: 'lambs', lambs: mothers.map((m, i) => { m.hatched++; return youngOf(g, m, i, LAMB_MIX).id; }) }];
 }
 
 export function pet(g: GameState, id: number): boolean {
   const a = g.animals.find((x) => x.id === id);
-  // The cock will not have it.
+  // The cock will not have it, and the ram only plays.
   if (!a || !ANIMALS[a.kind] || a.petRest > 0) return false;
   a.trust += TRUST_PET * (calendar(g).season === 'winter' ? WINTER_PET : 1);
   a.petRest = PET_REST;
@@ -526,7 +637,7 @@ export const salesOf = (t: Thing): Sales => SALES[(t.level ?? 1) - (t.building ?
 export const stallPrice = (g: GameState, t: Thing, good: string) => Math.round(price(g, good) * salesOf(t).pays);
 /** How many of a good may leave the storage for the stall, the mill or the oven: the animals' feed and the wheat to sow stay at home. */
 function spare(g: GameState, good: string): number {
-  return Math.max(0, (g.stock[good] ?? 0) - feedNeeded(g, good, feedRounds(g)) - (CROPS[good]?.ownSeed ? seedReserve(g) : 0));
+  return Math.max(0, (g.stock[good] ?? 0) - feedNeeded(g, good, feedRounds(g)) - winterFeed(g, good) - (CROPS[good]?.ownSeed ? seedReserve(g) : 0));
 }
 const refill = (g: GameState, t: Thing, good: string) => Math.max(0, Math.min(houseStep(t)!.room - (t.shop!.goods[good] ?? 0), spare(g, good)));
 const unwanted = (t: Thing) => Object.keys(t.shop!.goods).filter((k) => t.shop!.goods[k] > 0 && !t.shop!.shelves.includes(k));
@@ -703,6 +814,7 @@ export function shopStatus(g: GameState, item: string): ShopStatus {
   const { gives, many, fromSeason, needs } = SHOP[item];
   // An animal that has been sold can be bought again.
   if (!many && (gives.kind === 'animal' ? g.animals.some((a) => a.kind === gives.id) : has(g, item))) return 'soldout';
+  if (gives.kind === 'animal' && !g.things.some((t) => t.kind === homeOf(gives.id))) return seasonIndex(g) < fromSeason ? 'later' : 'locked';
   if (gives.kind === 'animal' && ANIMALS[gives.id] && !freePlaces(g, ANIMALS[gives.id].home)) return 'full';
   if (seasonIndex(g) < fromSeason) return 'later';
   if (Object.entries(needs).some(([k, v]) => (g.made[k] ?? 0) < v)) return 'locked';
@@ -713,10 +825,10 @@ export function shopStatus(g: GameState, item: string): ShopStatus {
 /** Whoever stands where something has just been put steps aside. */
 const stepAside = (g: GameState) => { for (const f of g.farmers) Object.assign(f, standing(g.things, f)); };
 
-/** The next hen gets the look that the fewest hens have. */
-export function nextColour(g: GameState): string {
-  const count = (c: string) => g.animals.filter((a) => a.colour === c).length;
-  return HEN_COLOURS.reduce<string>((best, c) => (count(c) < count(best) ? c : best), HEN_COLOURS[0]);
+/** The next hen or sheep gets the look that the fewest have. */
+export function nextColour(g: GameState, kind = 'hen'): string {
+  const count = (c: string) => g.animals.filter((a) => a.kind === kind && a.colour === c).length;
+  return LOOKS[kind].reduce((best, c) => (count(c) < count(best) ? c : best));
 }
 
 /** Buys an item. Buildings need the place where they should stand. */
@@ -731,7 +843,8 @@ export function buy(g: GameState, item: string, at?: { x: number; y: number }): 
     stepAside(g);
     result = t;
   } else if (gives.kind === 'animal') {
-    const a = newAnimal(g.nextId++, gives.id, ANIMALS[gives.id] ? nextColour(g) : gives.id);
+    const a = newAnimal(g.nextId++, gives.id, ANIMALS[gives.id] ? nextColour(g, gives.id) : gives.id);
+    if (ANIMALS[gives.id]?.grazes) a.left = fleeceLeft(g, a);
     g.animals.push(a);
     result = a;
   }

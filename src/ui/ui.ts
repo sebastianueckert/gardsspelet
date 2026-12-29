@@ -1,7 +1,7 @@
-import { ANIMALS, BROOD, CROPS, DRY, GOODS, HATCH_COLOURS, HOUSES, MARKETS, SHOP, SEASONS, MAX_TRUST } from '../data/balance';
-import { sv } from '../data/sv';
+import { ANIMALS, BROOD, COMPANIONS, CROPS, DRY, GOODS, homeOf, HOUSES, MARKETS, RARE, SHOP, SEASONS, MAX_TRUST } from '../data/balance';
+import { sv, type AnimalWords } from '../data/sv';
 import { canWish, entries, isNew, isSecret, news, savingFor, sections, type Entry } from '../core/catalogue';
-import { animalPrice, calendar, capacity, clutch, feedNeeded, feedRounds, fieldsRest, hearts, houseStatus, houseStep, living, loadValue, nextColour, places, price, sale, salesOf, seedReserve, specialDays, stallPrice, winterRests, wishReady } from '../core/rules';
+import { animalPrice, calendar, capacity, clutch, feedNeeded, feedRounds, fieldsRest, hearts, houseStatus, houseStep, lambRoom, living, loadValue, nextColour, places, price, room, sale, salesOf, seedReserve, shearable, specialDays, stallPrice, winterFeed, winterRests, wishReady } from '../core/rules';
 import type { Animal, GameState, Thing } from '../core/state';
 import { ageOf, animalPicture, pictureOf, type Art } from '../view/art';
 import { Book, type Card } from './book';
@@ -30,6 +30,8 @@ export interface Actions {
   choose(id: number, good: string): void;
   grant(id: number): void;
   pet(id: number): boolean;
+  /** The girls have shorn a sheep themselves. */
+  shear(id: number): boolean;
   /** The answer to a hen who would like to sit on her eggs. */
   letSit(id: number, yes: boolean): void;
   rename(id: number, name: string): void;
@@ -175,6 +177,7 @@ export class UI {
       if (season === 'winter') news.splice(0, 1, sv.winterRest, sv.winterMill, ...(this.g.bought.bakery ? [sv.winterOven] : []));
       else if (season === 'autumn') news.push(sv.beforeWinter);
     }
+    if (sv.sheepNews[season] && this.g.animals.some((a) => a.kind === 'sheep')) news.push(sv.sheepNews[season]);
     if (season === DRY.season && calendar(this.g).year >= DRY.everyYears) news.push(sv.summerDry);
     return news;
   }
@@ -243,15 +246,16 @@ export class UI {
     const draws: (() => void)[] = [];
     // Nothing grows in a full winter, so the hens' wheat has to last until spring.
     const rest = fieldsRest(this.g), eaten = feedNeeded(this.g, 'wheat', rest ? feedRounds(this.g) : 1);
+    const sheep = winterFeed(this.g, 'wheat');
     /** "Allt" leaves some wheat to sow. The girls can still send that too, with the plus button. */
-    const kept = (k: string) => (CROPS[k]?.ownSeed ? Math.min(this.g.stock[k] ?? 0, seedReserve(this.g) + (rest ? eaten : 0)) : 0);
+    const kept = (k: string) => (CROPS[k]?.ownSeed ? Math.min(this.g.stock[k] ?? 0, seedReserve(this.g) + (rest ? eaten : 0) + sheep) : 0);
     const sum = () => {
       const v = loadValue(this.g, load);
       total.textContent = num(v);
       send.disabled = v <= 0;
       const left = (this.g.stock.wheat ?? 0) - (load.wheat ?? 0), seed = Math.min(this.g.stock.wheat ?? 0, seedReserve(this.g));
-      feed.style.visibility = (load.wheat ?? 0) > 0 && left < eaten + seed ? 'visible' : 'hidden';
-      feed.textContent = rest && eaten ? sv.keepWinter : left >= seed && eaten ? sv.keepFeed : eaten ? sv.keepBoth : sv.keepSeed;
+      feed.style.visibility = (load.wheat ?? 0) > 0 && left < eaten + seed + sheep ? 'visible' : 'hidden';
+      feed.textContent = rest && sheep ? sv.keepWinterAll : sheep && left >= seed + (rest ? 0 : eaten) ? sv.keepSheep : rest && eaten ? sv.keepWinter : left >= seed && eaten ? sv.keepFeed : eaten ? sv.keepBoth : sv.keepSeed;
       draws.forEach((d) => d());
     };
     const set = (k: string, n: number) => { load[k] = Math.max(0, Math.min(this.g.stock[k] ?? 0, n)); sum(); };
@@ -259,7 +263,7 @@ export class UI {
       const n = h('b', { class: 'count' });
       draws.push(() => { n.textContent = `${load[k] ?? 0} / ${this.g.stock[k] ?? 0}`; });
       const b = (t: string, f: () => void, label: string) => h('button', { class: 'box step', 'aria-label': `${sv.goods[k]} ${label}`, onclick: f }, t);
-      return h('div', { class: 'row' }, this.icon(GOODS[k].icon, 'big'), h('span', { class: 'grow' }, sv.goods[k], h('small', {}, this.icon('icon.coin'), ` ${price(this.g, k)}`, price(this.g, k) > GOODS[k].price && h('em', {}, sv.days[specialDays(this.g)!][0])), kept(k) > 0 && h('small', {}, rest && eaten ? sv.keptWinter(kept(k)) : sv.keptSeed(kept(k)))),
+      return h('div', { class: 'row' }, this.icon(GOODS[k].icon, 'big'), h('span', { class: 'grow' }, sv.goods[k], h('small', {}, this.icon('icon.coin'), ` ${price(this.g, k)}`, price(this.g, k) > GOODS[k].price && h('em', {}, sv.days[specialDays(this.g)!][0])), kept(k) > 0 && h('small', {}, sheep ? sv.keptAnimals(kept(k)) : rest && eaten ? sv.keptWinter(kept(k)) : sv.keptSeed(kept(k)))),
         b('−', () => set(k, (load[k] ?? 0) - 1), '−1'), n, b('+', () => set(k, (load[k] ?? 0) + 1), '+1'),
         h('button', { class: 'box step', disabled: kept(k) >= this.g.stock[k], onclick: () => { const all = this.g.stock[k] - kept(k); set(k, (load[k] ?? 0) >= all ? 0 : all); } }, sv.loadAll));
     });
@@ -273,6 +277,8 @@ export class UI {
   private wantsText(e: Entry): string[] {
     if (e.status === 'coming') return [sv.comingSoon];
     if (e.status === 'later') return [this.whenIs(e.fromSeason)];
+    const gives = SHOP[e.id]?.gives, home = !e.step && gives?.kind === 'animal' ? homeOf(gives.id) : undefined;
+    if (home && !this.g.things.some((t) => t.kind === home)) return [sv.needsHome[home]];
     return Object.entries(e.needs).map(([k, v]) => sv.needs(v, Math.min(v, this.g.made[k] ?? 0), sv.goods[k]));
   }
   private nameOf(e: Entry) { return e.step ? sv.houses[e.step.thing.kind].steps[e.step.n - 1] : e.status === 'coming' ? sv.coming[e.id] : sv.shop[e.id][0]; }
@@ -281,7 +287,7 @@ export class UI {
     if (e.step) return pictureOf(e.step.thing.kind, e.step.n);
     if (e.status === 'coming') return `icon.${e.id}`;
     const { gives, icon } = SHOP[e.id];
-    return gives.kind === 'animal' && ANIMALS[gives.id] ? `hen.${nextColour(this.g)}.idle` : icon;
+    return gives.kind === 'animal' && ANIMALS[gives.id] ? `${gives.id}.${nextColour(this.g, gives.id)}.idle` : icon;
   }
 
   /** The catalogue is a book, see book.ts. It opens at the news, or where the girls were when there is nothing new. */
@@ -340,7 +346,7 @@ export class UI {
     if (secret) foot = h('p', { class: 'dim' }, ...this.wantsText(e).flatMap((t, i) => (i ? [h('br'), t] : [t])));
     else if (step) foot = e.status === 'building' ? h('p', { class: 'dim' }, sv.improving)
       : h('button', { class: `box ${e.status === 'ready' ? 'green' : ''}`, onclick: () => this.plans(step.thing) }, `${sv.improve} `, ...price);
-    else if (e.status === 'soldout') foot = h('p', { class: 'dim' }, e.id === 'cock' ? sv.cockHere : sv.soldOut);
+    else if (e.status === 'soldout') foot = h('p', { class: 'dim' }, COMPANIONS[e.id] ? sv.livesHere : sv.soldOut);
     else if (e.status === 'full') {
       // The way to more places is to improve the house.
       const house = home && this.g.things.find((t) => t.kind === home && houseStatus(this.g, t) !== 'done');
@@ -395,10 +401,12 @@ export class UI {
   private savingKey = '';
   private wasSaving: Entry | null = null;
 
-  /** A hen, a chick or the cock from near. */
+  private words(a: Animal): AnimalWords { return sv.animals[a.kind]; }
+
+  /** An animal from near. The cock and the ram are too proud to be stroked. */
   animal(a: Animal, naming = false) {
-    const cock = a.kind === 'cock', chick = ageOf(a) === 'chick';
-    const names = cock ? sv.cockNames : sv.henNames, noName = cock ? sv.noNameCock : a.grow !== null ? sv.nameChick : sv.noName;
+    const words = this.words(a), proud = !!words.no, chick = ageOf(a) === 'chick', young = a.grow !== null ? words.young : undefined;
+    const names = words.names, noName = (young ?? words).noName;
     const input = h('input', { value: a.name, maxlength: '16', placeholder: noName, 'aria-label': sv.nameLabel, autocomplete: 'off', enterkeyhint: 'done' }) as HTMLInputElement;
     const store = () => this.act.rename(a.id, input.value);
     input.addEventListener('input', store);
@@ -410,43 +418,44 @@ export class UI {
         store();
       },
     }, sv.suggest);
-    const heartRow = h('div', { class: 'hearts', hidden: cock });
-    const text = chick ? { hint: sv.petChickHint, happy: sv.petChickHappy, rest: sv.petChickRest } : { hint: sv.petHint, happy: sv.petHappy, rest: sv.petRest };
-    const say = h('p', {}, cock ? sv.cockHint : a.petRest > 0 ? text.rest : text.hint);
-    const does = h('div', { class: 'does', hidden: cock || chick });
+    const heartRow = h('div', { class: 'hearts', hidden: proud });
+    const text = chick && young ? young : words;
+    const say = h('p', {}, a.petRest > 0 && !proud ? text.rest : text.hint);
+    const does = h('div', { class: 'does', hidden: proud || chick });
     const drawHearts = () => {
-      const n = hearts(a), now = sv.heartDoes[n], next = sv.heartDoes[n + 1];
+      const n = hearts(a), now = words.hearts?.[n], next = words.hearts?.[n + 1];
       does.replaceChildren(...(now ? [h('p', {}, now)] : []), ...(next ? [h('p', { class: 'dim' }, h('b', {}, sv.nextHeart), ` ${next[0].toLowerCase()}${next.slice(1)}`)] : []));
       heartRow.replaceChildren(...Array.from({ length: MAX_TRUST }, (_, i) => this.icon(i < hearts(a) ? 'icon.heart' : 'icon.heart.empty', 'big')));
     };
     drawHearts();
-    const look = animalPicture(a, true);
-    const pic = this.icon(`${look}.close`, `closeup ${cock ? 'cock' : chick ? 'chick' : ''}`);
-    // The close-up blinks and looks around, and closes its eyes when it is stroked. The cock beats his wings.
-    let happy = 0, step = 0;
+    let look = animalPicture(a, true);
+    const pic = this.icon(`${look}.close`, this.closeClass(a));
+    // The close-up blinks and looks around, and closes its eyes when it is stroked. The cock beats his wings and the ram butts.
+    let happy = 0, step = 0, shearing = false;
     const live = () => {
       if (!pic.isConnected && step) return;
-      const anim = this.art.anim(`${look}.close.${happy-- > 0 ? (cock ? 'flap' : 'happy') : 'idle'}`);
+      if (shearing) { setTimeout(live, 200); return; }
+      const anim = this.art.anim(`${look}.close.${happy-- > 0 ? (proud ? 'flap' : 'happy') : 'idle'}`);
       pic.setAttribute('src', this.art.url(anim.ids[step++ % anim.ids.length]));
       setTimeout(live, anim.ms);
     };
     live();
     const stage = h('div', { class: 'stage' }, pic);
-    let way = 0, no = Math.floor(Math.random() * sv.cockNo.length), upset = false;
+    let way = 0, no = Math.floor(Math.random() * (words.no?.length ?? 1)), upset = false;
     /** He flaps or struts out of the picture, and comes back when he feels like it. */
     const refuse = () => {
       if (upset) return;
       upset = true;
       no++;
-      say.textContent = sv.cockNo[no % sv.cockNo.length];
+      say.textContent = words.no![no % words.no!.length];
       const strut = no % 2 === 1;
       if (strut) pic.classList.add('strut'); else happy = 8;
       setTimeout(() => { upset = false; pic.classList.remove('strut'); }, strut ? 3600 : 1500);
     };
     stage.addEventListener('pointermove', (e) => {
-      if (!(e.buttons & 1) && e.pointerType === 'mouse') return;
+      if (shearing || (!(e.buttons & 1) && e.pointerType === 'mouse')) return;
       way += Math.hypot(e.movementX, e.movementY);
-      if (cock) { if (way > 60) { way = 0; refuse(); } return; }
+      if (proud) { if (way > 60) { way = 0; refuse(); } return; }
       pic.style.transform = `rotate(${Math.sin(way / 40) * 3}deg) scaleY(${1 - Math.abs(Math.sin(way / 60)) * 0.04})`;
       if (way < 350) return;
       way = 0;
@@ -463,20 +472,71 @@ export class UI {
       } else if (say.textContent !== text.happy && say.textContent !== sv.newHeart) say.textContent = text.rest;
       drawHearts();
     });
-    this.open('animal', naming ? (cock ? sv.nameCock : sv.nameHen) : a.name || noName, h('div', { class: 'two' }, stage,
-      h('div', { class: 'col' }, h('div', { class: 'naming' }, input, suggest), heartRow, does, say, this.familyNews(a), h('div', { class: 'ends' },
+    /** By hand: the wool falls off where the finger goes. */
+    const cut = h('button', { class: 'box shears', hidden: naming || !shearable(this.g, a), onclick: () => {
+      if (room(this.g, 'wool') < ANIMALS[a.kind].yield) return this.toast(sv.full(sv.goods.wool));
+      shearing = true;
+      cut.style.visibility = 'hidden';
+      say.textContent = sv.shear.hint;
+      pic.style.transform = '';
+      this.fleece(stage, pic, look, () => {
+        shearing = false; happy = 8;
+        if (this.act.shear(a.id)) say.textContent = sv.shear.done;
+        look = animalPicture(a, true);
+        drawHearts();
+      });
+    } }, this.icon('icon.shears'), ` ${sv.shear.start}`);
+    this.open('animal', naming ? words.naming : a.name || noName, h('div', { class: 'two' }, stage,
+      h('div', { class: 'col' }, h('div', { class: 'naming' }, input, suggest), heartRow, does, say, cut, this.familyNews(a), h('div', { class: 'ends' },
         !(a.broody && clutch(this.g)) && h('button', { class: 'box green', onclick: () => this.close() }, sv.done),
         !naming && a.grow === null && h('button', { class: 'box', onclick: () => this.sellAnimal(a) }, sv.sale.open)))));
   }
+  private closeClass(a: Animal) { return `closeup ${ageOf(a) === 'chick' ? (a.kind === 'hen' ? 'chick' : 'lamb') : a.kind}`; }
+
+  /** Lays the thick wool over the shorn sheep. It comes off in tufts under the finger, and `done` is called when nearly all of it is gone. */
+  private fleece(stage: HTMLElement, pic: HTMLElement, look: string, done: () => void) {
+    const CELL = 6, ENOUGH = 0.8, REACH = 1.6;
+    const thick = this.art.canvas(`${look}.close.idle.0`), thin = this.art.canvas(`${look}.shorn.close.idle.0`), { width: w, height: hh } = thick;
+    const top = h('canvas', { class: pic.className, width: w, height: hh }) as HTMLCanvasElement, draw = top.getContext('2d')!;
+    draw.drawImage(thick, 0, 0);
+    pic.setAttribute('src', this.art.url(`${look}.shorn.close.idle.0`));
+    stage.append(top);
+    // The squares in which the two pictures are not the same are the wool.
+    const [a, b] = [thick, thin].map((c) => c.getContext('2d')!.getImageData(0, 0, w, hh).data), wool = new Set<number>(), cols = Math.ceil(w / CELL);
+    for (let i = 0; i < a.length; i += 4) if (a[i + 3] !== b[i + 3] || a[i] !== b[i]) { const n = i / 4; wool.add(Math.floor(Math.floor(n / w) / CELL) * cols + Math.floor((n % w) / CELL)); }
+    const all = wool.size;
+    const over = (e: PointerEvent) => {
+      if (!(e.buttons & 1) && e.pointerType === 'mouse') return;
+      const r = top.getBoundingClientRect(), k = Math.min(r.width / w, r.height / hh);
+      const x = (e.clientX - r.x - (r.width - w * k) / 2) / k / CELL, y = (e.clientY - r.y - (r.height - hh * k) / 2) / k / CELL;
+      let cut = 0;
+      for (const n of wool) if (Math.hypot((n % cols) + 0.5 - x, Math.floor(n / cols) + 0.5 - y) < REACH) {
+        wool.delete(n); cut++;
+        draw.clearRect((n % cols) * CELL, Math.floor(n / cols) * CELL, CELL, CELL);
+      }
+      if (cut) {
+        const s = stage.getBoundingClientRect(), tuft = this.icon('icon.wool', 'tuft');
+        tuft.style.cssText = `left:${e.clientX - s.x - 16}px;top:${e.clientY - s.y - 16}px`;
+        stage.append(tuft);
+        setTimeout(() => tuft.remove(), 900);
+      }
+      if (wool.size > all * (1 - ENOUGH)) return;
+      stage.removeEventListener('pointermove', over); stage.removeEventListener('pointerdown', over);
+      top.remove();
+      done();
+    };
+    stage.addEventListener('pointermove', over); stage.addEventListener('pointerdown', over);
+  }
+
   /** Asks before an animal is sold. A quick tap is not enough for yes, because it can not be undone. */
   private sellAnimal(a: Animal) {
-    const words = sv.sale, kind = a.kind === 'cock' ? 'cock' : 'hen', can = sale(this.g, a), title = words.ask(a.name || words[kind]);
-    const pic = this.icon(`${animalPicture(a, true)}.close`, `closeup ${kind === 'cock' ? 'cock' : ''}`);
+    const words = sv.sale, own = this.words(a).sale, can = sale(this.g, a), title = words.ask(a.name || own.ask);
+    const pic = this.icon(`${animalPicture(a, true)}.close`, this.closeClass(a));
     const ask = (...body: Child[]) => this.open('sale', title, h('div', { class: 'two' }, h('div', { class: 'stage' }, pic), h('div', { class: 'col' }, ...body)));
-    if (can !== 'ok') return ask(h('p', {}, a.brood ? words.eggs : words.chicks), h('button', { class: 'box green', onclick: () => this.close() }, sv.done));
-    ask(h('p', {}, words.home[kind]), (HATCH_COLOURS as readonly string[]).includes(a.colour) && h('p', {}, words.rare),
-      h('p', { class: 'pays' }, this.icon('icon.coin'), ` ${words.pays(animalPrice(a))}`), kind === 'hen' && hearts(a) < MAX_TRUST && h('p', { class: 'dim' }, words.hearts),
-      h('button', { class: 'box green', onclick: () => this.close() }, words.keep[kind]),
+    if (can !== 'ok') return ask(h('p', {}, a.brood ? words.eggs : own.family), h('button', { class: 'box green', onclick: () => this.close() }, sv.done));
+    ask(h('p', {}, own.home), RARE[a.kind]?.includes(a.colour) && h('p', {}, words.rare),
+      h('p', { class: 'pays' }, this.icon('icon.coin'), ` ${words.pays(animalPrice(a))}`), !!ANIMALS[a.kind] && hearts(a) < MAX_TRUST && h('p', { class: 'dim' }, words.hearts),
+      h('button', { class: 'box green', onclick: () => this.close() }, own.keep),
       this.holdButton(words.hold, () => { this.close(); this.act.sellAnimal(a.id); }));
   }
   /** A button that has to be held down until it is full. */
@@ -492,9 +552,10 @@ export class UI {
     b.addEventListener('contextmenu', (e) => e.preventDefault());
     return b;
   }
-  /** What goes on with eggs and chicks. */
+  /** What goes on with eggs, chicks, lambs and wool. */
   private familyNews(a: Animal): Child {
-    if (a.kind === 'cock') return h('p', { class: 'dim' }, clutch(this.g) || this.g.animals.some((q) => q.brood) ? sv.cockHelps : sv.cockWaits);
+    const { helps, waits, young } = this.words(a);
+    if (helps) return h('p', { class: 'dim' }, (a.kind === 'cock' ? clutch(this.g) || this.g.animals.some((q) => q.brood) : lambRoom(this.g)) ? helps : waits);
     const eggs = clutch(this.g);
     if (a.broody && eggs) {
       const answer = (yes: boolean) => { this.close(); this.act.letSit(a.id, yes); };
@@ -503,7 +564,9 @@ export class UI {
     }
     const bar = (text: string, part: number) => h('div', { class: 'news' }, h('p', {}, text), h('span', { class: 'bar' }, h('i', { style: `width:${Math.round(part * 100)}%` })));
     if (a.brood) return bar(sv.sitting(a.brood.eggs), 1 - a.brood.left / BROOD.seconds);
-    return a.grow !== null && bar(sv.growing, 1 - a.grow / BROOD.growing);
+    if (a.grow !== null) return bar(young!.growing, 1 - a.grow / BROOD.growing);
+    if (!ANIMALS[a.kind].grazes || shearable(this.g, a)) return null;
+    return ANIMALS[a.kind].keepsIn === calendar(this.g).season ? h('p', { class: 'dim' }, sv.shear.warm) : bar(sv.shear.wait, 1 - a.left! / ANIMALS[a.kind].seconds);
   }
 
   menu() {

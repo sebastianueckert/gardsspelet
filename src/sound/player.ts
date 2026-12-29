@@ -7,7 +7,7 @@ const VOLUME = 1.9;
 /** Two of the same sound at the same moment only get loud. */
 const CLOSEST = 0.07, MOST = 14;
 
-export interface PlayOptions { loud?: number; /** -1 left, 1 right */ pan?: number; /** seconds */ later?: number; /** This recording and no other. */ take?: number }
+export interface PlayOptions { loud?: number; /** -1 left, 1 right */ pan?: number; /** seconds */ later?: number; /** This recording and no other. */ take?: number; /** Above 1 is higher, like a small animal. */ rate?: number }
 
 /** Plays the recordings. Browsers allow no sound before the first tap, so nothing is loaded until wake(). */
 export class Player {
@@ -61,7 +61,7 @@ export class Player {
     }
   }
 
-  play(name: SoundName, { loud = 1, pan = 0, later = 0, take }: PlayOptions = {}): void {
+  play(name: SoundName, { loud = 1, pan = 0, later = 0, take, rate = 1 }: PlayOptions = {}): void {
     if (!this.ready || loud < 0.03 || this.playing >= MOST) return;
     const ctx = this.ctx!, at = ctx.currentTime + later, { count } = SOUNDS[name];
     if (Math.abs(at - (this.lastTime.get(name) ?? -1)) < CLOSEST) return;
@@ -75,7 +75,7 @@ export class Player {
     const source = ctx.createBufferSource(), gain = ctx.createGain(), side = ctx.createStereoPanner();
     source.buffer = buffer;
     // A little higher or lower, louder or softer each time.
-    source.playbackRate.value = 0.95 + Math.random() * 0.1;
+    source.playbackRate.value = rate * (0.95 + Math.random() * 0.1);
     gain.gain.value = VOLUME * SOUNDS[name].loud * loud * (0.85 + Math.random() * 0.15);
     side.pan.value = Math.max(-1, Math.min(1, pan));
     source.connect(gain).connect(side).connect(ctx.destination);

@@ -97,6 +97,6 @@ describe('the hearts of a hen', () => {
     expect(fillTrough(g)).toContainEqual({ type: 'heart', animal: 99 });
     expect(hearts(a)).toBe(2);
     pet(g, 99); expect(hearts(a)).toBe(2);
-    for (const n of [2, 3, 4, 5]) expect(sv.heartDoes[n]).toBeTruthy();
+    for (const n of [2, 3, 4, 5]) expect(sv.animals.hen.hearts![n]).toBeTruthy();
   });
 });
