@@ -71,10 +71,40 @@ export interface AnimalKind { seconds: number; good: string; yield: number; feed
 export const ANIMALS: Record<string, AnimalKind> = {
   hen: { seconds: 100, good: 'egg', yield: 2, feed: 'wheat', feedAmount: 2, home: 'henhouse' },
 };
+/** Animals that make no goods and need no feed, and where they live. They take no place there. */
+export const COMPANIONS: Record<string, { home: string }> = { cock: { home: 'henhouse' } };
+export const homeOf = (kind: string): string | undefined => ANIMALS[kind]?.home ?? COMPANIONS[kind]?.home;
 /** An animal that is fed joins the round of the others when at least this share of their time is left. */
 export const ROUND_JOIN = 0.5;
 /** As many as there are places in the largest henhouse, so every hen can have her own look. */
 export const HEN_COLOURS = ['white', 'brown', 'black', 'golden', 'flowery', 'grey', 'striped', 'chestnut', 'collar', 'dotted'] as const;
+/** Looks that cannot be bought, only hatched: the mother's colours mixed with the cock's. */
+export const HATCH_COLOURS = ['cream', 'copper', 'dusk', 'gilded', 'speckled'] as const;
+/** The mixed look that the chicks of each hen can have. */
+export const MIX: Record<string, string> = {
+  white: 'cream', brown: 'speckled', black: 'copper', golden: 'gilded', flowery: 'speckled',
+  grey: 'dusk', striped: 'gilded', chestnut: 'copper', collar: 'cream', dotted: 'dusk',
+  cream: 'gilded', gilded: 'speckled', speckled: 'cream', copper: 'dusk', dusk: 'copper',
+};
+/**
+ * Chicks. With a cock on the farm, one hen at a time would like to sit on her eggs. Nothing happens until the girls
+ * say yes, and the chicks need no care, so hatching gives no extra work. Hatching is cheap but slow; buying is quick.
+ */
+export const BROOD = {
+  /** Seconds until the first hen would like to sit, after a cock has come. */
+  first: 40,
+  /** Seconds from one hatching, or a no, until the next hen would like to. `speed` is how fast that time goes. */
+  rest: 100,
+  speed: { spring: 1, summer: 0.25, autumn: 0.15, winter: 0 } as Record<Season, number>,
+  /** Eggs in the nest, or fewer when the house has less room. */
+  eggs: 3,
+  /** As long as laying takes. */
+  seconds: 100,
+  /** From chick to hen: one season. */
+  growing: SEASON_SECONDS,
+  /** The part of that time in which it is a small chick that follows its mother. After that it is a young hen. */
+  chick: 0.5,
+};
 export const MAX_TRUST = 5;
 /** Trust points needed for each heart. One stroke session or one feeding gives points. */
 export const TRUST_PER_HEART = 10;
@@ -141,6 +171,7 @@ export interface ShopItem {
 export const SHOP: Record<string, ShopItem> = {
   plot: { cost: 90, many: true, fromSeason: 0, needs: {}, gives: { kind: 'building', id: 'plot' }, icon: 'icon.plot' },
   hen: { cost: 50, many: true, fromSeason: 0, needs: { wheat: 10 }, gives: { kind: 'animal', id: 'hen' }, icon: 'hen.white.idle' },
+  cock: { cost: 80, fromSeason: 1, needs: { egg: 10 }, gives: { kind: 'animal', id: 'cock' }, icon: 'cock.idle' },
   carrots: { cost: 80, fromSeason: 1, needs: { wheat: 30 }, gives: { kind: 'upgrade' }, icon: 'icon.carrot' },
   flowers: { cost: 120, fromSeason: 1, needs: { egg: 5 }, gives: { kind: 'upgrade' }, icon: 'icon.flower' },
   barn: { cost: 250, fromSeason: 2, needs: { carrot: 10 }, gives: { kind: 'building', id: 'barn' }, icon: 'barn' },

@@ -6,7 +6,7 @@ import { newGame, type GameState } from '../core/state';
  *  2. Put a real save of the old version in tests/saves/. Those files are never deleted.
  *  3. Never change a step that has been released.
  */
-export const SAVE_VERSION = 4;
+export const SAVE_VERSION = 5;
 
 type Raw = Record<string, any>;
 export const MIGRATIONS: Record<number, (state: Raw) => Raw> = {
@@ -19,6 +19,11 @@ export const MIGRATIONS: Record<number, (state: Raw) => Raw> = {
   },
   // Houses can be improved in steps. All of them start at the first one.
   3: (s) => ({ ...s, things: s.things.map((t: Raw) => (['henhouse', 'barn'].includes(t.kind) ? { ...t, level: 1, building: null } : t)) }),
+  // Hens can sit on eggs and have chicks. All the hens there are were bought and are full grown.
+  4: (s) => ({
+    ...s, broodIn: 40,
+    animals: s.animals.map((a: Raw) => ({ ...a, broody: false, brood: null, hatched: 0, grow: null, mother: null })),
+  }),
 };
 
 export function upgrade(state: Raw, from: number, to = SAVE_VERSION, steps = MIGRATIONS): Raw {
