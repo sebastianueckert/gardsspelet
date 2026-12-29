@@ -1,88 +1,34 @@
-import { findPath, thingAt, workSpots, type Point } from '../core/grid';
+import { CART_SECONDS } from '../data/balance';
+import { findPath, isOpen, sizeOf, thingAt, workSpots, type Point } from '../core/grid';
 import { jobAt, workAt, type GameEvent } from '../core/rules';
-import type { GameState } from '../core/state';
+import type { FarmerState, GameState, Thing } from '../core/state';
 
 const SPEED = 7; // squares per second
 const LONGEST_WALK = 1.8; // seconds, so walking never slows the farm down
+const STROLL = 1.7; // squares per second when there is nothing to do
 const WORK_SECONDS: Record<string, number> = { sow: 0.35, water: 0.35, harvest: 0.45, feed: 0.7 };
+/** Seconds after "send" when the driver has to sit on the cart. */
+const ON_BOARD = 0.9;
+/** Where they stroll: between the house and the road, out of the way of the horse and the cart. */
+const YARD = { x0: 7, y0: 8, x1: 25, y1: 14 };
 
 export type Facing = 'down' | 'up' | 'left' | 'right';
+/** One tap, or everything under one stroke of the finger. The same girl does all of it. */
+export interface Task { ids: number[]; who?: Girl }
 
-/** Walks to the tapped things in order and does the work there. */
-export class Farmer {
-  /** Where the feet are, in squares. */
-  x: number; y: number;
+const far = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
+
+/** Follows a path over the squares. */
+class Walker {
   facing: Facing = 'down';
   action = 'idle';
-  queue: number[] = [];
-  private path: Point[] = [];
-  private speed = SPEED;
-  private working = 0;
+  path: Point[] = [];
+  protected speed = SPEED;
+  /** x, y: where the feet are, in squares. */
+  constructor(public x: number, public y: number) {}
 
-  constructor(private g: GameState, private seed: () => string | null, private emit: (e: GameEvent[]) => void, private noWay: () => void) {
-    this.x = g.farmer.x; this.y = g.farmer.y;
-  }
-
-  send(id: number): boolean {
-    if (this.queue.includes(id)) return false;
-    this.queue.push(id);
-    if (this.queue.length === 1) this.start();
-    return true;
-  }
-  /** The farm changed under the farmer's feet: find the way again. */
-  rethink(): void {
-    if (this.queue.length && !this.working) this.start();
-  }
-  get target(): number | undefined { return this.queue[0]; }
-
-  private thing() { return this.g.things.find((t) => t.id === this.queue[0]); }
-
-  private start(): void {
-    while (this.queue.length) {
-      const t = this.thing();
-      if (t && jobAt(this.g, t)) {
-        const path = findPath(this.g.things, this.g.farmer, workSpots(t));
-        if (path) {
-          this.path = path;
-          let len = 0, from: Point = this;
-          for (const p of path) { len += Math.hypot(p.x - from.x, p.y - from.y); from = p; }
-          this.speed = Math.max(SPEED, len / LONGEST_WALK);
-          this.action = path.length ? 'walk' : this.action;
-          if (!path.length) this.arrive();
-          return;
-        }
-        this.noWay();
-      }
-      this.queue.shift();
-    }
-    this.path = [];
-    this.action = 'idle';
-  }
-
-  private arrive(): void {
-    const t = this.thing();
-    const job = t ? jobAt(this.g, t) : null;
-    if (!t || !job) { this.queue.shift(); this.start(); return; }
-    const over = thingAt(this.g, this.g.farmer.x, this.g.farmer.y - 1) === t;
-    if (over) this.facing = 'up';
-    else if (thingAt(this.g, this.g.farmer.x + 1, this.g.farmer.y) === t) this.facing = 'right';
-    else if (thingAt(this.g, this.g.farmer.x - 1, this.g.farmer.y) === t) this.facing = 'left';
-    else this.facing = 'down';
-    this.action = job;
-    this.working = WORK_SECONDS[job];
-  }
-
-  update(dt: number): void {
-    if (this.working > 0) {
-      this.working -= dt;
-      if (this.working > 0) return;
-      this.working = 0;
-      const t = this.thing();
-      this.queue.shift();
-      if (t) this.emit(workAt(this.g, t, this.seed()));
-      this.start();
-      return;
-    }
+  /** Moves on. True when the end of the path was reached just now. */
+  protected walk(dt: number, reached: (p: Point) => void = () => {}): boolean {
     let step = this.speed * dt;
     while (step > 0 && this.path.length) {
       const p = this.path[0], dx = p.x - this.x, dy = p.y - this.y, d = Math.hypot(dx, dy);
@@ -90,9 +36,252 @@ export class Farmer {
       if (d <= step) {
         this.x = p.x; this.y = p.y; step -= d;
         this.path.shift();
-        this.g.farmer.x = p.x; this.g.farmer.y = p.y;
-        if (!this.path.length) this.arrive();
+        reached(p);
+        if (!this.path.length) return true;
       } else { this.x += (dx / d) * step; this.y += (dy / d) * step; step = 0; }
     }
+    return false;
+  }
+}
+
+/** One of the two girls: walks to the things of her task in order and does the work there. */
+export class Girl extends Walker {
+  task: Task | null = null;
+  /** Seconds until she finds herself something else to do. */
+  rest = 1;
+  private working = 0;
+  private then: (() => void) | null = null;
+
+  /** `at` is the square that is saved. */
+  constructor(private crew: Crew, readonly at: FarmerState) { super(at.x, at.y); }
+
+  get look() { return this.at.look; }
+  /** The square where she stands or is going to stand. */
+  get end(): Point { return this.path[this.path.length - 1] ?? this.at; }
+
+  /** Walks to the nearest of these squares. `seconds` is the longest it may take. */
+  go(goals: Point[], then: () => void, seconds = LONGEST_WALK, pace = SPEED): boolean {
+    const path = findPath(this.crew.g.things, this.at, goals);
+    if (!path) return false;
+    if (far(this, this.at) > 1.5) path.unshift({ x: this.at.x, y: this.at.y });
+    let len = 0, from: Point = this;
+    for (const p of path) { len += far(p, from); from = p; }
+    this.path = path;
+    this.speed = Math.max(pace, len / seconds);
+    this.then = then;
+    if (path.length) this.action = 'walk'; else this.arrive();
+    return true;
+  }
+  private arrive() { const then = this.then; this.then = null; this.action = 'idle'; then?.(); }
+
+  /** Goes on with the task, or finds the way again after the farm has changed. */
+  start(): void {
+    this.working = 0;
+    while (this.task?.ids.length) {
+      const t = this.crew.thing(this.task.ids[0]);
+      if (t && this.crew.job(t)) {
+        // The girls do not stand on the same square, unless there is no other.
+        const spots = workSpots(t), other = this.crew.girls.find((q) => q !== this)!.end;
+        const work = () => this.work();
+        if (this.go(spots.filter((p) => far(p, other) > 0.5), work) || this.go(spots, work)) return;
+        this.crew.noWay();
+      }
+      this.task.ids.shift();
+    }
+    this.stop();
+  }
+  /** Lets go of everything. */
+  stop(): void {
+    this.task = null; this.path = []; this.then = null; this.working = 0;
+    this.action = 'idle'; this.rest = 1.5 + this.crew.dice() * 2;
+  }
+  rethink(): void {
+    if (this.working > 0) return;
+    if (this.task) this.start(); else this.stop();
+  }
+
+  lookAt(t: Thing): void {
+    const { x, y } = this.at, on = (dx: number, dy: number) => thingAt(this.crew.g, x + dx, y + dy) === t;
+    this.facing = on(0, -1) ? 'up' : on(1, 0) ? 'right' : on(-1, 0) ? 'left' : 'down';
+  }
+
+  private work(): void {
+    // The other girl or the rain may have been faster.
+    const t = this.crew.thing(this.task!.ids[0]), job = t && this.crew.job(t);
+    if (!t || !job) return this.start();
+    this.lookAt(t);
+    this.action = job;
+    this.working = WORK_SECONDS[job];
+  }
+
+  update(dt: number): void {
+    if (this.working > 0) {
+      if ((this.working -= dt) > 0) return;
+      const t = this.crew.thing(this.task!.ids.shift()!);
+      if (t) this.crew.done(t);
+      this.start();
+      return;
+    }
+    // Something was built where she stood: the rules have already given her another square.
+    if (!this.path.length && far(this, this.at) > 0.5) { this.path = [{ x: this.at.x, y: this.at.y }]; this.speed = SPEED; this.action = 'walk'; }
+    if (this.walk(dt, (p) => { this.at.x = Math.round(p.x); this.at.y = Math.round(p.y); })) this.arrive();
+  }
+}
+
+/** Lives on the farm. Sleeps, sits, looks for a new place, and likes to be stroked. */
+export class Cat extends Walker {
+  private left = 6;
+  stroked = false;
+  constructor(private crew: Crew) {
+    super(9, 8);
+    this.action = 'sleep';
+    if (!crew.free(this)) { const p = crew.place(); this.x = p.x; this.y = p.y; }
+  }
+  update(dt: number): void {
+    if (this.path.length) { if (this.walk(dt)) this.settle(); return; }
+    this.left -= dt;
+    const built = !this.crew.free(this);
+    if (this.stroked && !built) { this.left = Math.max(this.left, 4); return; }
+    if (this.left > 0 && !built) return;
+    const way = this.crew.dice() < 0.4 && !built ? null : findPath(this.crew.g.things, this, [this.crew.place()]);
+    if (way?.length) { this.path = way; this.speed = 1.6; this.action = 'walk'; } else if (built) { const p = this.crew.place(); this.x = p.x; this.y = p.y; } else this.settle();
+  }
+  private settle() { this.action = this.crew.dice() < 0.5 ? 'sleep' : 'sit'; this.left = 12 + this.crew.dice() * 20; }
+}
+
+/** The two girls together: who does what. Chance decides between those who are free. */
+export class Crew {
+  readonly girls: Girl[];
+  readonly cat: Cat;
+  private waiting: Task[] = [];
+  /** The girl who takes the cart to the village, from "send" until it is back. */
+  driver: Girl | null = null;
+  /** She sits on the cart. */
+  aboard = false;
+  private helper: Girl | null = null;
+
+  constructor(readonly g: GameState, private seed: () => string | null, private emit: (e: GameEvent[]) => void, readonly noWay: () => void, readonly dice: () => number = Math.random) {
+    this.girls = g.farmers.map((f) => new Girl(this, f));
+    this.cat = new Cat(this);
+  }
+
+  thing(id: number) { return this.g.things.find((t) => t.id === id); }
+  job(t: Thing) { return jobAt(this.g, t); }
+  done(t: Thing) { this.emit(workAt(this.g, t, this.seed())); }
+
+  /** Everything that has been tapped and is not done yet. */
+  get ids(): number[] { return [...this.girls.flatMap((q) => q.task?.ids ?? []), ...this.waiting.flatMap((t) => t.ids)]; }
+  private pick<T>(from: T[]): T | undefined { return from[Math.min(from.length - 1, Math.floor(this.dice() * from.length))]; }
+  private idle(q: Girl) { return !q.task && q !== this.driver; }
+
+  /** Adds a thing to a task, or to a new one. Gives back the task, so that one stroke stays together. */
+  send(id: number, task: Task | null = null): Task | null {
+    if (this.ids.includes(id)) return task;
+    task ??= { ids: [] };
+    task.ids.push(id);
+    if (!this.waiting.includes(task) && !this.girls.some((q) => q.task === task)) this.waiting.push(task);
+    this.share();
+    return task;
+  }
+  private share(): void {
+    for (const t of [...this.waiting]) {
+      // More under the same finger waits for the girl who began, unless she is on her way to the village.
+      const q = this.pick(this.girls.filter((q) => this.idle(q) && (!t.who || t.who === q || t.who === this.driver)));
+      if (!q) continue;
+      this.waiting.splice(this.waiting.indexOf(t), 1);
+      if (q === this.helper) this.helper = null;
+      t.who = q; q.task = t;
+      q.start();
+    }
+  }
+  /** The farm changed under their feet: find the way again. */
+  rethink(): void { for (const q of this.girls) if (q !== this.driver) q.rethink(); }
+
+  /** `loading` means that the market is open and there is something to send. */
+  update(dt: number, loading: boolean): void {
+    this.drive(loading);
+    this.share();
+    for (const q of this.girls) {
+      if (q === this.driver && this.aboard) continue;
+      q.update(dt);
+      if (this.idle(q) && q !== this.helper && !q.path.length && (q.rest -= dt) < 0) this.stroll(q);
+    }
+    this.cat.stroked = this.girls.some((q) => q.action === 'pet');
+    this.cat.update(dt);
+  }
+
+  private drive(loading: boolean): void {
+    const cart = this.g.things.find((t) => t.kind === 'cart');
+    if (!cart) return;
+    if (!this.g.cart) {
+      if (this.driver) {
+        // Home again: she climbs down where she got on.
+        const q = this.driver;
+        this.driver = null; this.aboard = false;
+        q.stop(); q.x = q.at.x; q.y = q.at.y; q.facing = 'down';
+      }
+      if (!loading) { if (this.helper) this.helper.rest = 1; this.helper = null; }
+      else if (!this.helper) {
+        const q = this.helper = this.pick(this.girls.filter((q) => this.idle(q))) ?? null;
+        q?.go(workSpots(cart), () => q.lookAt(cart));
+      }
+      return;
+    }
+    const gone = CART_SECONDS - this.g.cart.left;
+    if (!this.driver) {
+      // The one who helped loading, or anyone who is free, or the one with the least left to do.
+      const q = this.helper ?? this.pick(this.girls.filter((q) => this.idle(q))) ?? [...this.girls].sort((a, b) => a.task!.ids.length - b.task!.ids.length)[0];
+      const rest = q.task;
+      this.helper = null;
+      q.stop();
+      this.driver = q;
+      if (rest?.ids.length) { rest.who = undefined; this.waiting.unshift(rest); }
+      const on = () => { this.aboard = true; };
+      if (gone < ON_BOARD - 0.1) q.go(workSpots(cart), on, ON_BOARD - gone);
+    }
+    if (!this.aboard && gone >= ON_BOARD) {
+      // Too far away, or the game was closed during the trip.
+      const p = findPath(this.g.things, this.driver.at, workSpots(cart))?.pop();
+      if (p) { this.driver.at.x = p.x; this.driver.at.y = p.y; }
+      this.aboard = true;
+    }
+  }
+
+  /** Nothing stands or grows there. */
+  free(p: Point) { return isOpen(this.g.things, p) && !thingAt(this.g, Math.round(p.x), Math.round(p.y)); }
+  /** Somewhere in the yard, not where the other one is. */
+  place(near?: Point): Point {
+    let best: Point | null = null;
+    for (let n = 0; n < 30; n++) {
+      const p = { x: YARD.x0 + Math.floor(this.dice() * (YARD.x1 - YARD.x0)), y: YARD.y0 + Math.floor(this.dice() * (YARD.y1 - YARD.y0)) };
+      if (!this.free(p) || [...this.girls, this.cat].some((q) => q && far(q, p) < 1.5)) continue;
+      if (!near || far(near, p) < 7) return p;
+      best ??= p;
+    }
+    return best ?? { x: this.g.farmers[0].x, y: this.g.farmers[0].y };
+  }
+
+  /** Free time: she strokes the cat, watches the hens or just walks about. */
+  private stroll(q: Girl): void {
+    const what = this.dice(), slow = (goals: Point[], then: () => void) => q.go(goals, then, Infinity, STROLL);
+    q.action = 'idle'; q.rest = 2;
+    const { cat } = this, other = this.girls.find((o) => o !== q)!;
+    if (what < 0.35 && !cat.path.length && !cat.stroked) {
+      const beside = [{ x: cat.x - 1, y: cat.y }, { x: cat.x + 1, y: cat.y }].filter((p) => this.free(p) && far(p, other.end) > 0.5);
+      if (beside.length && slow(beside, () => {
+        // It may have walked away in the meantime.
+        if (cat.path.length || Math.abs(q.at.x - cat.x) !== 1 || q.at.y !== cat.y) return;
+        q.facing = q.at.x < cat.x ? 'right' : 'left';
+        q.x = cat.x + (q.at.x < cat.x ? -0.75 : 0.75);
+        q.action = 'pet'; q.rest = 4 + this.dice() * 3;
+      })) return;
+    }
+    const house = this.g.things.find((t) => t.kind === 'henhouse');
+    if (what > 0.65 && house && this.g.animals.length) {
+      const s = sizeOf('henhouse'), y = house.y + s.h;
+      const edge = [0, 1, 2].map((i) => ({ x: house.x + s.w + 1, y: y + i })).filter((p) => this.free(p) && far(p, other.end) > 0.5);
+      if (edge.length && slow([this.pick(edge)!], () => { q.facing = 'left'; q.rest = 5 + this.dice() * 5; })) return;
+    }
+    slow([this.place(q)], () => { if (this.dice() < 0.6) q.facing = 'down'; q.rest = 3 + this.dice() * 5; });
   }
 }

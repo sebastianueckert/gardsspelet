@@ -130,7 +130,7 @@ export const onPath = (x: number, y: number) => x >= 13 && x <= 18 && y >= 7;
 
 export const START = {
   coins: 0,
-  farmer: { x: 15, y: 10 },
+  farmers: [{ x: 15, y: 10, look: 'a' }, { x: 17, y: 11, look: 'b' }],
   things: [
     { kind: 'house', x: 11, y: 5 },
     { kind: 'henhouse', x: 6, y: 9 },

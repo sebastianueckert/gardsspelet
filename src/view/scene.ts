@@ -4,7 +4,7 @@ import { applesReady, calendar, specialDays } from '../core/rules';
 import { placeProblem, sizeOf, thingAt, type Point } from '../core/grid';
 import type { Animal, GameState, Thing } from '../core/state';
 import type { Anim, Art, Pic } from './art';
-import type { Farmer } from './farmer';
+import type { Crew } from './farmer';
 import { Outfit, parkSpot, type Pose } from './outfit';
 
 export const TILE = 24;
@@ -35,8 +35,8 @@ export class Scene {
   private bubbleOf = new Map<number, Container & { key?: string }>();
   /** Maypole, harvest or Christmas tree on the meadow. Only for looks: the farmer walks past and it moves out of the way. */
   private decor = { body: new Sprite(), shadow: new Sprite() };
-  private farmerBody = new Sprite();
-  private farmerShadow = new Sprite();
+  private girls: { body: Sprite; shadow: Sprite }[];
+  private cat = { body: new Sprite(), shadow: new Sprite() };
   private flies: Fly[] = [];
   private bits: { body: Sprite; x: number; y: number; vx: number; vy: number; t: number; kind: string }[] = [];
   readonly outfit: Outfit;
@@ -55,12 +55,14 @@ export class Scene {
   private ghostSprite = new Sprite();
   private ghostGrid = new Graphics();
 
-  constructor(private app: Application, private art: Art, private g: GameState, private farmer: Farmer) {
+  constructor(private app: Application, private art: Art, private g: GameState, private crew: Crew) {
     app.stage.addChild(this.world);
     this.overlay.addChild(this.ghostGrid, this.ghostSprite);
     this.world.addChild(this.oldGround, this.ground, this.flat, this.marks, this.shadows, this.things, this.overlay, this.bubbles, this.fx);
-    this.shadows.addChild(this.farmerShadow, this.decor.shadow);
-    this.things.addChild(this.farmerBody, this.decor.body);
+    this.girls = crew.girls.map(() => ({ body: new Sprite(), shadow: new Sprite() }));
+    for (const q of [...this.girls, this.cat]) { this.shadows.addChild(q.shadow); this.things.addChild(q.body); }
+    this.shadows.addChild(this.decor.shadow);
+    this.things.addChild(this.decor.body);
     this.outfit = new Outfit(g);
     this.shadows.addChild(this.horse.shadow);
     this.things.addChild(this.horse.hay, this.horse.body, this.horse.driver, this.horse.reins);
@@ -278,7 +280,7 @@ export class Scene {
     const cart = this.g.things.find((t) => t.kind === 'cart');
     if (!cart || !this.art.has('horse.stand.4')) return;
     const o = this.outfit, { body, shadow, hay, driver, reins } = this.horse;
-    o.update(dt, parkSpot(cart), this.g.cart?.left ?? null, this.loading);
+    o.update(dt, parkSpot(cart), this.g.cart?.left ?? null, this.loading, this.crew.aboard);
     const p = o.horse, worn = o.mode === 'ready' || o.mode === 'drive' ? 'horse.pull' : 'horse', h = this.heading(p.a);
     const graze = o.mode === 'free' && o.grazing;
     if (graze) {
@@ -300,14 +302,14 @@ export class Scene {
     hay.visible = graze && this.season === 'winter';
     shadow.position.set(Math.round(p.x), Math.round(p.y));
 
-    // The other girl drives, so the farmer can go on working.
-    const c = o.cart;
-    driver.alpha = Math.max(0, Math.min(1, driver.alpha + (c && o.mode === 'drive' ? dt : -dt) * 5));
+    // One girl drives, and the other one can go on working.
+    const c = o.cart ?? (this.riding ? { ...parkSpot(cart), a: -Math.PI } : null);
+    driver.alpha = Math.max(0, Math.min(1, driver.alpha + (this.riding ? dt : -dt) * 5));
     driver.visible = driver.alpha > 0;
     reins.clear();
     if (!c) return;
     const k = this.heading(c.a), side = k > 8 ? 16 - k : k, view = side < 3 ? 'up' : side < 7 ? 'right' : 'down';
-    const who = `farmer.${this.g.farmer.look === 'a' ? 'b' : 'a'}.drive.${view}`;
+    const who = `farmer.${this.crew.driver?.look ?? 'a'}.drive.${view}`;
     const on = (q: Pose, f: number, up: number) => ({ x: Math.round(q.x + Math.cos(q.a) * f), y: Math.round(q.y + Math.sin(q.a) * f * 0.6 - up) });
     put(driver, this.frame(this.art.anim(this.season === 'winter' ? `${who}.winter` : who), o.speed > 8 ? this.clock : 0));
     const seat = on(c, 12, 22);
@@ -371,21 +373,39 @@ export class Scene {
     for (const [id, h] of this.hens) if (!this.g.animals.some((a) => a.id === id)) { h.body.destroy(); h.shadow.destroy(); this.hens.delete(id); }
   }
 
-  private syncFarmer() {
-    const f = this.farmer, look = this.g.farmer.look;
-    const side = f.facing === 'left' || f.facing === 'right';
-    const names = [`farmer.${look}.${f.action}.${f.facing}`, ...(side ? [`farmer.${look}.${f.action}.right`] : []), `farmer.${look}.${f.action}`, `farmer.${look}.idle.${f.facing}`, `farmer.${look}.idle.right`, `farmer.${look}.idle.down`];
-    const name = names.find((n) => this.art.has(n, this.season)) ?? `farmer.${look}.idle.down`;
-    const anim = this.art.anim(name, this.season);
-    put(this.farmerBody, this.frame(anim, this.clock));
-    this.farmerBody.scale.x = f.facing === 'left' && !name.endsWith('.left') ? -1 : 1;
-    const x = (f.x + 0.5) * TILE, y = (f.y + 0.8) * TILE;
-    this.farmerBody.position.set(Math.round(x), Math.round(y));
-    // A crop is one tall picture, so inside a field the farmer is drawn on top of it.
-    const field = thingAt(this.g, Math.floor(f.x + 0.5), Math.floor(f.y + 0.8));
-    this.farmerBody.zIndex = field?.kind === 'plot' ? Math.max(y, (field.y + 2) * TILE) : y;
-    put(this.farmerShadow, this.art.pic('farmer.shadow'));
-    this.farmerShadow.position.set(Math.round(x), Math.round(y));
+  /** The driver sits on the cart as soon as the horse stands before it. */
+  private get riding() { return this.crew.aboard && (this.outfit.mode === 'ready' || this.outfit.mode === 'drive'); }
+
+  private syncGirls() {
+    for (const [i, f] of this.crew.girls.entries()) {
+      const { body, shadow } = this.girls[i], me = `farmer.${f.look}`;
+      body.visible = shadow.visible = !(f === this.crew.driver && this.riding);
+      if (!body.visible) continue;
+      const side = f.facing === 'left' || f.facing === 'right';
+      const names = [`${me}.${f.action}.${f.facing}`, ...(side ? [`${me}.${f.action}.right`] : []), `${me}.${f.action}`, `${me}.idle.${f.facing}`, `${me}.idle.right`, `${me}.idle.down`];
+      const name = names.find((n) => this.art.has(n, this.season)) ?? `${me}.idle.down`;
+      // They do not breathe and blink in step.
+      put(body, this.frame(this.art.anim(name, this.season), this.clock + i * 0.7));
+      body.scale.x = f.facing === 'left' && !name.endsWith('.left') ? -1 : 1;
+      const x = (f.x + 0.5) * TILE, y = (f.y + 0.8) * TILE;
+      body.position.set(Math.round(x), Math.round(y));
+      // A crop is one tall picture, so inside a field the farmer is drawn on top of it.
+      const field = thingAt(this.g, Math.floor(f.x + 0.5), Math.floor(f.y + 0.8));
+      body.zIndex = field?.kind === 'plot' ? Math.max(y, (field.y + 2) * TILE) : y;
+      put(shadow, this.art.pic('farmer.shadow'));
+      shadow.position.copyFrom(body.position);
+    }
+  }
+
+  private syncCat() {
+    const c = this.crew.cat, { body, shadow } = this.cat;
+    if (!this.art.has('cat.sit')) return;
+    put(body, this.frame(this.art.anim(`cat.${c.action}`), this.clock));
+    put(shadow, this.art.pic('cat.shadow'));
+    if (c.path.length) body.scale.x = c.facing === 'left' ? -1 : 1;
+    body.position.set(Math.round((c.x + 0.5) * TILE), Math.round((c.y + 0.8) * TILE));
+    shadow.position.copyFrom(body.position);
+    body.zIndex = body.y + 0.1;
   }
 
   private bubble(id: number, icon: string | null, x: number, y: number) {
@@ -418,7 +438,7 @@ export class Scene {
 
   private drawMarks() {
     this.marks.clear();
-    for (const id of this.farmer.queue) {
+    for (const id of this.crew.ids) {
       const t = this.g.things.find((q) => q.id === id);
       if (!t) continue;
       const s = sizeOf(t.kind), x = t.x * TILE, y = t.y * TILE, w = s.w * TILE, h = s.h * TILE;
@@ -478,7 +498,8 @@ export class Scene {
     this.syncThings();
     this.syncDecor();
     this.syncHens(dt);
-    this.syncFarmer();
+    this.syncGirls();
+    this.syncCat();
     this.syncBubbles();
     this.drawMarks();
     this.drawGhost();

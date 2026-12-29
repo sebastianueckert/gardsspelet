@@ -63,6 +63,12 @@ describe('upgrades', () => {
     expect(upgrade({ coins: 1, dragon: 'yes' }, 1, 3, steps)).toEqual({ coins: 1, dragon: 'yes', a: 2, b: 3 });
     expect(() => upgrade({}, 1, 4, steps)).toThrow();
   });
+  it('has two girls whichever farmer was chosen before', () => {
+    for (const look of ['a', 'b']) {
+      const { farmers } = upgrade({ farmer: { x: 4, y: 9, look }, coins: 3 }, 2, 3);
+      expect(farmers).toEqual([{ x: 4, y: 9, look }, { x: 4, y: 9, look: look === 'a' ? 'b' : 'a' }]);
+    }
+  });
   it('has a stored example of every save version', () => {
     const files = readdirSync('tests/saves');
     for (let v = 1; v <= SAVE_VERSION; v++) expect(files.some((f) => f.startsWith(`v${v}-`)), `version ${v}`).toBe(true);
@@ -77,8 +83,10 @@ describe('upgrades', () => {
     for (const t of state.things) {
       expect(BUILDINGS[t.kind], t.kind).toBeDefined();
       if (t.crop) expect(CROPS[t.crop.kind], t.crop.kind).toBeDefined();
-      expect(findPath(state.things, state.farmer, workSpots(t)), `way to ${t.kind}`).not.toBeNull();
+      for (const f of state.farmers) expect(findPath(state.things, f, workSpots(t)), `way to ${t.kind}`).not.toBeNull();
     }
+    expect(state.farmers.map((f) => f.look).sort()).toEqual(['a', 'b']);
+    if (old.farmer) expect(state.farmers[0]).toEqual(old.farmer);
     for (const k of Object.keys({ ...state.stock, ...state.made })) expect(GOODS[k], k).toBeDefined();
     for (const k of Object.keys(state.bought)) expect(SHOP[k], k).toBeDefined();
   });

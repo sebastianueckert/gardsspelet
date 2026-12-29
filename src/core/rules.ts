@@ -4,7 +4,7 @@ import {
   SEASONS, SEASON_SECONDS, SHOP, STALL_BONUS, STORAGE_BARN, STORAGE_BASE, TRUST_FEED, TRUST_PER_HEART, TRUST_PET, WATER_BONUS, WINTER_PET,
   type Season,
 } from '../data/balance';
-import { placeProblem, sizeOf } from './grid';
+import { placeProblem, sizeOf, standing } from './grid';
 import type { Animal, GameState, Thing } from './state';
 
 /** Things worth showing on the screen. The rules never draw anything themselves. */
@@ -238,6 +238,9 @@ export function shopStatus(g: GameState, item: string): ShopStatus {
 }
 export const shopPrice = (g: GameState, item: string) => SHOP[item].costs[g.bought[item] ?? 0] ?? 0;
 
+/** Whoever stands where something has just been put steps aside. */
+const stepAside = (g: GameState) => { for (const f of g.farmers) Object.assign(f, standing(g.things, f)); };
+
 /** Buys an item. Buildings need the place where they should stand. */
 export function buy(g: GameState, item: string, at?: { x: number; y: number }): Thing | Animal | true | null {
   if (shopStatus(g, item) !== 'ready') return null;
@@ -248,6 +251,7 @@ export function buy(g: GameState, item: string, at?: { x: number; y: number }): 
     const t: Thing = { id: g.nextId++, kind: gives.id, x: at.x, y: at.y };
     if (gives.id === 'plot') t.crop = null;
     g.things.push(t);
+    stepAside(g);
     result = t;
   } else if (gives.kind === 'animal') {
     const n = g.animals.filter((a) => a.kind === gives.id).length;
@@ -267,5 +271,6 @@ export function move(g: GameState, id: number, x: number, y: number): boolean {
   const t = g.things.find((q) => q.id === id);
   if (!t || sizeOf(t.kind).fixed || placeProblem(g, t.kind, x, y, id)) return false;
   t.x = x; t.y = y;
+  stepAside(g);
   return true;
 }
