@@ -9,14 +9,14 @@ const home = (g: GameState) => g.things.find((t) => t.kind === 'henhouse')!;
 const rich = (made: Record<string, number> = {}) => Object.assign(newGame(), { coins: 9999, made });
 
 describe('fields', () => {
-  it('sows, ripens and harvests, and resows the same crop', () => {
+  it('sows, ripens and harvests, and leaves the soil bare', () => {
     const g = newGame(), p = plots(g)[0];
     workPlot(g, p.id, null);
     expect(p.crop).toMatchObject({ kind: 'wheat', left: 10 });
     tick(g, 10);
     workPlot(g, p.id, null);
     expect(g.stock.wheat).toBe(CROPS.wheat.yield);
-    expect(p.crop).toMatchObject({ kind: 'wheat', left: CROPS.wheat.seconds });
+    expect(p.crop).toBeNull();
   });
   it('gives the watering bonus only once', () => {
     const g = newGame(), p = plots(g)[0];
@@ -42,7 +42,9 @@ describe('fields', () => {
     tick(g, 8);
     workPlot(g, p.id, null);
     expect(g.stock.wheat).toBe(CROPS.wheat.yield);
-    expect(p.crop.left).toBe(CROPS.wheat.seconds);
+    workPlot(g, p.id, null);
+    expect(p.crop!.left).toBe(CROPS.wheat.seconds);
+    expect(g.stock.wheat).toBe(CROPS.wheat.yield - 1);
   });
 });
 

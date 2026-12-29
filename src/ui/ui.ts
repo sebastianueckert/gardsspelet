@@ -1,6 +1,6 @@
-import { ANIMALS, BROOD, DRY, GOODS, HOUSES, MARKETS, SHOP, SEASONS, MAX_TRUST } from '../data/balance';
+import { ANIMALS, BROOD, CROPS, DRY, GOODS, HOUSES, MARKETS, SHOP, SEASONS, MAX_TRUST } from '../data/balance';
 import { sv } from '../data/sv';
-import { calendar, capacity, clutch, cropUnlocked, hearts, houseStatus, houseStep, improvements, living, loadValue, nextColour, places, price, salesOf, shopStatus, specialDays, stallPrice, winterRests, wishReady, works } from '../core/rules';
+import { calendar, capacity, clutch, cropUnlocked, hasDrill, hearts, houseStatus, houseStep, improvements, living, loadValue, nextColour, places, price, salesOf, seedFrom, seedReserve, shopStatus, specialDays, stallPrice, winterRests, wishReady, works } from '../core/rules';
 import type { Animal, GameState, Thing } from '../core/state';
 import { ageOf, animalPicture, pictureOf, type Art } from '../view/art';
 
@@ -52,13 +52,15 @@ export class UI {
   private toasts = h('div', { class: 'toasts' });
   private sheet: HTMLElement | null = null;
   private openKind = '';
-  /** The seed for the next sowing. Null means the same as before. */
-  seed: string | null = null;
+  /** The seed for the next sowing. Null means the same as before, which only the seed drill can do. */
+  seed: string | null = 'wheat';
   private last = '';
   private seedKey = '';
+  private hadDrill = false;
 
   constructor(private g: GameState, private art: Art, private act: Actions) {
     const button = (text: string, open: () => void, cls = '') => h('button', { class: `box ${cls}`, onclick: open }, text);
+    if (hasDrill(g)) this.seed = null;
     this.catalogueButton = button(sv.catalogue, () => this.catalogue(), 'red');
     this.updateButton = button(sv.newVersion, () => this.askUpdate(), 'green');
     this.updateButton.hidden = true;
@@ -94,7 +96,10 @@ export class UI {
       const fresh = Object.keys(SHOP).filter((i) => ['ready', 'poor'].includes(shopStatus(this.g, i)) && !this.g.seen.includes(i));
       this.catalogueButton.classList.toggle('new', fresh.length > 0 || improvements(this.g).some((q) => q.open && !this.g.seen.includes(q.id)));
     }
-    const seedKey = ['carrot', 'flower'].filter((s) => cropUnlocked(this.g, s)).join() + this.seed;
+    const drill = hasDrill(this.g);
+    if (drill && !this.hadDrill) this.seed = null;
+    this.hadDrill = drill;
+    const seedKey = Object.keys(CROPS).map((s) => cropUnlocked(this.g, s) && seedFrom(this.g, s)).join() + this.seed + drill;
     if (seedKey !== this.seedKey) { this.seedKey = seedKey; this.drawSeeds(); }
   }
 
@@ -104,13 +109,19 @@ export class UI {
   }
 
   private drawSeeds() {
-    const kinds = ['wheat', 'carrot', 'flower'].filter((s) => cropUnlocked(this.g, s));
-    this.seeds.hidden = kinds.length < 2;
-    const one = (seed: string | null, label: string, pic: HTMLElement) => h('button', {
+    const kinds = Object.keys(CROPS).filter((s) => cropUnlocked(this.g, s));
+    const one = (seed: string | null, label: string, pic: HTMLElement, cost?: HTMLElement) => h('button', {
       class: `box seed ${this.seed === seed ? 'on' : ''}`, 'aria-pressed': this.seed === seed ? 'true' : 'false',
       onclick: () => { this.seed = seed; },
-    }, pic, h('span', {}, label));
-    this.seeds.replaceChildren(one(null, sv.seedSame, h('b', { class: 'again' }, '↻')), ...kinds.map((k) => one(k, sv.goods[k], this.icon(GOODS[k].icon))));
+    }, pic, h('span', {}, label), cost);
+    // What the seed for one field takes: some of the harvest, or coins.
+    const cost = (k: string) => {
+      const from = seedFrom(this.g, k), own = from === 'own';
+      return h('small', { class: from ? '' : 'poor' }, ...(from === 'gift' ? [sv.seedFree] : [this.icon(own ? GOODS[k].icon : 'icon.coin'), ` ${own ? CROPS[k].ownSeed : CROPS[k].seedCost}`]));
+    };
+    this.seeds.setAttribute('role', 'group');
+    this.seeds.setAttribute('aria-label', sv.sowWhat);
+    this.seeds.replaceChildren(...(hasDrill(this.g) ? [one(null, sv.seedSame, h('b', { class: 'again' }, '↻'))] : []), ...kinds.map((k) => one(k, sv.goods[k], this.icon(`icon.seeds.${k}`), cost(k))));
   }
 
   /** Opens the plans for a house. Null when it has all its steps. */
@@ -230,11 +241,15 @@ export class UI {
     const feed = h('p', { class: 'dim' }, sv.keepFeed);
     const draws: (() => void)[] = [];
     const eaten = this.g.animals.reduce((n, a) => n + (works(a) ? ANIMALS[a.kind].feedAmount : 0), 0);
+    /** "Allt" leaves some wheat to sow. The girls can still send that too, with the plus button. */
+    const kept = (k: string) => (CROPS[k]?.ownSeed ? Math.min(this.g.stock[k] ?? 0, seedReserve(this.g)) : 0);
     const sum = () => {
       const v = loadValue(this.g, load);
       total.textContent = num(v);
       send.disabled = v <= 0;
-      feed.style.visibility = (load.wheat ?? 0) > 0 && this.g.stock.wheat - load.wheat < eaten ? 'visible' : 'hidden';
+      const left = (this.g.stock.wheat ?? 0) - (load.wheat ?? 0), seed = kept('wheat');
+      feed.style.visibility = (load.wheat ?? 0) > 0 && left < eaten + seed ? 'visible' : 'hidden';
+      feed.textContent = left >= seed ? sv.keepFeed : eaten ? sv.keepBoth : sv.keepSeed;
       draws.forEach((d) => d());
     };
     const set = (k: string, n: number) => { load[k] = Math.max(0, Math.min(this.g.stock[k] ?? 0, n)); sum(); };
@@ -242,9 +257,9 @@ export class UI {
       const n = h('b', { class: 'count' });
       draws.push(() => { n.textContent = `${load[k] ?? 0} / ${this.g.stock[k] ?? 0}`; });
       const b = (t: string, f: () => void, label: string) => h('button', { class: 'box step', 'aria-label': `${sv.goods[k]} ${label}`, onclick: f }, t);
-      return h('div', { class: 'row' }, this.icon(GOODS[k].icon, 'big'), h('span', { class: 'grow' }, sv.goods[k], h('small', {}, this.icon('icon.coin'), ` ${price(this.g, k)}`, price(this.g, k) > GOODS[k].price && h('em', {}, sv.days[specialDays(this.g)!][0]))),
+      return h('div', { class: 'row' }, this.icon(GOODS[k].icon, 'big'), h('span', { class: 'grow' }, sv.goods[k], h('small', {}, this.icon('icon.coin'), ` ${price(this.g, k)}`, price(this.g, k) > GOODS[k].price && h('em', {}, sv.days[specialDays(this.g)!][0])), kept(k) > 0 && h('small', {}, sv.keptSeed(kept(k)))),
         b('−', () => set(k, (load[k] ?? 0) - 1), '−1'), n, b('+', () => set(k, (load[k] ?? 0) + 1), '+1'),
-        h('button', { class: 'box step', onclick: () => set(k, load[k] === this.g.stock[k] ? 0 : this.g.stock[k]) }, sv.loadAll));
+        h('button', { class: 'box step', disabled: kept(k) >= this.g.stock[k], onclick: () => { const all = this.g.stock[k] - kept(k); set(k, (load[k] ?? 0) >= all ? 0 : all); } }, sv.loadAll));
     });
     if (!rows.length) { this.open('market', sv.market, h('p', {}, sv.empty), h('footer', {}, this.toStall())); return; }
     this.open('market', sv.market, h('div', { class: 'rows' }, ...rows), feed, h('footer', {}, this.toStall(), h('i', { class: 'grow' }), this.icon('icon.coin', 'big'), total, send));

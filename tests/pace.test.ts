@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
-import { newGame } from '../src/core/state';
-import { applesReady, buy, chooseGood, grantWish, houseStatus, improve, letSit, nextStep, pickApples, price, room, sell, shopStatus, stallCalls, tick, wishReady, workHome, workPlot, works, workStall } from '../src/core/rules';
+import { newGame, type Thing } from '../src/core/state';
+import { applesReady, buy, chooseGood, grantWish, houseStatus, improve, letSit, nextStep, pickApples, price, room, seedReserve, sell, shopStatus, stallCalls, tick, wishReady, workHome, workPlot, works, workStall } from '../src/core/rules';
 import { growSpot, suggestSpot } from '../src/core/grid';
 import { ANIMALS, SHOP } from '../src/data/balance';
 
@@ -22,12 +22,14 @@ function play(years: number, fields: number, water: boolean, chicks: boolean) {
   const spot = (kind: string) => suggestSpot(g, kind, { x: 22, y: 13 });
   while (g.time < years * YEAR - 0.5) {
     const year = Math.floor(g.time / YEAR), before = g.earned;
+    // The seed drill comes before more fields: it is the way to less work.
+    const rank = (w: { name: string; cost: number }) => (w.name === 'seeddrill' ? 0 : w.cost);
     const open = (s: string) => s === 'ready' || s === 'poor';
     const wishes = [
       ...Object.keys(SHOP).filter((i) => open(shopStatus(g, i)) && !(i === 'cock' && !chicks) && !(i === 'hen' && g.bought.cock) && !(i === 'plot' && (g.bought.plot ?? 0) >= fields))
         .map((i) => ({ name: i, cost: SHOP[i].cost, get: () => { const { kind, id } = SHOP[i].gives as { kind: string; id: string }; return buy(g, i, kind === 'building' ? spot(id) : undefined); } })),
       ...g.things.filter((t) => open(houseStatus(g, t))).map((t) => ({ name: `${t.kind}.${t.level! + 1}`, cost: nextStep(t)!.cost, get: () => improve(g, t.id, growSpot(g, t, t.level! + 1) ?? suggestSpot(g, t.kind, t, t.id, t.level! + 1)) })),
-    ].sort((a, b) => a.cost - b.cost);
+    ].sort((a, b) => rank(a) - rank(b));
     const wish = wishes[0];
 
     const work = (): number => {
@@ -41,9 +43,15 @@ function play(years: number, fields: number, water: boolean, chicks: boolean) {
       const all = g.things.filter((t) => t.kind === 'plot'), ripe = all.filter((p) => !p.crop || p.crop.left === 0);
       fieldsSince = ripe.length ? Math.min(fieldsSince, g.time) : Infinity;
       if (ripe.length * 2 >= all.length || g.time - fieldsSince >= PATIENCE) {
-        const seed = (n: number) => (g.bought.carrots && n % 4 === 1 ? 'carrot' : g.bought.flowers && n % 4 === 3 ? 'flower' : null);
-        const done = ripe.filter((p) => workPlot(g, p.id, seed(all.indexOf(p))).some((e) => e.type !== 'full')).length;
+        const seed = (p: Thing) => { const n = all.indexOf(p) % 4; return g.bought.carrots && n === 1 ? 'carrot' : g.bought.flowers && n === 3 ? 'flower' : 'wheat'; };
+        // Harvesting is one stroke. Sowing by hand is another one for every kind of seed.
+        const ready = ripe.filter((p) => p.crop), bare = ripe.filter((p) => !p.crop);
+        const done = ready.filter((p) => workPlot(g, p.id, seed(p)).some((e) => e.type === 'gain')).length;
         if (done) return 1.5 + done / 2;
+        for (const kind of ['wheat', 'carrot', 'flower']) {
+          const n = bare.filter((p) => seed(p) === kind && workPlot(g, p.id, kind)[0].type === 'sown').length;
+          if (n) return 1.5 + n / 2;
+        }
       }
       const stall = g.things.find((t) => t.shop);
       if (stall) {
@@ -55,7 +63,7 @@ function play(years: number, fields: number, water: boolean, chicks: boolean) {
       for (const p of dry) workPlot(g, p.id, null);
       if (dry.length) return 1.5 + dry.length / 2;
       const feed = g.animals.reduce((n, a) => n + (works(a) ? 2 * ANIMALS[a.kind].feedAmount : 0), 0);
-      const load: Record<string, number> = { ...g.stock, wheat: Math.max(0, (g.stock.wheat ?? 0) - Math.max(8, feed)) };
+      const load: Record<string, number> = { ...g.stock, wheat: Math.max(0, (g.stock.wheat ?? 0) - Math.max(8, feed) - seedReserve(g)) };
       const value = Object.keys(load).reduce((n, k) => n + load[k] * price(g, k), 0);
       const full = Object.keys(load).some((k) => load[k] > 0 && room(g, k) < 12);
       return value > 0 && (full || g.time < 200 || value >= (wish ? wish.cost - g.coins : 300)) && sell(g, load) ? 3 : 0;
@@ -75,18 +83,21 @@ function play(years: number, fields: number, water: boolean, chicks: boolean) {
 for (const [name, fields, water, chicks] of [['a usual farm', 8, false, false], ['a farm that is watered too', 8, true, false], ['a farm with many fields', 24, false, false], ['a farm with chicks', 8, false, true]] as const)
   it(`${name} is calm, and there is always something to look forward to`, () => {
     const p = play(2, fields, water, chicks);
+    // Sowing by hand lasts until the seed drill comes, early in the first summer.
+    expect(p.at('seeddrill')).toBeLessThan(420);
     if (process.env.PACE) console.log(name, p.earned, p.perMinute, `wait ${p.wait} stall ${p.stallTaps}`, p.bought.map((b) => `${b[1]}@${(b[0] / 60).toFixed(1)}`).join(' '));
     // Before version 0.5.0 it was 7-8 jobs a minute, or 11-13 with watering, and that was too much.
     expect(p.perMinute[0]).toBeLessThan(water ? 10 : 6.5);
-    expect(p.perMinute[1]).toBeLessThan(water ? 7 : 5);
+    expect(p.perMinute[1]).toBeLessThan(water ? 7 : fields > 8 ? 5.5 : 5);
     // The stall sells for minutes before it calls for a girl.
     expect(p.stallTaps / (p.g.time - p.at('stall')) * 60).toBeLessThan(0.8);
     // Without a stall, 0.5.0 gave 4900, 6500 and 9900 in the second year. With one it must not be less.
     expect(p.earned[1]).toBeGreaterThan(water ? 6500 : fields > 8 ? 9900 : 4900);
     // Quick progress in the beginning.
     expect(p.bought[0][0]).toBeLessThan(90);
-    expect(p.bought[4][0]).toBeLessThan(360);
-    expect(p.at('barn')).toBeLessThan(YEAR);
+    expect(p.bought[4][0]).toBeLessThan(390);
+    // Who buys 24 fields first gets the barn a little later.
+    expect(p.at('barn')).toBeLessThan(fields > 8 ? 1400 : YEAR);
     expect(p.wait).toBeLessThan(420);
     expect(p.earned[0]).toBeGreaterThan(1900);
     expect(p.earned[0]).toBeLessThan(3600);

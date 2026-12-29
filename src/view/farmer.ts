@@ -1,6 +1,6 @@
 import { CART_SECONDS } from '../data/balance';
 import { findPath, isOpen, sizeOf, thingAt, workSpots, type Point } from '../core/grid';
-import { jobAt, workAt, type GameEvent } from '../core/rules';
+import { hasDrill, jobAt, workAt, type GameEvent } from '../core/rules';
 import type { FarmerState, GameState, Thing } from '../core/state';
 
 const SPEED = 7; // squares per second
@@ -13,8 +13,9 @@ const ON_BOARD = 0.9;
 const YARD = { x0: 7, y0: 8, x1: 25, y1: 14 };
 
 export type Facing = 'down' | 'up' | 'left' | 'right';
-/** One tap, or everything under one stroke of the finger. The same girl does all of it. */
-export interface Task { ids: number[]; who?: Girl }
+export type Job = NonNullable<ReturnType<typeof jobAt>>;
+/** One tap, or everything under one stroke of the finger: one kind of work, and the same girl does all of it. */
+export interface Task { ids: number[]; job: Job; who?: Girl; /** The seed that was chosen when the finger landed. */ seed: string | null }
 
 const far = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 
@@ -79,7 +80,7 @@ export class Girl extends Walker {
     this.working = 0;
     while (this.task?.ids.length) {
       const t = this.crew.thing(this.task.ids[0]);
-      if (t && this.crew.job(t)) {
+      if (t && this.crew.job(t, this.task)) {
         // The girls do not stand on the same square, unless there is no other.
         const all = workSpots(t), other = this.crew.girls.find((q) => q !== this)!.end;
         // The stall is filled from the front, where one can see it.
@@ -113,7 +114,7 @@ export class Girl extends Walker {
 
   private work(): void {
     // The other girl or the rain may have been faster.
-    const t = this.crew.thing(this.task!.ids[0]), job = t && this.crew.job(t);
+    const t = this.crew.thing(this.task!.ids[0]), job = t && this.crew.job(t, this.task!);
     if (!t || !job) return this.start();
     this.lookAt(t);
     this.action = job;
@@ -123,8 +124,11 @@ export class Girl extends Walker {
   update(dt: number): void {
     if (this.working > 0) {
       if ((this.working -= dt) > 0) return;
-      const t = this.crew.thing(this.task!.ids.shift()!);
-      if (t) this.crew.done(t);
+      const task = this.task!, t = this.crew.thing(task.ids[0]);
+      // The other girl may have done it while this one was working.
+      if (t && this.crew.job(t, task) === this.action) this.crew.done(t, task);
+      // A field that was still to be harvested can be sown now.
+      if (!(t && task.job === 'sow' && this.action === 'harvest' && this.crew.job(t, task) === 'sow')) task.ids.shift();
       this.start();
       return;
     }
@@ -172,8 +176,18 @@ export class Crew {
   }
 
   thing(id: number) { return this.g.things.find((t) => t.id === id); }
-  job(t: Thing) { return jobAt(this.g, t); }
-  done(t: Thing) { this.emit(workAt(this.g, t, this.seed())); }
+  /** What there is to do at a thing for this task. A stroke that harvests does not sow or water behind the other girl. */
+  job(t: Thing, { job }: Task): Job | null {
+    const now = jobAt(this.g, t);
+    return now === job || (now === 'harvest' && (job === 'sow' || job === 'water')) ? now : null;
+  }
+  done(t: Thing, task: Task) { this.emit(workAt(this.g, t, task.seed)); }
+  /** What a finger on a thing asks for. A field that waits for the harvest can already be sown: that is done right after it. */
+  wish(t: Thing): Job | null {
+    const all = [...this.girls.flatMap((q) => q.task ?? []), ...this.waiting].filter((q) => q.ids.includes(t.id));
+    if (!all.length) return jobAt(this.g, t);
+    return t.kind === 'plot' && all.every((q) => q.job === 'harvest') && !hasDrill(this.g) ? 'sow' : null;
+  }
 
   /** Everything that has been tapped and is not done yet. */
   get ids(): number[] { return [...this.girls.flatMap((q) => q.task?.ids ?? []), ...this.waiting.flatMap((t) => t.ids)]; }
@@ -182,8 +196,9 @@ export class Crew {
 
   /** Adds a thing to a task, or to a new one. Gives back the task, so that one stroke stays together. */
   send(id: number, task: Task | null = null): Task | null {
-    if (this.ids.includes(id)) return task;
-    task ??= { ids: [] };
+    const t = this.thing(id), job = t && this.wish(t);
+    if (!job || (task && task.job !== job)) return task;
+    task ??= { ids: [], job, seed: this.seed() };
     task.ids.push(id);
     if (!this.waiting.includes(task) && !this.girls.some((q) => q.task === task)) this.waiting.push(task);
     this.share();

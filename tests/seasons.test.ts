@@ -16,7 +16,7 @@ describe('growing', () => {
     expect(growth(at(SUMMER), flower)).toBe(1.25);
   });
   it('gives extra wheat and carrots in autumn only', () => {
-    for (const [time, kind, n] of [[SUMMER, 'wheat', 5], [AUTUMN, 'wheat', 7], [AUTUMN, 'carrot', 7], [AUTUMN, 'flower', 5]] as const) {
+    for (const [time, kind, n] of [[SUMMER, 'wheat', 6], [AUTUMN, 'wheat', 8], [AUTUMN, 'carrot', 8], [AUTUMN, 'flower', 6]] as const) {
       const g = at(time);
       workPlot(g, sown(g, kind, 0).id, null);
       expect(g.stock[kind]).toBe(n);

@@ -78,13 +78,17 @@ describe('selling', () => {
     for (const k of ['egg', 'flower', 'carrot']) expect(total(g, t, k)).toBe(100);
     expect(stallJob(g, t)).toBe(false);
   });
-  it('leaves the feed for the hens at home', () => {
+  it('leaves the feed for the hens and the wheat to sow at home', () => {
     const g = rich();
     for (let i = 0; i < 4; i++) buy(g, 'hen');
     g.stock.wheat = 20;
     const t = open(g, 'wheat');
-    expect(g.stock.wheat).toBe(16);
-    expect(t.shop!.goods.wheat).toBe(4);
+    expect(g.stock.wheat).toBe(20);
+    g.stock.wheat = 25;
+    workAt(g, t, null);
+    // 4 hens eat 2 each, two times, and there are 4 fields.
+    expect(g.stock.wheat).toBe(20);
+    expect(t.shop!.goods.wheat).toBe(5);
   });
   it('gives coins for every piece, and they wait in the box', () => {
     const g = rich(), t = open(g, 'egg', 'flower'), coins = g.coins, start = { ...t.shop!.goods };
