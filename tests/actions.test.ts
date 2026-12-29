@@ -130,7 +130,7 @@ it('everything a girl can be sent to has a ring, and every reason has a text', (
 
 test('the buttons stay on the screen, apart from each other and away from the finger, wherever the thing is', () => {
   const view = { x0: 0, y0: 72, x1: 1280, y1: 800 };
-  for (let n = 1; n <= 7; n++) for (const [w, h] of [[96, 96], [48, 110], [150, 170], [290, 260]]) for (let x = -40; x < 1300; x += 60) for (let y = -40; y < 820; y += 40) {
+  for (let n = 1; n <= 8; n++) for (const [w, h] of [[96, 96], [48, 110], [150, 170], [290, 260]]) for (let x = -40; x < 1300; x += n > 3 ? 110 : 60) for (let y = -40; y < 820; y += n > 3 ? 70 : 40) {
     const thing = { x0: x, y0: y, x1: x + w, y1: y + h }, tap = { x: x + w / 2, y: y + h * 0.7 };
     if (tap.x < 0 || tap.x > 1280 || tap.y < 0 || tap.y > 800) continue;
     const spots = ringSpots(n, thing, tap, view), where = `${n} at ${x},${y} size ${w}x${h}`;
@@ -138,6 +138,20 @@ test('the buttons stay on the screen, apart from each other and away from the fi
       expect(s.x - BUTTON.w / 2 >= 0 && s.x + BUTTON.w / 2 <= 1280 && s.y - BUTTON.h / 2 >= 72 && s.y + BUTTON.h / 2 <= 800, where).toBe(true);
       expect(Math.abs(s.x - tap.x) > BUTTON.w / 2 + 20 || Math.abs(s.y - tap.y) > BUTTON.h / 2 + 20, `${where} under the finger`).toBe(true);
       for (const q of spots.slice(i + 1)) expect(Math.abs(s.x - q.x) >= BUTTON.w || Math.abs(s.y - q.y) >= BUTTON.h, where).toBe(true);
+    }
+  }
+});
+
+test('many buttons stand in a tight circle round a house in the open, and never spread out along the screen', () => {
+  const view = { x0: 0, y0: 72, x1: 1280, y1: 800 }, size = (spots: { x: number; y: number }[], k: 'x' | 'y') => Math.max(...spots.map((s) => s[k])) - Math.min(...spots.map((s) => s[k])) + (k === 'x' ? BUTTON.w : BUTTON.h);
+  for (let n = 4; n <= 8; n++) {
+    const house = { x0: 540, y0: 330, x1: 732, y1: 530 }, spots = ringSpots(n, house, { x: 636, y: 430 }, view);
+    expect(Math.max(size(spots, 'x'), size(spots, 'y')), `${n}`).toBeLessThan(570);
+    // On all sides of it.
+    expect(spots.some((s) => s.x < 580) && spots.some((s) => s.x > 690) && spots.some((s) => s.y < 380) && spots.some((s) => s.y > 480)).toBe(true);
+    for (let x = 0; x < 1280; x += 80) for (let y = 80; y < 800; y += 60) {
+      const at = ringSpots(n, { x0: x - 96, y0: y - 100, x1: x + 96, y1: y + 100 }, { x, y }, view);
+      expect(size(at, 'x') + size(at, 'y'), `${n} at ${x},${y}`).toBeLessThan(1250);
     }
   }
 });
