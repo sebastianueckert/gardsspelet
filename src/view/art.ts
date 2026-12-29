@@ -1,4 +1,6 @@
 import { Rectangle, Texture } from 'pixi.js';
+import { BROOD } from '../data/balance';
+import type { Animal } from '../core/state';
 
 /** One picture cut out of a sheet. ax,ay is the point that stands on the ground. */
 interface Frame { x: number; y: number; w: number; h: number; ax: number; ay: number }
@@ -8,6 +10,21 @@ export interface Anim { pics: Pic[]; ids: string[]; ms: number; loop: boolean }
 
 /** The name of a building's picture. Improved houses have their own, and one more while they are being built. */
 export const pictureOf = (kind: string, level = 1, building = false) => `${kind}${level > 1 ? `.${level}` : ''}${building ? '.build' : ''}`;
+
+/** The colour of a chick's down, by the look it has when it is grown. */
+const DOWN: Record<string, string> = {
+  black: 'dark', dotted: 'dark', copper: 'dark', grey: 'grey', striped: 'grey', dusk: 'grey', collar: 'grey',
+  brown: 'brown', flowery: 'brown', chestnut: 'brown', speckled: 'brown',
+};
+export type Age = 'chick' | 'young' | 'hen';
+export const ageOf = (a: Animal): Age => (a.grow === null ? 'hen' : a.grow > BROOD.growing * (1 - BROOD.chick) ? 'chick' : 'young');
+/** The first part of the names of an animal's pictures. `close` is for the large ones; a young hen looks like a hen there. */
+export function animalPicture(a: Animal, close = false): string {
+  if (a.kind !== 'hen') return a.kind;
+  const age = ageOf(a);
+  if (age === 'chick') return `chick.${DOWN[a.colour] ?? 'yellow'}`;
+  return `hen.${a.colour}${age === 'young' && !close ? '.young' : ''}`;
+}
 
 /** The plain name is the summer picture. */
 const SEASON_ORDER = ['', '.summer'];

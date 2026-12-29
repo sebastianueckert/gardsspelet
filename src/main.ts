@@ -4,7 +4,7 @@ import './ui/style.css';
 import { Application } from 'pixi.js';
 import { APPLES, BUILDINGS, GOODS, SHOP } from './data/balance';
 import { sv } from './data/sv';
-import { applesReady, buy, calendar, chooseGood, fieldsRest, grantWish, houseStep, improve, improvements, move, pet, plotJob, rename, sell, shopStatus, stallJob, tick, wishReady, type GameEvent } from './core/rules';
+import { applesReady, buy, calendar, chooseGood, fieldsRest, grantWish, houseStep, improve, improvements, letSit, move, needsCare, pet, plotJob, rename, sell, shopStatus, stallJob, tick, wishReady, type GameEvent } from './core/rules';
 import { growSpot, placeProblem, sizeOf, suggestSpot } from './core/grid';
 import { newGame, type Animal, type GameState, type Thing } from './core/state';
 import { Store } from './save/store';
@@ -74,6 +74,7 @@ async function start() {
   const crew = new Crew(g, () => ui!.seed, onEvents, () => ui!.toast(sv.noWay));
   const scene = new Scene(app, art, g, crew);
 
+  const nameOfHen = (id: number) => g.animals.find((a) => a.id === id)?.name || sv.aHen;
   function onEvents(events: GameEvent[]) {
     for (const e of events) {
       if (e.type === 'gain') { const c = scene.center(e.thing); scene.burst(GOODS[e.good].icon, e.amount, c.x, c.y); }
@@ -83,6 +84,9 @@ async function start() {
       else if (e.type === 'hungry') ui!.toast(sv.hungry);
       else if (e.type === 'season') { ui!.toast(sv.newSeason(sv.seasons[e.season], e.year)); ui!.toast(ui!.seasonNews(e.season)[0]); }
       else if (e.type === 'days') { if (e.days) ui!.toast(sv.days[e.days][1]); }
+      else if (e.type === 'broody') ui!.toast(sv.broody(nameOfHen(e.animal)));
+      else if (e.type === 'hatched') { scene.hearts(e.animal); ui!.toast(sv.hatched(e.chicks.length)); save(); }
+      else if (e.type === 'grown') { ui!.toast(sv.grown(e.animals.length)); save(); }
       else if (e.type === 'built') {
         const t = g.things.find((q) => q.id === e.thing)!;
         scene.dust(t.id);
@@ -156,6 +160,7 @@ async function start() {
     },
     grant(id) { const got = grantWish(g, id); if (got.length) onEvents(got); },
     pet(id) { const ok = pet(g, id); if (ok) save(); return ok; },
+    letSit(id, yes) { if (letSit(g, id, yes)) { if (yes) ui!.toast(sv.sits); save(); } },
     rename(id, name) { rename(g, id, name); save(); },
     changed: save,
     confirmPlace() {
@@ -240,8 +245,8 @@ async function start() {
         else ui!.toast(calendar(g).season === APPLES.season ? sv.applesSoon : sv.applesLater);
       }
       else if (t.kind === 'henhouse') {
-        if (!g.animals.length) ui!.toast(sv.noHens);
-        else if (g.animals.some((a) => a.left === 0 || a.left === null)) crew.send(t.id);
+        if (!g.animals.some((a) => a.kind === 'hen')) ui!.toast(sv.noHens);
+        else if (needsCare(g, t.kind)) crew.send(t.id);
         else ui!.toast(sv.henHappy);
       } else if (t.shop) {
         // One tap fetches the coins and fills the counter. The panel opens when there is something to choose.
@@ -275,7 +280,7 @@ async function start() {
       return sv.hints.wait;
     }
     if (!g.bought.plot && !g.bought.hen && (shopStatus(g, 'plot') === 'ready' || shopStatus(g, 'hen') === 'ready')) return sv.hints.shop;
-    if (g.animals.length && !g.made.egg && g.animals.some((a) => a.left === null || a.left === 0)) return sv.hints.hen;
+    if (!g.made.egg && needsCare(g, 'henhouse')) return sv.hints.hen;
     return null;
   }
 

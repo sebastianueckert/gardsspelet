@@ -1,11 +1,11 @@
 import {
-  ANIMALS, APPLES, CART_SECONDS, CROPS, DRY, FIRST_CROP_SECONDS, FULL_TRUST_BONUS_EVERY, FULL_WINTER_FROM_YEAR, GOODS, GROWTH,
-  HARVEST_EXTRA, HEN_COLOURS, HOUSES, INDOOR_WORK, KEEP_FEED_ROUNDS, MARKETS, MAX_TRUST, PET_REST, ROUND_JOIN,
+  ANIMALS, APPLES, BROOD, CART_SECONDS, CROPS, DRY, FIRST_CROP_SECONDS, FULL_TRUST_BONUS_EVERY, FULL_WINTER_FROM_YEAR, GOODS, GROWTH,
+  HARVEST_EXTRA, HEN_COLOURS, HOUSES, INDOOR_WORK, KEEP_FEED_ROUNDS, MARKETS, MAX_TRUST, MIX, PET_REST, ROUND_JOIN,
   SALES, SEASONS, SEASON_SECONDS, SHOP, STALL_CALLS, STORAGE_BASE, TRUST_FEED, TRUST_PER_HEART, TRUST_PET, WATER_BONUS, WINTER_PET, WISHES,
   type HouseStep, type Sales, type Season,
 } from '../data/balance';
 import { hasLand, placeProblem, sizeOf, standing } from './grid';
-import { newThing, type Animal, type GameState, type Thing } from './state';
+import { newAnimal, newThing, type Animal, type GameState, type Thing } from './state';
 
 /** Things worth showing on the screen. The rules never draw anything themselves. */
 export type GameEvent =
@@ -25,6 +25,11 @@ export type GameEvent =
   /** An improved house is ready. */
   | { type: 'built'; thing: number }
   | { type: 'season'; season: Season; year: number }
+  /** A hen would like to sit on her eggs. */
+  | { type: 'broody'; animal: number }
+  | { type: 'hatched'; animal: number; chicks: number[] }
+  /** Chicks have become hens. */
+  | { type: 'grown'; animals: number[] }
   /** Good days at the market or dry weather begin, null = they are over. */
   | { type: 'days'; days: string | null };
 
@@ -67,8 +72,15 @@ export const has = (g: GameState, item: string) => (g.bought[item] ?? 0) > 0;
 export const houseStep = (t: Thing): HouseStep | undefined => HOUSES[t.kind]?.[(t.level ?? 1) - (t.building ? 2 : 1)];
 /** How many animals have a place in this kind of house. */
 export const places = (g: GameState, home: string) => g.things.reduce((n, t) => n + (t.kind === home ? houseStep(t)?.room ?? 0 : 0), 0);
-export const living = (g: GameState, home: string) => g.animals.filter((a) => ANIMALS[a.kind]?.home === home).length;
+/** How many places are taken. Chicks have their own, and eggs in a nest keep one each, so that there is room when they hatch. */
+export const living = (g: GameState, home: string) =>
+  g.animals.reduce((n, a) => n + (ANIMALS[a.kind]?.home === home ? 1 + (a.brood?.eggs ?? 0) : 0), 0);
 export const freePlaces = (g: GameState, home: string) => Math.max(0, places(g, home) - living(g, home));
+
+/** Full grown, gives goods and does not sit on eggs: an animal that is fed and collected from. */
+export const works = (a: Animal) => !!ANIMALS[a.kind] && a.grow === null && !a.brood;
+/** Does a tap on the house give the girls something to do? */
+export const needsCare = (g: GameState, home: string) => g.animals.some((a) => works(a) && ANIMALS[a.kind].home === home && (a.left === 0 || a.left === null));
 
 export const capacity = (g: GameState) => places(g, 'barn') || STORAGE_BASE;
 export const room = (g: GameState, good: string) => Math.max(0, capacity(g) - (g.stock[good] ?? 0));
@@ -89,9 +101,10 @@ export function tick(g: GameState, dt: number, dice: () => number = Math.random)
   if (days !== daysBefore) ev.push({ type: 'days', days });
   for (const t of g.things) if (t.crop && t.crop.left > 0) t.crop.left = Math.max(0, t.crop.left - dt * growth(g, t.crop));
   for (const a of g.animals) {
-    if (a.left !== null && a.left > 0) a.left = Math.max(0, a.left - dt);
+    if (a.left !== null && a.left > 0 && works(a)) a.left = Math.max(0, a.left - dt);
     if (a.petRest > 0) a.petRest = Math.max(0, a.petRest - dt);
   }
+  ev.push(...family(g, dt));
   for (const t of g.things) if (t.building) {
     t.building = Math.max(0, t.building - dt) || null;
     if (!t.building) ev.push({ type: 'built', thing: t.id });
@@ -114,6 +127,67 @@ export function tick(g: GameState, dt: number, dice: () => number = Math.random)
     }
   }
   return ev;
+}
+
+const cock = (g: GameState) => g.animals.some((a) => a.kind === 'cock');
+/** How many chicks a hen can have now. */
+export const clutch = (g: GameState) => Math.min(BROOD.eggs, freePlaces(g, 'henhouse'));
+
+/** Hens that would like to sit, eggs that hatch and chicks that grow. */
+function family(g: GameState, dt: number): GameEvent[] {
+  const ev: GameEvent[] = [], grown: Animal[] = [];
+  for (const a of [...g.animals]) {
+    if (a.grow !== null && (a.grow -= dt) <= 0) { a.grow = null; grown.push(a); }
+    if (a.brood && (a.brood.left -= dt) <= 0) {
+      const chicks = Array.from({ length: a.brood.eggs }, (_, i) => chickOf(g, a, i));
+      a.brood = null;
+      a.hatched++;
+      a.left = roundLeft(g, a);
+      g.broodIn = BROOD.rest;
+      ev.push({ type: 'hatched', animal: a.id, chicks: chicks.map((c) => c.id) });
+    }
+  }
+  if (grown.length) {
+    // They have eaten with the others, so they give no extra work.
+    for (const a of grown) a.left = roundLeft(g, a);
+    ev.push({ type: 'grown', animals: grown.map((a) => a.id) });
+  }
+
+  const wish = g.animals.find((a) => a.broody);
+  if (wish && (!clutch(g) || !cock(g))) wish.broody = false;
+  if (wish?.broody || !cock(g) || !clutch(g) || g.animals.some((a) => a.brood)) return ev;
+  // The very first wish comes soon in every season.
+  g.broodIn -= dt * (g.animals.some((a) => a.hatched) ? BROOD.speed[calendar(g).season] : 1);
+  if (g.broodIn > 0) return ev;
+  // The one who has hatched the fewest times, and of them the one who trusts the girls most.
+  const next = g.animals.filter((a) => a.kind === 'hen' && works(a)).sort((a, b) => a.hatched - b.hatched || b.trust - a.trust)[0];
+  if (next) { next.broody = true; ev.push({ type: 'broody', animal: next.id }); }
+  return ev;
+}
+/** Every other chick has the mixed colours, the others look like their mother. */
+function chickOf(g: GameState, mother: Animal, i: number): Animal {
+  const c = newAnimal(g.nextId++, mother.kind, i % 2 ? mother.colour : MIX[mother.colour] ?? mother.colour);
+  c.grow = BROOD.growing;
+  c.mother = mother.id;
+  g.animals.push(c);
+  return c;
+}
+/** The time that the others of its kind have left, null when they are hungry too. */
+function roundLeft(g: GameState, a: Animal): number | null {
+  const left = g.animals.filter((o) => o !== a && o.kind === a.kind && works(o)).map((o) => o.left ?? 0);
+  return Math.max(0, ...left) || null;
+}
+
+/** The answer to a hen who would like to sit on her eggs. */
+export function letSit(g: GameState, id: number, yes: boolean): boolean {
+  const a = g.animals.find((x) => x.id === id);
+  if (!a?.broody) return false;
+  const eggs = clutch(g);
+  if (yes && !eggs) return false;
+  a.broody = false;
+  if (yes) { a.brood = { left: BROOD.seconds, eggs }; a.left = null; }
+  else g.broodIn = BROOD.rest;
+  return true;
 }
 
 function sow(g: GameState, plot: Thing, crop: string): void {
@@ -193,7 +267,7 @@ export function workAt(g: GameState, t: Thing, seed: string | null): GameEvent[]
  */
 function joinRound(g: GameState, kind: string): number {
   const { seconds } = ANIMALS[kind];
-  const others = Math.max(0, ...g.animals.filter((a) => a.kind === kind).map((a) => a.left ?? 0));
+  const others = Math.max(0, ...g.animals.filter((a) => a.kind === kind && works(a)).map((a) => a.left ?? 0));
   return others >= seconds * ROUND_JOIN ? others : seconds;
 }
 
@@ -206,7 +280,7 @@ export function workHome(g: GameState, id: number): GameEvent[] {
   let fed = 0, hungry = false, full = '';
   for (const a of g.animals) {
     const k = ANIMALS[a.kind];
-    if (!k || k.home !== home.kind) continue;
+    if (!works(a) || k.home !== home.kind) continue;
     if (a.left === 0) {
       const extra = hearts(a) === MAX_TRUST && (a.collected + 1) % FULL_TRUST_BONUS_EVERY === 0 ? 1 : 0;
       if (room(g, k.good) < k.yield) { full = k.good; continue; }
@@ -235,7 +309,8 @@ export function workHome(g: GameState, id: number): GameEvent[] {
 
 export function pet(g: GameState, id: number): boolean {
   const a = g.animals.find((x) => x.id === id);
-  if (!a || a.petRest > 0) return false;
+  // The cock will not have it.
+  if (!a || !ANIMALS[a.kind] || a.petRest > 0) return false;
   a.trust += TRUST_PET * (calendar(g).season === 'winter' ? WINTER_PET : 1);
   a.petRest = PET_REST;
   return true;
@@ -274,7 +349,7 @@ export const salesOf = (t: Thing): Sales => SALES[(t.level ?? 1) - (t.building ?
 export const stallPrice = (g: GameState, t: Thing, good: string) => Math.round(price(g, good) * salesOf(t).pays);
 /** How many of a good may leave the storage for the stall: the animals' feed stays at home. */
 function spare(g: GameState, good: string): number {
-  const feed = g.animals.reduce((n, a) => n + (ANIMALS[a.kind]?.feed === good ? ANIMALS[a.kind].feedAmount : 0), 0);
+  const feed = g.animals.reduce((n, a) => n + (works(a) && ANIMALS[a.kind].feed === good ? ANIMALS[a.kind].feedAmount : 0), 0);
   return Math.max(0, (g.stock[good] ?? 0) - feed * KEEP_FEED_ROUNDS);
 }
 const refill = (g: GameState, t: Thing, good: string) => Math.max(0, Math.min(houseStep(t)!.room - (t.shop!.goods[good] ?? 0), spare(g, good)));
@@ -368,7 +443,7 @@ export type ShopStatus = 'ready' | 'poor' | 'later' | 'locked' | 'soldout' | 'fu
 export function shopStatus(g: GameState, item: string): ShopStatus {
   const { gives, many, fromSeason, needs } = SHOP[item];
   if (!many && has(g, item)) return 'soldout';
-  if (gives.kind === 'animal' && !freePlaces(g, ANIMALS[gives.id].home)) return 'full';
+  if (gives.kind === 'animal' && ANIMALS[gives.id] && !freePlaces(g, ANIMALS[gives.id].home)) return 'full';
   if (seasonIndex(g) < fromSeason) return 'later';
   if (Object.entries(needs).some(([k, v]) => (g.made[k] ?? 0) < v)) return 'locked';
   if (many && gives.kind === 'building' && !hasLand(g, gives.id)) return 'full';
@@ -396,10 +471,7 @@ export function buy(g: GameState, item: string, at?: { x: number; y: number }): 
     stepAside(g);
     result = t;
   } else if (gives.kind === 'animal') {
-    const a: Animal = {
-      id: g.nextId++, kind: gives.id, colour: nextColour(g), name: '',
-      trust: 0, petRest: 0, left: null, collected: 0,
-    };
+    const a = newAnimal(g.nextId++, gives.id, ANIMALS[gives.id] ? nextColour(g) : gives.id);
     g.animals.push(a);
     result = a;
   }

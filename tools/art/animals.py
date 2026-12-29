@@ -15,6 +15,16 @@ from sprites import BRN, H, OR, PINK, Sp, WHITE, ramp
 # ---- the large close-up hen, drawn feather by feather ----
 W, HIGH, FOOT = 104, 100, (51, 95)  # canvas and the ground point between the feet
 YY, XX = np.mgrid[0:HIGH, 0:W] + 0.5
+OX = OY = 0  # where the hen's own (0, 0) is on a larger canvas
+
+
+def canvas(w=104, high=100, ox=0, oy=0):
+    """The cock needs more room for his tail. Everything keeps the coordinates of the hen."""
+    global W, HIGH, XX, YY, OX, OY
+    W, HIGH, OX, OY = w, high, ox, oy
+    YY, XX = np.mgrid[0:high, 0:w] + 0.5
+    XX, YY = XX - ox, YY - oy
+
 
 SHANK = ramp("#7a4a2a", "#a86c30", "#d0943e", "#e8b758", "#f6d684")
 HORN = ramp("#7c5230", "#b07e3c", "#d9ab56", "#efcf84", "#fbeab8")
@@ -91,6 +101,51 @@ PLUMAGE = {
         hackle=ramp("#17131f", "#211d2a", "#2e2a38", "#3c3946", "#4d4b58", "#62636f", "#838791"),
         lobe=ramp("#a89fa8", "#e6ded6", "#fffaf0"),
         tips=("#a298a8", "#c9c0c6", "#e9e1da", "#fffaf0"), share=0.62),
+    # The looks below cannot be bought: they are a mother's colours mixed with the cock's, so they only hatch.
+    # cream with an apricot neck
+    "cream": dict(
+        body=ramp("#8a6a62", "#b0917c", "#d2b695", "#e8d0a8", "#f4e2be", "#fbeed2", "#fff8e6"),
+        wing=ramp("#80605c", "#a68672", "#caa986", "#e2c496", "#f0d8ae", "#f9e8c6", "#fff6e0"),
+        tail=ramp("#5e3a34", "#855440", "#aa7450", "#c89464", "#dcb07c", "#ecca9a", "#f8e2bc"),
+        hackle=ramp("#80402a", "#ac5e30", "#d07e3c", "#e69c50", "#f2b468", "#f9ca84", "#fde0a8"),
+        lobe=ramp("#a89fa8", "#e6ded6", "#fffaf0")),
+    # dark as chocolate with a neck of copper
+    "copper": dict(
+        body=ramp("#1a1018", "#281820", "#382228", "#4a2e30", "#5e3c38", "#765046", "#946a58"),
+        wing=ramp("#160e16", "#22151d", "#311e25", "#42292c", "#553634", "#6c4840", "#8a6252"),
+        tail=ramp("#110e18", "#191622", "#232231", "#282e44", "#2c4560", "#386c7c", "#62a098"),
+        hackle=ramp("#4a1a1e", "#782c22", "#a84428", "#d06030", "#e87e3e", "#f6a058", "#fcc480"),
+        lobe=ramp("#8c2a30", "#ad3838", "#cc5048")),
+    # blue grey as the evening, with a golden neck
+    "dusk": dict(
+        body=ramp("#33324a", "#4b4e68", "#666c88", "#838aa6", "#a0a8c0", "#bdc4d6", "#dadfe8"),
+        wing=ramp("#2d2c42", "#434660", "#5c627e", "#777e9a", "#949cb6", "#b0b8cc", "#d0d6e2"),
+        tail=ramp("#1f1e30", "#2e3048", "#424762", "#58607c", "#717a96", "#8e97b0", "#b0b8cc"),
+        hackle=ramp("#5a3228", "#8c5428", "#bc7c30", "#dca040", "#f0be5a", "#f9d580", "#ffebae"),
+        lobe=ramp("#8c2a30", "#ad3838", "#cc5048")),
+    # stripes of gold and brown
+    "gilded": dict(
+        body=ramp("#7a4a2a", "#a86c30", "#cc903a", "#e4ae4c", "#f2c868", "#fadd8c", "#feeeb4"),
+        wing=ramp("#704428", "#9c622e", "#c08436", "#daa246", "#ecbe60", "#f7d582", "#fde9ac"),
+        tail=ramp("#603a26", "#88542a", "#ac7232", "#c89040", "#deae58", "#eec878", "#f8dea0"),
+        hackle=ramp("#8a5a2c", "#b88034", "#dca644", "#f0c25a", "#fad67a", "#fee69c", "#fff4c6"),
+        lobe=ramp("#8c2a30", "#ad3838", "#cc5048"),
+        bars=("#2e161c", "#46221f", "#5e3022", "#784028", "#925434")),
+    # white, sprinkled with cinnamon
+    "speckled": dict(
+        body=ramp("#8a7a86", "#b0a2a6", "#d0c4c2", "#e8dcd0", "#f6ecdc", "#fdf6e8", "#fffdf6"),
+        wing=ramp("#827280", "#a8989e", "#c8bab8", "#e0d2c6", "#f1e5d4", "#fbf2e2", "#fffdf6"),
+        tail=ramp("#4a2428", "#743628", "#9c4e30", "#be6c3c", "#d68c52", "#e8aa72", "#f6ca9a"),
+        hackle=ramp("#6e3024", "#9c4a2a", "#c26a34", "#dc8a48", "#eca662", "#f6c086", "#fcdab0"),
+        lobe=ramp("#8c2a30", "#ad3838", "#cc5048"),
+        tips=("#8c4228", "#ae5a30", "#cc783e", "#e0985a"), share=0.5),
+    # the cock: neck and back of gold, copper wings, black breast, a tail that shines green
+    "cock": dict(
+        body=ramp("#140f1a", "#1e1824", "#2a2230", "#372c3a", "#463a48", "#5a4c58", "#786a70"),
+        wing=ramp("#3a141c", "#5e2020", "#862e24", "#ac422a", "#c85a34", "#de7844", "#f09e66"),
+        tail=ramp("#0e1018", "#142026", "#1a3236", "#214a48", "#2c6858", "#46906c", "#86c896"),
+        hackle=ramp("#6a2c22", "#a04c28", "#d07830", "#eca03e", "#f9c258", "#fedb80", "#fff0b4"),
+        lobe=ramp("#a89fa8", "#e6ded6", "#fffaf0")),
 }
 for part in ("body", "wing", "tail", "hackle"):  # half of the evening tint taken out again: a white hen is white
     for look in ("white", "collar"):
@@ -118,7 +173,7 @@ def curve(points, closed=True, n=8):
 def area(points):
     """A boolean mask of a polygon, sampled at 4x."""
     im = Image.new("L", (W * 4, HIGH * 4))
-    ImageDraw.Draw(im).polygon([(x * 4, y * 4) for x, y in points], fill=255)
+    ImageDraw.Draw(im).polygon([((x + OX) * 4, (y + OY) * 4) for x, y in points], fill=255)
     return np.asarray(im.resize((W, HIGH), Image.BOX)) > 120
 
 
@@ -203,7 +258,7 @@ class Bird:
         return m
 
     def dot(self, x, y, colour, w=1, h=1):
-        self.dots.append((int(round(x)), int(round(y)), colour, w, h))
+        self.dots.append((int(round(x)) + OX, int(round(y)) + OY, colour, w, h))
 
     def image(self):
         out = np.zeros((HIGH, W, 4), np.uint8)
@@ -217,10 +272,13 @@ class Bird:
         return outlined(out)
 
 
-def close_hen(colour, breath=0.0, tilt=0.0, nod=(0, 0), eye=1.0, fluff=0.0):
-    """tilt: degrees the head turns, nod: how far it moves, eye: 1 open to 0 closed, fluff: 0 to 1."""
+def close_hen(colour, breath=0.0, tilt=0.0, nod=(0, 0), eye=1.0, fluff=0.0, wings=None, call=False):
+    """tilt: degrees the head turns, nod: how far it moves, eye: 1 open to 0 closed, fluff: 0 to 1,
+    wings: "up" or "down" when he beats them, call: the beak is open."""
+    cock = colour == "cock"
     P, b, r = PLUMAGE[colour], Bird(), np.random.default_rng(4)
     nx, ny = nod
+    tall = 6 if cock else 0  # he carries himself high
     ta = np.deg2rad(tilt)
 
     def body(x, y):
@@ -229,11 +287,11 @@ def close_hen(colour, breath=0.0, tilt=0.0, nod=(0, 0), eye=1.0, fluff=0.0):
         neck = np.clip((46 - y) / 22, 0, 1) * np.clip((x - 44) / 12, 0, 1)
         k = 1 + 0.055 * fluff * (1 - neck)
         x2, y2 = 50 + (x - 50) * k, 60 + (y - 60) * k
-        return x2 + breath * 0.8 * np.clip((x - 40) / 40, 0, 1) * (1 - neck) + nx * neck + 4, y2 - breath * up * (1 - neck) + ny * neck + 3
+        return x2 + breath * 0.8 * np.clip((x - 40) / 40, 0, 1) * (1 - neck) + nx * neck + 4, y2 - breath * up * (1 - neck) + ny * neck + 3 - tall
 
     def head(x, y):
         dx, dy = x - 67, y - 25
-        return 67 + dx * np.cos(ta) - dy * np.sin(ta) + nx + 4, 25 + dx * np.sin(ta) + dy * np.cos(ta) + ny + 3
+        return 67 + dx * np.cos(ta) - dy * np.sin(ta) + nx + 4, 25 + dx * np.sin(ta) + dy * np.cos(ta) + ny + 3 - tall
 
     def at(f, points):
         return [f(x, y) for x, y in points]
@@ -250,6 +308,8 @@ def close_hen(colour, breath=0.0, tilt=0.0, nod=(0, 0), eye=1.0, fluff=0.0):
             b.fill(m, leg, 0.66 + dark - (XX - x) * 0.03)
         shank = (np.abs(XX - x) < 2.4) & (YY < y - 2) & (YY > 70)
         b.shade(shank & (YY.astype(int) % 3 == 0) & (XX > x - 1), -0.2)  # scales
+        if cock:
+            b.fill(area([(x - 1, y - 9), (x - 7, y - 11), (x - 1, y - 6)]), leg, 0.8 + dark)  # the spur
         for tx, ty in ((x + 9, y - 2), (x + 7, y + 1), (x - 7, y)):  # claws
             b.dot(tx, ty, "#5a4038")
 
@@ -263,11 +323,37 @@ def close_hen(colour, breath=0.0, tilt=0.0, nod=(0, 0), eye=1.0, fluff=0.0):
 
     # tail: a fan of long feathers, the lowest at the back
     tail = b.mat(P["tail"])
-    fan = [(-162, 27, 8), (-154, 31, 8.5), (-146, 34, 9), (-138, 36, 9), (-130, 36, 9), (-122, 34, 8.5), (-114, 30, 8)]
+    fan = [] if cock else [(-162, 27, 8), (-154, 31, 8.5), (-146, 34, 9), (-138, 36, 9), (-130, 36, 9), (-122, 34, 8.5), (-114, 30, 8)]
     for i, (deg, length, wide) in enumerate(fan):
         x, y = body(31 + i * 0.5, 49 - i * 0.4)
         wob = fluff * (i - 3) * 1.6
         b.feather(x, y, deg + wob, length * (1 + 0.02 * breath), wide, tail, 0.46 + 0.04 * i, point=0.72, rim=0.26, shaft=0.10, bars=bars)
+
+    if cock:
+        def sickle(points, wide, lit_):
+            """A long feather that hangs in a bow."""
+            line = curve(at(body, points), closed=False)
+            d = np.gradient(line, axis=0)
+            d /= np.hypot(d[:, 0], d[:, 1])[:, None] + 1e-9
+            q = np.linspace(0, 1, len(line))
+            half = wide / 2 * np.minimum(1, 0.55 + q * 1.4) * np.sqrt(np.clip(1 - np.maximum(0, q - 0.55) ** 2 / 0.2025, 0.02, 1))
+            side = np.stack([-d[:, 1], d[:, 0]], 1)
+            whole = area(np.vstack([line + side * half[:, None], (line - side * half[:, None])[::-1]]))
+            core = area(np.vstack([line + side * (half - 1.1)[:, None], (line - side * (half - 1.1)[:, None])[::-1]]))
+            b.fill(whole, tail, lit_ - 0.3)
+            b.fill(core, tail, lit_)
+            shine = area(np.vstack([line + side * (half * 0.55)[:, None], (line + side * (half * 0.05)[:, None])[::-1]]))
+            b.shade(shine & core, 0.17)
+
+        w = fluff * 2
+        for i, (deg, length) in enumerate(((-168, 24), (-158, 27), (-148, 29), (-138, 30), (-126, 30))):  # the short ones behind
+            x, y = body(30 + i * 0.6, 50 - i)
+            b.feather(x, y, deg, length, 8, tail, 0.34 + 0.03 * i, point=0.7, rim=0.2, shaft=0.08)
+        for pts, wide, lit_ in (([(33, 48), (22, 34), (8, 32), (-4, 42), (-8, 56 - w)], 7, 0.42),
+                                ([(34, 47), (25, 27), (10, 21), (-4, 29), (-11, 45 - w)], 7.5, 0.48),
+                                ([(35, 47), (28, 21), (15, 11), (0, 14), (-10, 28 - w)], 8, 0.54),
+                                ([(36, 47), (33, 18), (23, 4), (9, 2), (-3, 11 - w)], 8.5, 0.6)):
+            sickle(pts, wide, lit_)
 
     # thighs: fluffy, just below the belly
     skin = b.mat(P["body"])
@@ -301,7 +387,7 @@ def close_hen(colour, breath=0.0, tilt=0.0, nod=(0, 0), eye=1.0, fluff=0.0):
         far = min(1, np.hypot(x - 68, y - 20) / 40)
         fx, fy = body(x, y)
         white = tip()
-        if y < 30 or not rest[int(y), [int(x), min(W - 1, int(x) + 4)]].all():
+        if y < 30 or not rest[int(y) + OY, [int(x) + OX, min(W - 1, int(x) + OX + 4)]].all():
             continue
         size = 1 + 0.12 * fluff
         b.feather(fx, fy, deg + j * (5 + 9 * fluff), (6.5 + 4 * far) * size, (5.5 + 3.4 * far) * size, skin,
@@ -312,24 +398,43 @@ def close_hen(colour, breath=0.0, tilt=0.0, nod=(0, 0), eye=1.0, fluff=0.0):
     wm = area(curve(at(body, wing_line)))
     wl = light(wm, 0.8) * 0.6 + lit * 0.4 - 0.04
     wl = np.where(wl > 0.6, 0.6 + (wl - 0.6) * 0.55, wl)
+    if wings:
+        wm &= False
     under = np.roll(np.roll(wm, 2, 0), 1, 1) & ~wm & mask
     b.shade(under, -0.24)
     wing = b.mat(P["wing"])
     b.fill(wm, wing, wl)
-    for i in range(8):  # flight feathers, the lowest first
+    band = b.mat(P["tail"]) if cock else wing
+    for i in range(0 if wings else 8):  # flight feathers, the lowest first
         fx, fy = body(58 - i * 1.2, 63.5 - i * 2.25)
         b.feather(fx, fy, 181 - i * 1.6 + (3 - i) * fluff, 34 + min(i, 4) * 1.6, 5.4, wing, wl + 0.012 * i, None if i in (3, 4, 5) else wm, point=0.8, rim=0.3, shaft=0.07, bars=bars)
-    for i in range(6):  # great coverts
+    for i in range(0 if wings else 6):  # great coverts
         fx, fy = body(62 - i * 1.6 - (i % 2) * 4, 63 - i * 3.2)
-        b.feather(fx, fy, 178, 17, 5.6, wing, wl + 0.02, wm, rim=0.24, shaft=0.05, tip=tip(), bars=bars)
-    for col in range(5):  # small coverts
+        b.feather(fx, fy, 178, 17, 5.6, band, wl + 0.02, wm, rim=0.24, shaft=0.05, tip=tip(), bars=bars)
+    for col in range(0 if wings else 5):  # small coverts
         for i in range(6):
             fx, fy = body(53 + col * 3.6 - i * 0.7, 63.5 - i * 3.5 - (col % 2) * 1.7)
             b.feather(fx, fy, 172 - col * 3, 7.5 - col * 0.4, 5.2 - col * 0.2, wing, wl + 0.05, wm, rim=0.18, tip=tip(), bars=bars)
+    if wings:
+        # the open wing: long feathers, a green band and the copper shoulder, like a hand with its fingers spread
+        first, last, px, py = (-172, -88, 58, 50) if wings == "up" else (172, 104, 58, 47)
+        for n, long, wide, mat, lit_ in ((11, 47, 8, wing, 0.36), (9, 30, 7.5, band, 0.48), (8, 20, 7, wing, 0.6), (6, 11, 6, wing, 0.7)):
+            for i in range(n):
+                q = i / (n - 1)
+                fx, fy = body(px, py)
+                b.feather(fx, fy, first + (last - first) * q, long * (0.86 + 0.18 * np.sin(q * 2.6)), wide, mat, lit_ + 0.05 * q, point=0.75, rim=0.24, shaft=0.07)
+    if cock:  # the golden feathers of the back, which hang down over the wings and the root of the tail
+        saddle = b.mat(P["hackle"])
+        for row in range(4):
+            for i in range(9):
+                fx, fy = body(25 + i * 2.5 + (row % 2) * 1.2, 45 + row * 2.2 - i * 0.35)
+                b.feather(fx, fy, 122 - i * 2.5 + r.uniform(-4, 4), 14 - row * 1.4, 3.6, saddle, 0.5 + 0.05 * row + r.uniform(-0.06, 0.06), point=0.35, rim=0.17, shaft=0.05)
     # hackles: narrow neck feathers that fall over the shoulders
     hack = b.mat(P["hackle"])
     hm = area(curve(at(body, [(61, 15), (56, 28), (49, 38), (45, 44), (52, 49), (62, 51), (72, 50), (80, 46), (78, 40), (72.5, 31), (72, 18)])))
     hl = light(hm, 0.7) * 0.5 + lit * 0.5 - 0.02
+    if cock:
+        b.fill(hm & mask, hack, hl)  # no black breast between the golden feathers
     for row in range(8):
         y = 40 - row * 3.4
         left, right = 47 + row * 1.7, 78 - row * 0.4
@@ -348,17 +453,19 @@ def close_hen(colour, breath=0.0, tilt=0.0, nod=(0, 0), eye=1.0, fluff=0.0):
         fx, fy = head(x, y)
         b.feather(fx, fy, deg + tilt, 5, 3.6, len(b.ramps) - 1, light(skull) - 0.04, None, rim=0.1)
     # comb
-    b.shape(curve(at(head, [(60, 17), (57.5, 10), (59, 7.5), (62, 11), (62.5, 4), (65, 2.5), (67, 8.5), (69, 2), (71.5, 1.8),
+    b.shape(curve(at(head, [(58, 20), (52, 13), (52, 9), (57, 11), (55.5, 2), (58.5, 0), (62, 8), (63, -4.5), (66, -6), (68.2, 5), (71, -5.5),
+                            (74, -5.5), (74.4, 6), (78.5, -1), (81, 0), (79.8, 8), (83, 6.5), (84, 9.5), (80, 16), (72, 15), (65, 15)]
+                            if cock else [(60, 17), (57.5, 10), (59, 7.5), (62, 11), (62.5, 4), (65, 2.5), (67, 8.5), (69, 2), (71.5, 1.8),
                             (72.2, 8.5), (75.2, 4.5), (77, 5.5), (76.5, 10.5), (79, 9.5), (80, 11.5), (78, 16), (72, 15), (66, 15)]), n=5), COMB, -0.2, 0.7)
     # beak, upper half hooked over the lower
-    b.shape(at(head, [(76, 21), (83, 23), (82, 25.4), (76, 26)]), HORN, -0.28, 0.4)
+    b.shape(at(head, [(76, 21), (82, 27), (80, 29.5), (75, 27)] if call else [(76, 21), (83, 23), (82, 25.4), (76, 26)]), HORN, -0.28, 0.4)
     b.shape(curve(at(head, [(76, 16), (80, 16.8), (84, 19.6), (86, 24), (82, 22.8), (76, 23)]), n=4), HORN, -0.05, 0.5)
     x, y = head(80, 18.6)
     b.dot(x, y, "#7c5230")
     # bare red face, wattle and ear lobe
     b.shape(curve(at(head, [(66, 19), (67, 14.5), (72, 13), (77, 15), (78.5, 20), (77, 25), (72, 26), (67.5, 24)])), COMB, -0.12, 0.5)
     sway = tilt * 0.06
-    b.shape(curve(at(head, [(73, 24), (78, 24), (79 - sway, 29), (77.5 - sway, 34), (74.5 - sway, 34.5), (72.6 - sway, 30)])), COMB, -0.2, 0.9)
+    b.shape(curve(at(head, [(72, 24), (79, 24), (81.5 - sway, 31), (80 - sway, 40), (76 - sway, 42.5), (72.4 - sway, 39), (71 - sway, 31)] if cock else [(73, 24), (78, 24), (79 - sway, 29), (77.5 - sway, 34), (74.5 - sway, 34.5), (72.6 - sway, 30)])), COMB, -0.2, 0.9)
     b.shape(curve(at(head, [(64, 22), (67, 21.5), (69, 24), (68, 28.5), (65.5, 29), (63.6, 26)])), P["lobe"], 0.15, 0.7)
 
     # eye: amber with a dark pupil and a window-light glint
@@ -375,6 +482,84 @@ def close_hen(colour, breath=0.0, tilt=0.0, nod=(0, 0), eye=1.0, fluff=0.0):
     return b.image()
 
 
+COCK_FOOT = (51 + 18, 95 + 14)
+
+
+def close_cock(**pose):
+    canvas(126, 114, 18, 14)
+    try:
+        return close_hen("cock", **pose)
+    finally:
+        canvas()
+
+
+# the down of the chicks: body, back, cheeks
+DOWN = {"yellow": (ramp("#a06a28", "#c98f32", "#e6b444", "#f6d060", "#fce488", "#fff4b8"), "#d29a36"),
+        "brown": (ramp("#5a3426", "#84522f", "#ae7a42", "#cfa060", "#e6c488", "#f6e2b4"), "#5e3626"),
+        "dark": (ramp("#1a141f", "#2a2430", "#3e3844", "#5a5560", "#a89c94", "#f0e4c8"), "#241e2a"),
+        "grey": (ramp("#44465a", "#666a80", "#8c92a6", "#aeb5c4", "#cdd3da", "#ecece4"), "#565a70")}
+
+
+def close_chick(down, breath=0.0, tilt=0.0, eye=1.0, nod=0.0):
+    """A chick, all fluff."""
+    D, back = DOWN[down]
+    b, r = Bird(), np.random.default_rng(8)
+    ta = np.deg2rad(tilt)
+
+    def head(x, y):
+        dx, dy = x - 62, y - 40
+        return 62 + dx * np.cos(ta) - dy * np.sin(ta) + nod, 40 + dx * np.sin(ta) + dy * np.cos(ta) + nod - breath
+
+    for x, y, dark in ((56, 91, -0.16), (45, 94, 0.0)):
+        leg = b.mat(SHANK)
+        for pts in ([(x - 1, y - 3), (x + 8, y - 1.6), (x + 8, y + 0.2), (x, y)], [(x - 1, y - 2), (x + 5, y + 1.4), (x + 4, y + 2.6), (x - 2, y + 0.6)],
+                    [(x, y - 2.5), (x - 5, y - 0.6), (x - 5, y + 0.8), (x, y)], [(x - 1.5, 76), (x + 1.5, 76), (x + 1.3, y), (x - 1.3, y)]):
+            b.fill(area(pts), leg, 0.7 + dark)
+    skin = b.mat(D)
+
+    def fluffy(points, lift, lie, spots, size, bulge=1.0):
+        m = area(curve(points))
+        lit = light(m, bulge) + lift
+        b.fill(m, skin, lit)
+        out = area(curve([(px + (px - np.mean([q[0] for q in points])) * 0.05, py + (py - np.mean([q[1] for q in points])) * 0.05) for px, py in points]))
+        ys, xs = np.nonzero(m)
+        for i in r.permutation(len(ys))[:spots]:
+            x, y = xs[i], ys[i]
+            b.feather(x, y, lie + r.uniform(-28, 28), size * r.uniform(0.7, 1.2), 2.6, skin, lit + r.uniform(-0.05, 0.07), out, point=0.3, rim=0.09)
+        return m
+
+    fluffy([(24, 58), (17, 55), (17, 62), (24, 75), (36, 84), (50, 86), (63, 82), (71, 71), (71, 59), (62, 50), (46, 49 - breath), (33, 53 - breath)], -0.02, 150, 420, 7)
+    # the little wing
+    wing = curve([(52, 60), (43, 57 - breath), (32, 61), (25, 68), (33, 72), (45, 73), (53, 68)])
+    m = area(wing)
+    b.shade(np.roll(m, 2, 0) & ~m & (b.m == skin), -0.2)
+    b.fill(m, skin, light(m, 0.8) - 0.06)
+    for i in range(5):
+        b.feather(49 - i, 70 - i * 2.4, 176 - i * 2, 21, 4.4, skin, light(m, 0.8) + 0.01 * i - 0.05, None, rim=0.22)
+    skull = fluffy(at_(head, [(44, 38), (47, 27), (57, 20), (69, 22), (78, 31), (79, 43), (72, 53), (60, 57), (49, 51)]), 0.03, 118, 300, 5)
+    # the stripe over the back of the head
+    if down in ("brown", "dark"):
+        cap = area(curve(at_(head, [(45, 36), (49, 27), (57, 21), (66, 21), (70, 25), (60, 28), (54, 36), (50, 46)])))
+        b.fill(cap & (b.m == skin), b.mat(D * 0.3 + H(back) * 0.6), light(skull) - 0.04)
+    b.shape(at_(head, [(76, 41), (84, 42.5), (82, 45), (76, 45.5)]), HORN, -0.28, 0.4)
+    b.shape(curve(at_(head, [(76, 35), (82, 37.4), (88, 41.6), (82, 42.4), (76, 42.4)]), n=4), HORN, -0.02, 0.5)
+    ex, ey = head(68, 36)
+    ex, ey = int(round(ex)) - 3, int(round(ey)) - 4
+    rows = {1.0: ["  ooo  ", " ooooo ", "ooGGooo", "ooGoooo", "ooooooo", "ooooogo", " ooggo ", "  ooo  "],
+            0.0: ["       ", "       ", "       ", "o     o", "oo   oo", " ooooo ", "       ", "       "]}[eye]
+    for j, line in enumerate(rows):
+        for i, c in enumerate(line):
+            if c != " ":
+                b.dot(ex + i, ey + j, dict(o="#1c1218", G="#ffffff", g="#7a5a48")[c])
+    return b.image()
+
+
+def at_(f, points):
+    return [f(x, y) for x, y in points]
+
+
+CHICK_FOOT = (51, 95)
+
 # ---- the small hens ----
 SHEEN = ramp("#120e1a", "#1c1826", "#272636", "#2f3a48", "#3f6466")
 NECK = ramp("#5a3020", "#93592a", "#c88c36", "#e6b850", "#f8dc88")
@@ -388,46 +573,54 @@ STRIPE = ramp("#6e6a7a", "#9a97a3", "#bfbcc2", "#dcd9d9", "#f4f2ec")
 CHEST = ramp("#30121d", "#4c1a20", "#6e2824", "#8e3a2a", "#b05a40")
 CHEST2 = ramp("#4c1a20", "#742a24", "#9c402a", "#c05e38", "#dc8a58")
 INKY = ramp("#17131f", "#23202d", "#322f3c", "#454350", "#62636f")
+CREAM = ramp("#b0917c", "#dcc09a", "#f0dab0", "#f9ebcc", "#fff8e6")
+APRICOT = ramp("#ac5e30", "#d07e3c", "#e89c50", "#f4b86e", "#fcd498")
+CHOCO = ramp("#24161e", "#382228", "#4e3032", "#64423c", "#80584a")
+COPPER = ramp("#782c22", "#b04a2a", "#d86a34", "#f08c48", "#fab270")
+DUSK = ramp("#43465e", "#636884", "#878eaa", "#a8b0c6", "#cdd4e0")
+CINNAMON = ramp("#8c4228", "#ae5a30", "#cc783e", "#e0985a")
 SNOW = ramp("#cfc6cc", "#e6ddd8", "#f6eee2", "#fffaf0")
 # body, tail, neck
 SMALL = {"white": (WHITE, WHITE, WHITE), "brown": (BRN, DARKTAIL, RUST), "black": (SHEEN, SHEEN, NECK),
          "golden": (GOLD, GOLD, GOLD), "grey": (SLATE, SLATE2, SLATE2), "flowery": (FOX, INKY, FOX),
          "collar": (WHITE, SHEEN, INKY), "striped": (STRIPE, STRIPE, STRIPE), "chestnut": (CHEST, SHEEN, CHEST2),
-         "dotted": (INKY, INKY, INKY)}
+         "dotted": (INKY, INKY, INKY),
+         "cream": (CREAM, APRICOT, APRICOT), "copper": (CHOCO, SHEEN, COPPER), "dusk": (DUSK, SLATE2, NECK),
+         "gilded": (GOLD, GOLD, GOLD), "speckled": (WHITE, CINNAMON, CINNAMON)}
 
 
 def pattern(colour, x, y):
     """White dots or dark stripes on a small hen whose body is at (x, y)."""
-    if colour in ("flowery", "dotted"):
+    if colour in ("flowery", "dotted", "speckled"):
         def dots(X, Y):
             i, j = np.floor(X - x), np.floor(Y - y)
             return (j % 2 == 0) & ((i + j) % 4 == 0) & (j > 4)
-        return [(SNOW, dots)]
-    if colour == "striped":
-        return [(INKY, lambda X, Y: np.floor(Y - y + np.floor((X - x) / 3)) % 3 == 0)]
+        return [(CINNAMON[:2] if colour == "speckled" else SNOW, dots)]
+    if colour in ("striped", "gilded"):
+        return [(INKY if colour == "striped" else FOX, lambda X, Y: np.floor(Y - y + np.floor((X - x) / 3)) % 3 == 0)]
     return None
 
 
 LEG, LEG2, RED, BEAK, INK = "#d9912f", "#a86c2a", "#d8453a", "#f0b040", "#160d12"
 
 
-def hen(colour, head=(0, 0), down=0, up=0, feet=((7, 0), (9, 0)), eye=1, wing=None, sit=False, puff=0.0, tail=0):
+def hen(colour, head=(0, 0), down=0, up=0, feet=((7, 0), (9, 0)), eye=1, wing=None, sit=False, puff=0.0, tail=0, k=1):
     """head: how far it moves, down: 0 upright to 2 beak in the grass, up: height of the body,
     feet: (x, lift) of the far and the near foot, wing: 0 half open, 1 raised, 2 beating down."""
     R, T, N = SMALL[colour]
-    s = Sp(28, 26)
+    s = Sp(28, 26, k)
     x, y = 7, 9 - up + (3 if sit else 0)
     hx, hy = 11.6 + head[0], 4.4 + head[1]
     tilt, look = down * 9, dict(tex=pattern(colour, x, y))
     if wing == 1:
         s.e(x + 7.2, y + 2.4, -2, 1.8, 4.6, 1.2, np.array(R) * 0.8, rot=-16)
-    s.e(x + 3 - down * 0.4 - 0.6 * sit, y + 6 - down * 0.9, 0, 3.4, 2.2, 1.5, T, rot=48 + tail - (8 if sit else 0), **(look if colour == "striped" else {}))
+    s.e(x + 3 - down * 0.4 - 0.6 * sit, y + 6 - down * 0.9, 0, 3.4, 2.2, 1.5, T, rot=48 + tail - (8 if sit else 0), **(look if colour in ("striped", "gilded") else {}))
     if colour != "white":
         s.e(x + 2.2 - down * 0.4, y + 4.6 - down * 0.9, 0.2, 2, 1.3, 1.5, T, rot=62 + tail - (8 if sit else 0))
     s.e(x + 7.6, y + 9 - (0.6 if sit else 0), 0, 4.8 + puff, 3.8 + puff * 0.6, 3.6, R, rot=tilt, **look)
     if wing is None:
         s.e(x + 6.6, y + 9 - down * 0.2, 2.8, 2.9, 2, 1, np.array(R) * (0.88 if colour not in ("black", "dotted") else 1.1), rot=tilt, **look)
-    s.cap([(x + 10.4 + min(down, 1) * 0.8, y + 7.6 + down * 0.4, 1, 2.3 + puff * 0.3), (x + hx, y + hy, 1, 1.7)], N, **(look if colour == "striped" else {}))
+    s.cap([(x + 10.4 + min(down, 1) * 0.8, y + 7.6 + down * 0.4, 1, 2.3 + puff * 0.3), (x + hx, y + hy, 1, 1.7)], N, **(look if colour in ("striped", "gilded") else {}))
     if wing is not None:
         a, b, c, d, rot = [(4.6, 7.0, 4.3, 1.9, 18), (4.4, 3.4, 2.3, 5.2, -38), (5.4, 10.6, 3.9, 2.0, -38)][wing]
         s.e(x + a, y + b, 5, c, d, 1.4, np.array(R) * 0.94, rot=rot, **look)
@@ -456,11 +649,90 @@ def hen(colour, head=(0, 0), down=0, up=0, feet=((7, 0), (9, 0)), eye=1, wing=No
 HEN_AT = (7 + 8 + 1, 9 + 14 + 1)
 
 
-def chick(step=0):
+# a young hen, not yet full grown, is the same bird a little smaller
+YOUNG = 0.76
+YOUNG_AT = tuple(int(round((v - 1) * YOUNG)) + 1 for v in HEN_AT)
+
+
+def nest(front, eggs=0, k=1):
+    """Straw in a ring. The hen sits between the back, which holds the eggs, and the front."""
+    s, r = Sp(30, 15, k), np.random.default_rng(5)
+    S = ramp("#6e4a28", "#a07434", "#cc9f48", "#e8c468", "#f8e29a")
+    if not front:
+        s.e(14.5, 8.4, 0, 12.6, 4.6, 2, S).e(14.5, 8.2, 2, 9.4, 3.0, 1, ramp("#4a3024", "#5e3e28", "#745030", "#8a6238"))
+        for x, y in ((10.6, 8), (18.4, 8.2), (14.5, 7.4))[:eggs]:
+            s.e(x, y, 5, 2.5, 3.1, 2, ramp("#b08a74", "#d9b698", "#f2dcc0", "#fff2de"), rot=8)
+    lines = [(a, 0.0) for a in np.linspace(0.1, 3.04, 26)] if front else [(a, 0.0) for a in np.linspace(3.2, 6.2, 22)]
+    if front:
+        s.cap([(2.6, 9, 6, 1.6), (7, 12, 7, 1.9), (14.5, 13, 7, 2.0), (22, 12, 7, 1.9), (26.4, 9, 6, 1.6)], S)
+    for a, _ in lines:  # single straws, some of them sticking out
+        q = r.uniform(0.88, 1.14)
+        x, y = 14.5 + np.cos(a) * 12.4 * q, 8.6 + np.sin(a) * 4.4 * q
+        s.px(x, y, ("#f8e29a", "#a07434", "#e8c468", "#7e5630")[r.integers(4)], int(r.integers(1, 4)), 1)
+    return s.out()
+
+
+# ---- the small cock ----
+def cock(head=(0, 0), down=0, up=0, feet=((12, 0), (15, 0)), eye=1, wing=None, tail=0.0, call=False):
+    """Taller than a hen, with a neck of gold and a tail like a fountain. The poses work as for the hen."""
+    s = Sp(38, 36)
+    G = ramp("#0f2429", "#17383a", "#215049", "#33755f", "#6cb48a")
+    D, C = ramp("#1a141f", "#2a222e", "#3a303e", "#4e4250"), ramp("#6a2422", "#983628", "#c04e2e", "#dc7040", "#f29a62")
+    N = ramp("#a04c28", "#d47c30", "#f0a840", "#fbca62", "#ffe694")
+    x, y = 11, 17 - up
+    tilt = down * 9
+    if wing == 1:
+        s.e(x + 7.6, y + 2, -2, 2, 5.6, 1.2, np.array(C) * 0.7, rot=-16)
+    # the tail: feathers that rise and fall over in a bow
+    tx, ty = x + 3.4, y + 5.6 - down
+    for i, (a, b, c) in enumerate((((-3.4, -4.4), (-6.8, -4.2), (-8.6, 0.8)), ((-2.6, -7.2), (-6.4, -8.2), (-9.4, -3.6)), ((-1.2, -9.4), (-4.8, -11.6), (-8.6, -8.4)))):
+        s.cap([(tx, ty, i, 1.7), (tx + a[0], ty + a[1] + tail, i, 1.5), (tx + b[0], ty + b[1] + tail, i, 1.25), (tx + c[0], ty + c[1] + tail * 1.6, i, 0.7)], G)
+    s.e(x + 8.2, y + 9, 0, 5.4, 4.1, 3.8, D, rot=tilt - 8)
+    if wing is None:
+        s.e(x + 6.8, y + 8.6, 3, 3.7, 2.4, 1.2, C, rot=tilt - 4)
+        s.e(x + 4.2, y + 10, 3.4, 2, 1.2, 1, G, rot=tilt - 4)
+    s.e(x + 4.4, y + 6.6, 4, 2.7, 1.6, 1.2, N, rot=tilt - 28)  # the golden back
+    hx, hy = 14 + head[0], 1.6 + head[1]
+    s.cap([(x + 11, y + 7.2 + down * 0.6, 2, 3.0), (x + hx, y + hy, 3, 1.9)], N)
+    if wing is not None:
+        a, b, c, d, rot = [(4.8, 6.6, 5, 2.2, 18), (4.6, 2.2, 2.6, 6.2, -38), (5.6, 11, 4.4, 2.3, -38)][wing]
+        s.e(x + a, y + b, 6, c, d, 1.4, C, rot=rot)
+        for i in range(4):
+            q = [(0 + i, 4 + i), (i * 1.3 - 1, -1.6 - i), (1 + i, 12 + (i > 0))][wing]
+            s.px(x + q[0], y + q[1], "#1d4a48")
+    fx, fy = int(round(x + hx - 1.6)), int(round(y + hy - 1.4))
+    if down < 2:
+        s.px(fx - 1, fy - 2, RED, 4, 2).px(fx - 1, fy - 3, RED).px(fx + 1, fy - 4, RED, 1, 2).px(fx + 3, fy - 3, RED, 1, 2).px(fx + 1, fy - 2, "#ec6a50", 2, 1)  # the comb
+        s.px(fx + 3, fy + 1, BEAK, 2, 1).px(fx + 3, fy + 2, "#c8842c" if call else RED, 1, 1)
+        s.px(fx + 2, fy + 2, RED, 2, 3 - down).px(fx + 2, fy + 1, "#e0685a")
+        if call:
+            s.px(fx + 4, fy, BEAK).px(fx + 3, fy + 2, BEAK, 2, 1)
+    else:
+        s.px(fx + 2, fy - 1, RED, 2, 2).px(fx + 4, fy, RED, 1, 3).px(fx + 3, fy, "#ec6a50")
+        s.px(fx + 2, fy + 4, BEAK, 1, 2).px(fx, fy + 3, RED, 2, 2)
+    if eye:
+        s.px(fx + 1, fy, INK)
+    else:
+        s.px(fx, fy, "#54303a", 2, 1)
+    for (q, lift), c in zip(feet, (LEG2, LEG)):
+        top = y + 12
+        s.px(q + 3, top, c, 1, 32 - lift - top).px(q + 3, 32 - lift, c, 3, 1).px(q + 2, 31 - lift, c)
+    return s.out(inner=3.4)
+
+
+COCK_AT = (20, 33)
+
+
+def chick(step=0, down="yellow"):
     s = Sp(13, 13)
-    Y = ramp("#a06a28", "#d29a36", "#f0c44e", "#fbdc74", "#fff0a8")
+    D, back = DOWN[down]
+    Y = D[[0, 1, 2, 3, 4]] if down == "dark" else D[[0, 1, 3, 4, 5]]
     s.e(5.2, 7.2, 0, 3.1, 2.7, 2.4, Y).e(7.6, 4.4, 1, 2.2, 2.1, 2, Y, g=1).e(4.4, 7.4, 3, 1.6, 1.1, 0.8, np.array(Y) * 0.92)
-    s.px(8, 4, INK).px(10, 4 + (step == 1), "#e08a34")
+    if down != "yellow":
+        s.px(6, 3, back, 2, 1).px(5, 4, back, 1, 2)
+    if down == "dark":
+        s.px(8, 5, "#e8dcc0", 1, 1).px(6, 8, "#d8ccb4", 2, 1)
+    s.px(8, 4, INK if down != "dark" else "#f4ead8").px(10, 4 + (step == 1), "#e08a34")
     for x, lift in (((4, 0), (6, 0)), ((3, 0), (7, 0)), ((5, 0), (6, 1)))[max(0, step - 1)]:
         s.px(x, 10, "#c87c34", 1, 1 - lift)
     return s.out()
@@ -714,9 +986,39 @@ def build():
         happy = dict(eye=0.5, fluff=1)
         add(n + ".close.happy", [close_hen(c, tilt=5, nod=(1, 2), **happy), close_hen(c, tilt=9, nod=(2, 3), breath=0.6, **happy),
                                  close_hen(c, tilt=12, nod=(3, 3), breath=1, eye=0.0, fluff=1), close_hen(c, tilt=9, nod=(2, 3), breath=0.6, **happy)], FOOT, 300)
+        small = [hen(c, k=YOUNG), hen(c, eye=0, k=YOUNG), hen(c, head=(1, 0), k=YOUNG)]
+        add(n + ".young.idle", small, YOUNG_AT, 170, order=(0, 0, 0, 0, 1, 0, 0, 2, 2, 2, 2, 0, 0))
+        add(n + ".young.walk", [hen(c, (1, 0), feet=((10, 0), (6, 0)), k=YOUNG), hen(c, up=1, feet=((9, 1), (8, 0)), k=YOUNG),
+                                hen(c, (1, 0), feet=((6, 0), (10, 0)), k=YOUNG), hen(c, up=1, feet=((8, 0), (9, 1)), k=YOUNG)], YOUNG_AT, 110)
+        add(n + ".young.peck", [hen(c, (2, 3), 1, k=YOUNG), hen(c, (3, 7), 2, k=YOUNG), hen(c, (3, 6), 2, eye=0, k=YOUNG), hen(c, (2, 3), 1, k=YOUNG)], YOUNG_AT, 140)
+
+    add("cock.idle", [cock(), cock(eye=0), cock(head=(1, 0)), cock(head=(1, 1), tail=0.6)], COCK_AT, 190, order=(0, 0, 0, 0, 1, 0, 0, 2, 2, 2, 3, 3, 3, 2, 0, 0))
+    add("cock.walk", [cock((1.4, 0), feet=((17, 0), (11, 0))), cock((0, 0), up=1, feet=((16, 2), (14, 0)), tail=0.5),
+                      cock((1.4, 0), feet=((11, 0), (17, 0))), cock((0, 0), up=1, feet=((14, 0), (16, 2)), tail=0.5)], COCK_AT, 170)
+    add("cock.peck", [cock((2, 5), 1), cock((3.4, 12), 2), cock((3.4, 11), 2, eye=0), cock((2, 5), 1)], COCK_AT, 160)
+    add("cock.flap", [cock(wing=0), cock((0, -1), up=1, wing=1, call=True), cock((0, -1), up=2, wing=2, call=True), cock((0, -1), up=1, wing=1)], COCK_AT, 105)
+    rest = close_cock()
+    at.add("cock.close", rest, *COCK_FOOT)
+    add("cock.close.idle", [rest, close_cock(breath=1), close_cock(breath=1, eye=0.0), close_cock(tilt=9, nod=(1, 0)), close_cock(tilt=-7, nod=(0, -1))], COCK_FOOT, 190,
+        order=(0, 0, 0, 1, 1, 2, 1, 0, 0, 0, 3, 3, 3, 3, 0, 1, 1, 0, 4, 4, 4))
+    add("cock.close.flap", [close_cock(fluff=1, wings="up", nod=(0, -2), call=True), close_cock(fluff=1, wings="down", nod=(1, 0), call=True)], COCK_FOOT, 130)
+    at.add("cock.shadow", *ground_shadow(17, 5))
+    at.add("nest", nest(False), 15, 9)
+    at.add("nest.eggs", nest(False, 3), 15, 9)
+    at.add("icon.nest", nest(False, 3, 0.8))
+    at.add("nest.front", nest(True), 15, 9)
     at.add("hen.shadow", *ground_shadow(13, 5))
-    add("chick.idle", [chick(0), chick(1)], (6, 11), 500)
-    add("chick.walk", [chick(2), chick(3)], (6, 11), 140)
+    at.add("chick.shadow", *ground_shadow(8, 3))
+    at.add("young.shadow", *ground_shadow(10, 4))
+    for d in DOWN:
+        n = "chick." + d
+        add(n + ".idle", [chick(0, d), chick(1, d)], (6, 11), 500)
+        add(n + ".walk", [chick(2, d), chick(3, d)], (6, 11), 140)
+        rest = close_chick(d)
+        at.add(n + ".close", rest, *CHICK_FOOT)
+        add(n + ".close.idle", [rest, close_chick(d, breath=1), close_chick(d, eye=0.0), close_chick(d, tilt=10, nod=1)], CHICK_FOOT, 180,
+            order=(0, 0, 0, 1, 1, 1, 0, 2, 0, 0, 1, 1, 0, 3, 3, 3, 3))
+        add(n + ".close.happy", [close_chick(d, tilt=6, eye=0.0), close_chick(d, tilt=-5, eye=0.0, breath=1)], CHICK_FOOT, 260)
 
     add("cat.sleep", [cat_sleep(i) for i in range(4)], (11, 14), 620)
     add("cat.sit", [cat_sit(i) for i in range(4)], (12, 20), 200, order=(0, 0, 0, 0, 2, 0, 0, 1, 3, 1, 0, 0))
