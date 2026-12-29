@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { newGame, type GameState, type Thing } from '../src/core/state';
-import { buy, capacity, houseStatus, freePlaces, houseStep, improve, living, move, places, shopStatus, tick, workHome } from '../src/core/rules';
+import { buy, capacity, houseStatus, freePlaces, houseStep, improve, improvements, living, move, places, shopStatus, tick, workHome } from '../src/core/rules';
 import { findPath, growSpot, placeProblem, sizeOf, thingAt, workSpots } from '../src/core/grid';
 import { BUILDINGS, HOUSES, SHOP } from '../src/data/balance';
 import { sv } from '../src/data/sv';
@@ -127,4 +127,17 @@ it('the barn holds more with every step, never less while building', () => {
     finish(g, barn);
     expect(capacity(g)).toBe(next);
   }
+});
+
+it('the catalogue offers the next step of every house, until there is none', () => {
+  const g = newGame(), t = home(g), list = () => improvements(g).map((q) => [q.id, q.open]);
+  expect(list()).toEqual([['henhouse.2', false]]);
+  Object.assign(g, { coins: 9999, made: { egg: 60 } });
+  expect(list()).toEqual([['henhouse.2', true]]);
+  grow(g, t);
+  expect(improvements(g)[0].open).toBe(false);
+  finish(g, t);
+  expect(list()).toEqual([['henhouse.3', true]]);
+  grow(g, t); finish(g, t);
+  expect(list()).toEqual([]);
 });

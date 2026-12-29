@@ -417,6 +417,13 @@ export function houseStatus(g: GameState, t: Thing): HouseStatus {
   return g.coins >= next.cost ? 'ready' : 'poor';
 }
 
+/** The next step of every house that can still be improved. `open` means that only coins are missing, `id` marks it as seen. */
+export const improvements = (g: GameState) => g.things.flatMap((thing) => {
+  const st = houseStatus(g, thing);
+  if (!HOUSES[thing.kind] || st === 'done') return [];
+  return [{ id: `${thing.kind}.${(thing.level ?? 1) + 1}`, thing, open: st === 'ready' || st === 'poor' }];
+});
+
 /** Starts building the next step of a house, with its top left corner at `at`. See growSpot for a place around the old house. */
 export function improve(g: GameState, id: number, at: { x: number; y: number }): boolean {
   const t = g.things.find((q) => q.id === id);
