@@ -18,6 +18,12 @@ const speaker = (on: boolean) => {
   return `<svg viewBox="0 0 14 14" width="28" height="28" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="${body}"/><path fill="${on ? 'currentColor' : 'var(--red)'}" d="${more}"/></svg>`;
 };
 
+/** Two bars, in the same big pixels. */
+const bars = '<svg viewBox="0 0 14 14" width="28" height="28" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="M2 2h4v10H2zM8 2h4v10H8z"/></svg>';
+
+/** Panels to read or choose in. Time stands still behind them, so that nobody has to hurry. An animal and the stall are watched live. */
+const CALM = ['market', 'catalogue', 'plans', 'storage', 'seasons', 'sale', 'menu'];
+
 /** How long a button that can not be undone has to be held. */
 const HOLD_MS = 1200;
 
@@ -48,6 +54,8 @@ export interface Actions {
   mute(off: boolean): void;
   readonly music: boolean;
   playMusic(on: boolean): void;
+  /** The pause begins: the farm is saved. */
+  paused(): void;
   readonly canUpdate: boolean;
   update(): void;
 }
@@ -84,11 +92,13 @@ export class UI {
     };
     this.soundButton = h('button', { class: 'box sound', 'aria-label': sv.sound, onclick: () => { act.mute(!act.muted); drawSound(); this.toast(act.muted ? sv.soundOff : sv.soundOn); } });
     drawSound();
+    const pause = h('button', { class: 'box sound', 'aria-label': sv.pause, onclick: () => this.pause() });
+    pause.innerHTML = bars;
     this.stock = new StockRow(g, art, () => this.storage());
     this.root.replaceChildren(
       h('div', { class: 'top' },
         h('div', { class: 'corner' }, h('button', { class: 'box status', 'aria-haspopup': 'dialog', onclick: () => this.seasons() }, this.sun, h('span', { class: 'when' }, this.when, this.days), h('i', { class: 'line' }), this.icon('icon.coin'), this.coins), this.stock.el),
-        h('div', { class: 'corner right' }, h('div', { class: 'buttons' }, this.updateButton, button(sv.storage, () => this.storage()), button(sv.market, () => this.market()), this.catalogueButton, this.soundButton, button('≡', () => this.menu(), 'small')), this.saving)),
+        h('div', { class: 'corner right' }, h('div', { class: 'buttons' }, this.updateButton, button(sv.storage, () => this.storage()), button(sv.market, () => this.market()), this.catalogueButton, pause, this.soundButton, button('≡', () => this.menu(), 'small')), this.saving)),
       this.stock.air, this.toasts, h('div', { class: 'bottom' }, this.hint, this.placeBar), this.ring.el);
     this.root.querySelector('.small')!.setAttribute('aria-label', sv.menu);
     this.placeBar.hidden = this.hint.hidden = true;
@@ -98,6 +108,12 @@ export class UI {
   private icon(name: string, cls = 'icon') { return h('img', { class: cls, src: this.art.url(name), alt: '', draggable: 'false' }); }
   get isOpen() { return !!this.sheet; }
   get isStall() { return this.openKind === 'stall'; }
+  get isPaused() { return this.openKind === 'pause'; }
+  /** No time passes on the farm. */
+  get isStill() {
+    // Whoever waits at the market for the cart must see it come home.
+    return this.isPaused || !(this.openKind === 'market' && this.g.cart) && CALM.includes(this.openKind);
+  }
   /** The market is open and there is something to send. */
   get isLoading() { return this.openKind === 'market' && Object.values(this.g.stock).some((n) => n > 0); }
 
@@ -171,6 +187,23 @@ export class UI {
     this.root.append(this.sheet);
   }
   close() { this.sheet?.remove(); this.sheet = null; this.book = null; this.openKind = ''; }
+
+  /** Everything stands still until the big button is pressed. A tap beside it does nothing. */
+  pause() {
+    this.close();
+    this.ring.close();
+    this.openKind = 'pause';
+    const cat = this.art.anim('cat.sleep'), pic = this.icon(cat.ids[0], 'cat');
+    let i = 0;
+    const breathe = () => { if (i && !pic.isConnected) return; pic.setAttribute('src', this.art.url(cat.ids[i++ % cat.ids.length])); setTimeout(breathe, cat.ms * 2); };
+    const goOn = h('button', { class: 'box green', onclick: () => this.close() }, sv.goOn);
+    this.sheet = h('div', { class: 'veil still' }, h('section', { class: 'box sheet pause', role: 'dialog', 'aria-label': sv.paused },
+      h('h2', {}, sv.paused), pic, h('p', {}, sv.pausedText), goOn));
+    this.root.append(this.sheet);
+    breathe();
+    goOn.focus({ preventScroll: true });
+    this.act.paused();
+  }
 
   /** What is special about a season on this farm. */
   seasonNews(season: string): string[] {

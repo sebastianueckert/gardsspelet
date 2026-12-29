@@ -102,7 +102,7 @@ describe('the player', () => {
     async resume() { this.state = 'running'; }
     async suspend() { this.state = 'suspended'; }
     async decodeAudioData() { return {}; }
-    private node() { const n = { connect: (q: unknown) => q, disconnect() {}, gain: { value: 0 }, pan: { value: 0 }, playbackRate: { value: 1 }, start: () => started.push(n) }; return n; }
+    private node() { const n = { connect: (q: unknown) => q, disconnect() {}, gain: { value: 0, cancelScheduledValues() {}, setValueAtTime() {}, linearRampToValueAtTime(v: number) { this.value = v; } }, pan: { value: 0 }, playbackRate: { value: 1 }, start: () => started.push(n) }; return n; }
     createBufferSource() { return this.node(); } createGain() { return this.node(); } createStereoPanner() { return this.node(); }
   }
   const box = () => { const m = new Map<string, string>(); return { m, getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => { m.set(k, v); } }; };
@@ -118,6 +118,28 @@ describe('the player', () => {
     p.wake(); await settle();
     p.play('cluck');
     expect(started.length).toBe(1);
+  });
+  it('fades out in a pause, stays silent whatever is tapped, and comes back', async () => {
+    vi.useFakeTimers();
+    try {
+      const p = player(box());
+      p.wake(); await vi.advanceTimersByTimeAsync(0);
+      const all = p.out as GainNode;
+      p.hush(true);
+      expect(all.gain.value).toBe(0);
+      p.play('cluck');
+      expect(started.length).toBe(0);
+      expect(made[0].state).toBe('running');
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(made[0].state).toBe('suspended');
+      p.wake(); await vi.advanceTimersByTimeAsync(0);
+      expect(made[0].state).toBe('suspended');
+      p.hush(false); await vi.advanceTimersByTimeAsync(1000);
+      expect(all.gain.value).toBe(1);
+      expect(p.ready).toBe(true);
+      p.hush(true); p.hush(false); await vi.advanceTimersByTimeAsync(1000);
+      expect(p.ready).toBe(true);
+    } finally { vi.useRealTimers(); }
   });
   it('remembers that it was muted, and touches nothing else', async () => {
     const b = box(), p = player(b);

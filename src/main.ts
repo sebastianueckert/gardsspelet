@@ -253,6 +253,7 @@ async function start() {
     mute(off) { player.muted = off; },
     get music() { return music.on; },
     playMusic(on) { music.on = on; },
+    paused() { save(); },
     get canUpdate() { return !!updates?.ready; },
     update() {
       // Without a fresh save the old version keeps running.
@@ -367,6 +368,8 @@ async function start() {
       else if (t.kind === 'house') ui!.menu();
     },
     hold(x, y) {
+      // The other hand may have opened a panel or begun a pause.
+      if (ui!.isOpen) return false;
       // A slow tap on a hen is still a tap, also when she stands by her house or a field.
       if (hen) return false;
       const t = scene.thingAt(scene.toWorld(x, y));
@@ -409,11 +412,18 @@ async function start() {
   app.ticker.add((t) => {
     if (document.hidden) return;
     const dt = Math.min(0.25, t.deltaMS / 1000);
-    onEvents(tick(g, dt));
-    crew.update(dt, ui!.isLoading);
-    scene.loading = ui!.isLoading;
-    scene.picked = ui!.ring.thing;
-    scene.update(dt);
+    player.hush(ui!.isPaused);
+    const still = ui!.isStill;
+    if (still && swap) swap.until += t.deltaMS;
+    if (ui!.isPaused) return;
+    if (!still) onEvents(tick(g, dt));
+    // At the market the girls load the cart, though no time passes.
+    if (!still || ui!.isLoading) {
+      crew.update(dt, ui!.isLoading);
+      scene.loading = ui!.isLoading;
+      scene.picked = ui!.ring.thing;
+      scene.update(dt);
+    }
     sounds.update(dt);
     music.update(dt);
     ui!.refresh();

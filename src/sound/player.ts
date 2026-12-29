@@ -6,6 +6,8 @@ const MUTED = 'lpa.muted';
 const VOLUME = 1.9;
 /** Two of the same sound at the same moment only get loud. */
 const CLOSEST = 0.07, MOST = 14;
+/** Seconds for the sound to go away in a pause and to come back. */
+const FADE = 0.8;
 
 export interface PlayOptions { loud?: number; /** -1 left, 1 right */ pan?: number; /** seconds */ later?: number; /** This recording and no other. */ take?: number; /** Above 1 is higher, like a small animal. */ rate?: number }
 
@@ -18,6 +20,9 @@ export class Player {
   private lastTime = new Map<string, number>();
   private playing = 0;
   private off: boolean;
+  private hushed = false;
+  private all: GainNode | null = null;
+  private silent: ReturnType<typeof setTimeout> | undefined;
 
   constructor(private box: Pick<Storage, 'getItem' | 'setItem'>, private make: () => AudioContext = () => new AudioContext(),
     private get: (file: string) => Promise<ArrayBuffer> = async (file) => {
@@ -37,19 +42,36 @@ export class Player {
     if (off) this.sleep(); else this.wake();
   }
   get audio() { return this.ctx; }
-  get ready() { return !this.off && this.ctx?.state === 'running'; }
+  /** Everything that is heard goes through here, so that it can fade together. */
+  get out(): AudioNode | null { return this.all; }
+  get ready() { return !this.off && !this.hushed && this.ctx?.state === 'running'; }
 
   /** Call it from a tap, or when the game comes back to the front. */
   wake(): void {
-    if (this.off || document.hidden) return;
+    if (this.off || this.hushed || document.hidden) return;
     try {
       this.ctx ??= this.make();
+      if (!this.all) (this.all = this.ctx.createGain()).connect(this.ctx.destination);
       if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {});
       this.load();
     } catch (e) { console.warn('No sound', e); }
   }
   /** Silence at once, also for what is playing. */
   sleep(): void { this.ctx?.suspend().catch(() => {}); }
+
+  /** A pause: everything fades out and waits, and afterwards it goes on from the same place. */
+  hush(on: boolean): void {
+    if (on === this.hushed) return;
+    this.hushed = on;
+    clearTimeout(this.silent);
+    if (this.ctx && this.all) {
+      const t = this.ctx.currentTime, { gain } = this.all;
+      gain.cancelScheduledValues(t);
+      gain.setValueAtTime(gain.value, t);
+      gain.linearRampToValueAtTime(on ? 0 : 1, t + FADE);
+    }
+    if (on) this.silent = setTimeout(() => this.sleep(), FADE * 1000); else this.wake();
+  }
 
   private load(): void {
     for (const name in SOUNDS) for (let i = 1; i <= SOUNDS[name as SoundName].count; i++) {
@@ -78,7 +100,7 @@ export class Player {
     source.playbackRate.value = rate * (0.95 + Math.random() * 0.1);
     gain.gain.value = VOLUME * SOUNDS[name].loud * loud * (0.85 + Math.random() * 0.15);
     side.pan.value = Math.max(-1, Math.min(1, pan));
-    source.connect(gain).connect(side).connect(ctx.destination);
+    source.connect(gain).connect(side).connect(this.all!);
     this.playing++;
     source.onended = () => { this.playing--; side.disconnect(); };
     source.start(at);
