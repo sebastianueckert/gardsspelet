@@ -87,6 +87,17 @@ export const ANIMALS: Record<string, AnimalKind> = {
 /** Animals that make no goods and need no feed, and where they live. They take no place there. */
 export const COMPANIONS: Record<string, { home: string }> = { cock: { home: 'henhouse' } };
 export const homeOf = (kind: string): string | undefined => ANIMALS[kind]?.home ?? COMPANIONS[kind]?.home;
+/**
+ * The trough beside the henhouse. The hens eat from it by themselves whenever they start on their next eggs. It holds
+ * food for this many rounds, for as many hens as there are, so that a single hen does not swallow the whole harvest.
+ */
+export const FEED_ROUNDS = 4;
+/** So many rounds of eggs have room in the straw. A hen with more than that waits until the eggs are fetched. */
+export const NEST_ROUNDS = 2;
+/** The first eggs on a farm are called out one round at a time, until this many have been fetched. */
+export const FIRST_EGGS = 10;
+/** The trough stands in the hen yard: at most this many squares from the henhouse. */
+export const TROUGH_NEAR = 3;
 /** An animal that is fed joins the round of the others when at least this share of their time is left. */
 export const ROUND_JOIN = 0.5;
 /** As many as there are places in the largest henhouse, so every hen can have her own look. */
@@ -142,6 +153,7 @@ export const BUILDINGS: Record<string, Building> = {
   house: { w: 6, h: 2, solid: true, fixed: true },
   cart: { w: 2, h: 1, solid: true, fixed: true },
   henhouse: { w: 3, h: 2, solid: true },
+  trough: { w: 2, h: 1, solid: true },
   plot: { w: 2, h: 2, solid: false },
   barn: { w: 5, h: 3, solid: true },
   stall: { w: 3, h: 2, solid: true },
@@ -281,5 +293,6 @@ export const START = {
     { kind: 'plot', x: 22, y: 11 },
     { kind: 'plot', x: 20, y: 13 },
     { kind: 'plot', x: 22, y: 13 },
+    { kind: 'trough', x: 9, y: 11 },
   ],
 };

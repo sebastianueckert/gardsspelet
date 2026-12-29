@@ -54,7 +54,8 @@ export class FarmSounds {
       if (e.type === 'gain') at(e.good === 'egg' ? 'cackle' : 'cut');
       else if (e.type === 'watered') at('water');
       else if (e.type === 'sown') at('sow');
-      else if (e.type === 'fed') { at('sow', { loud: 0.7 }); at('cluck', { later: 0.6 }); }
+      else if (e.type === 'fed') at('sow', { loud: 0.7 });
+      else if (e.type === 'ate') at('cluck', { later: 0.8, loud: 0.7 });
       // A small ring after the cackle, once also when several hens have a golden egg.
       else if (e.type === 'golden') { if (!golden) at('coin', { later: 0.7, loud: 0.7 }); golden = true; }
       else if (e.type === 'coins') at('coin');
