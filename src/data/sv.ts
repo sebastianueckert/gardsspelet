@@ -20,6 +20,8 @@ export const sv = {
   year: (n: number) => `år ${n}`,
   storage: 'Förråd', market: 'Marknad', catalogue: 'Katalog', menu: 'Meny', close: 'Stäng',
   goods: { wheat: 'Vete', carrot: 'Morötter', flower: 'Blommor', egg: 'Ägg', apple: 'Äpplen', flour: 'Mjöl', bread: 'Bröd', carrotcake: 'Morotskakor', applecake: 'Äppelkakor', wool: 'Ull', milk: 'Mjölk', cinnamonbun: 'Kanelbullar' } as Record<string, string>,
+  /** Headings over the goods, see GROUPS. */
+  groups: { harvest: 'Skörd', animals: 'Från djuren', kitchen: 'Kvarn och ugn' } as Record<string, string>,
   shop: {
     plot: ['Åkerlapp', 'Plats för mer att odla'],
     hen: ['Höna', 'Äter vete och värper ägg'],
@@ -61,6 +63,8 @@ export const sv = {
   storageHint: (n: number) => `Förrådet rymmer ${n} av varje sak.`,
   /** Under a number on the farm screen. Very short. */
   stockNote: { full: 'fullt', nearly: 'snart fullt', low: 'för lite' } as Record<string, string>,
+  /** Goods that have no place on the farm screen right now. */
+  moreGoods: (n: number) => `${n} till`,
   empty: 'Här är det tomt än så länge.',
   loadAll: 'Allt', send: 'Skicka vagnen', cartAway: 'Vagnen är på väg till byn och kommer snart tillbaka.',
   keepFeed: 'Spara lite vete till hönorna!', keepSeed: 'Spara lite vete att så!', keepBoth: 'Spara lite vete till hönorna och att så!',
