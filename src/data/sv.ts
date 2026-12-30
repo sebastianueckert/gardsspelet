@@ -108,6 +108,7 @@ export const sv = {
     wish: (n: number, good: string, use: string) => `En granne vill gärna ha ${n} ${good.toLowerCase()} ${use}.`,
     uses: { carrot: 'till en soppa', flower: 'till ett kalas', egg: 'till en tårta', apple: 'till en paj', flour: 'till pannkakor', bread: 'till frukosten', carrotcake: 'till en fika', applecake: 'till söndagsfikat', wool: 'till en tröja', milk: 'till gröten', cinnamonbun: 'till ett kafferep' } as Record<string, string>,
     have: (n: number, of: number) => `Du har ${n} av ${of}. Det är ingen brådska.`, give: 'Ge',
+    soldOut: 'Varorna du har valt är slut hemma. Tryck på ”Välj varor” om du vill sälja något annat.',
   },
   improve: 'Bygg ut', improving: 'Bygger …', haveIt: 'Klart', laterStep: 'Sedan',
   taken: (n: number, room: number) => `${n} av ${room} platser`,
@@ -131,7 +132,7 @@ export const sv = {
     why: {
       busy: 'på gång', poor: 'för få mynt', unripe: 'inte moget än', watered: 'redan vattnat', rests: 'vilar i vinter', full: 'förrådet är fullt', noHens: 'inga hönor',
       noEggs: 'inga ägg än', enough: 'maten räcker', noWheat: 'för lite vete', keepWheat: 'vetet sparas', later: 'mogna i höst', soon: 'fler kommer snart',
-      counterFull: 'disken är full', noGoods: 'inga varor hemma', noShelves: 'välj varor först', wishFew: 'för få än',
+      counterFull: 'disken är full', noGoods: 'valda varor är slut', noShelves: 'välj varor först', wishFew: 'för få än',
       noFlour: 'inget mjöl än', grinding: 'mjölet mals nu', millFull: 'kvarnen är full', millWheat: 'för lite vete', kept: 'sparas hemma',
       noSheep: 'inga får', noWool: 'ullen växer', keepsWool: 'ullen värmer', grass: 'de äter gräs', noCows: 'inga kor', noMilk: 'ingen mjölk än',
       baking: 'gräddas nu', ovenOther: 'ugnen är upptagen', ovenFull: 'ugnen är full', forWish: 'sparas till en granne',

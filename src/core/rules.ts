@@ -805,13 +805,15 @@ export const stallJob = (g: GameState, t: Thing) => t.shop!.box > 0 || stallRefi
 
 /**
  * Is a trip to the stall worth it? Not for every coin and every carrot, so that it does not call all the time:
- * the counter is nearly empty and there is a good handful of coins, or nothing is left and there is more to put out.
+ * the counter is nearly empty and there are plenty of coins, or nothing is left and there is something worth putting out,
+ * or at least a handful of coins to fetch.
  */
 export function stallCalls(g: GameState, t: Thing): 'choose' | 'coins' | 'goods' | null {
   const s = t.shop!, left = Object.values(s.goods).reduce((n, v) => n + v, 0), full = s.shelves.length * houseStep(t)!.room;
   if (!s.shelves.length) return 'choose';
-  if (left <= full * STALL_CALLS.left && s.box >= STALL_CALLS.coins) return 'coins';
-  return left === 0 && s.shelves.reduce((n, k) => n + refill(g, t, k), 0) >= STALL_CALLS.goods ? 'goods' : null;
+  const sum = (each: (k: string) => number) => s.shelves.reduce((n, k) => n + refill(g, t, k) * each(k), 0);
+  if (left === 0 && (sum(() => 1) >= STALL_CALLS.goods || sum((k) => GOODS[k].price) >= STALL_CALLS.worth)) return 'goods';
+  return left <= full * STALL_CALLS.left && s.box >= (left ? STALL_CALLS.coins : STALL_CALLS.last) ? 'coins' : null;
 }
 
 /** One visit does it all: takes the coins out of the box, takes home what should not be sold and puts out more of the rest. */

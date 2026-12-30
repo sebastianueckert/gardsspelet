@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { newGame, type GameState, type Thing } from '../src/core/state';
 import { buy, chooseGood, grantWish, houseStatus, improve, jobAt, loadValue, price, stallCalls, stallJob, stallPrice, tick, wishReady, workAt } from '../src/core/rules';
 import { findPath, growSpot, workSpots } from '../src/core/grid';
-import { GOODS, HOUSES, SALES, WISHES } from '../src/data/balance';
+import { GOODS, HOUSES, SALES, STALL_CALLS, WISHES } from '../src/data/balance';
 import { decode } from '../src/save/store';
 import { sv } from '../src/data/sv';
 import { Neighbours } from '../src/view/neighbours';
@@ -121,6 +121,22 @@ describe('selling', () => {
     expect(stallCalls(g, t)).toBe('coins');
     workAt(g, t, null);
     expect(stallCalls(g, t)).toBeNull();
+  });
+  it('calls as soon as it is empty and there is something worth putting out, or coins to fetch', () => {
+    const g = rich(), t = open(g, 'carrotcake', 'carrot'), s = t.shop!;
+    const calls = (stock: Record<string, number>, goods: Record<string, number>, box: number) => { g.stock = stock; s.goods = goods; s.box = box; return stallCalls(g, t); };
+    // A few cakes are enough, a few carrots are not, and what was not chosen does not count.
+    expect(calls({ carrotcake: 5 }, {}, 0)).toBe('goods');
+    expect(calls({ carrot: 5 }, {}, 0)).toBeNull();
+    expect(calls({ carrot: 30 }, {}, 0)).toBe('goods');
+    expect(calls({ egg: 90 }, {}, 0)).toBeNull();
+    // With something left on the counter there is no hurry.
+    expect(calls({ carrotcake: 5 }, { carrot: 1 }, 100)).toBeNull();
+    // Sold out and nothing at home: the last coins are called for, but not every single one.
+    expect(calls({}, {}, 100)).toBe('coins');
+    expect(calls({}, {}, 20)).toBeNull();
+    // Whatever it called for brings in enough to be called for again.
+    expect(STALL_CALLS.worth * SALES[0].pays).toBeGreaterThanOrEqual(STALL_CALLS.last);
   });
 });
 
