@@ -1,19 +1,20 @@
 import { Application, Container, Graphics, Sprite, Texture } from 'pixi.js';
 import { ANIMALS, APPLES, GOODS, GRAZING, MILL, OVEN, SPRINKLER, WORLD, homeOf, isWild, onPath } from '../data/balance';
-import { applesReady, foxAt, calendar, has, nibbled, storming, thirsty, withered, foldCalls, grazerOf, hasDrill, hasMilker, hearts, homeCalls, houseStep, isShorn, mealsLeft, millCalls, oneRound, ovenCalls, roundsLeft, specialDays, stallCalls, troughCalls, troughOf, wishReady } from '../core/rules';
+import { applesReady, foxAt, calendar, has, nibbled, storming, thirsty, withered, foldCalls, grazerOf, hasDrill, hasFeeder, hasMilker, hearts, homeCalls, houseStep, isShorn, mealsLeft, millCalls, oneRound, ovenCalls, roundsLeft, specialDays, stallCalls, troughCalls, troughOf, wishReady } from '../core/rules';
 import { inYard, placeProblem, sizeOf, thingAt, type Point } from '../core/grid';
 import type { Animal, GameState, Thing } from '../core/state';
 import { ageOf, animalPicture, pictureOf, shadowOf, type Anim, type Art, type Pic } from './art';
 import { Bond, type Friend } from './bond';
 import type { Crew } from './farmer';
 import { Fox } from './fox';
+import { FESTIVE, Harvester } from './harvester';
 import { Neighbours } from './neighbours';
 import { Outfit, parkSpot, type Pose } from './outfit';
 
 export const TILE = 24;
 const MAX_ZOOM = 10;
 /** Pictures of the trough, by the rounds of food that are left. */
-const TROUGH = ['trough', 'trough.1', 'trough.2', 'trough.3', 'trough.full'];
+const TROUGH = ['trough', 'trough.1', 'trough.2', 'trough.3', 'trough.full'], WITH_FEEDER = TROUGH.map((n) => n.replace('trough', 'feeder'));
 /** Seconds that a hen stands at the trough. */
 const EATS = 6;
 /** Where the storm makes a hole: parts of the width and the height of the picture. */
@@ -24,6 +25,8 @@ const BOARD: [number, number][] = [[15, -1], [7, -1], [9, -1]];
 const DROOPS = 4;
 /** Where the hens stand, seen from the middle of the front of the trough. Those on the left half look to the right. */
 const AT_TROUGH = [[-29, -2], [29, -2], [-13, 6], [13, 6], [-24, 7], [24, 7], [-10, -14], [10, -14], [-24, -13], [24, -13]];
+/** With the feeder there is no room behind the middle. */
+const BESIDE_FEEDER: Record<number, [number, number]> = { 6: [-34, -9], 7: [34, -9] };
 
 /** What the bubble over the sheepfold or the cowshed asks for. */
 const foldIcon = (g: GameState, t: Thing) => { const call = foldCalls(g, t), k = grazerOf(t); return call && GOODS[call === 'goods' ? k.good : k.feed].icon; };
@@ -78,6 +81,8 @@ export class Scene {
   private cat = { body: new Sprite(), shadow: new Sprite() };
   private fox = { body: new Sprite(), shadow: new Sprite(), t: 0, act: '' };
   readonly reynard: Fox;
+  readonly harvester: Harvester;
+  private machine = { body: new Sprite(), shadow: new Sprite(), chaffIn: 0 };
   private flies: Fly[] = [];
   private bits: { body: Sprite; x: number; y: number; vx: number; vy: number; t: number; kind: string }[] = [];
   readonly outfit: Outfit;
@@ -113,12 +118,13 @@ export class Scene {
     this.overlay.addChild(this.ghostGrid, this.ghostSprite);
     this.world.addChild(this.oldGround, this.ground, this.flat, this.marks, this.shadows, this.things, this.clouds, this.overlay, this.bubbles, this.fx);
     this.girls = crew.girls.map(() => ({ body: new Sprite(), shadow: new Sprite() }));
-    for (const q of [...this.girls, this.cat, this.fox]) { this.shadows.addChild(q.shadow); this.things.addChild(q.body); }
+    for (const q of [...this.girls, this.cat, this.fox, this.machine]) { this.shadows.addChild(q.shadow); this.things.addChild(q.body); }
     this.shadows.addChild(this.decor.shadow);
     this.things.addChild(this.decor.body);
     this.outfit = new Outfit(g);
     this.neighbours = new Neighbours(g);
     this.reynard = new Fox(g);
+    this.harvester = new Harvester(g);
     this.bond = new Bond(g, (p) => !this.thingAt({ x: (p.x + 0.5) * TILE, y: (p.y + 0.5) * TILE }), (id) => this.says(id), (id) => { const h = this.hens.get(id)!; this.burst('icon.heart', 1, h.x, h.y - this.bodyOf(h).head); });
     this.shadows.addChild(this.horse.shadow);
     this.things.addChild(this.horse.hay, this.horse.body, this.horse.driver, this.horse.reins);
@@ -184,6 +190,7 @@ export class Scene {
     const t = troughOf(this.g), b = t && this.bubbleOf.get(t.id);
     return !!t && ((b && this.inBubble(b, p)) || thingAt(this.g, Math.floor(p.x / TILE), Math.floor(p.y / TILE)) === t);
   }
+  private placeAt(i: number) { return (hasFeeder(this.g) && BESIDE_FEEDER[i]) || AT_TROUGH[i]; }
   /** These hens walk to the trough and eat. Those who sit or are with the girls have had their share anyway. */
   eat(ids: number[]) {
     const t = troughOf(this.g);
@@ -326,13 +333,13 @@ export class Scene {
         const bare = t.kind === 'appletree' && this.season === APPLES.season && !applesReady(this.g, t);
         const moving = { laundry: 'laundry.sway', flagpole: 'flag.wave', appletree: 'appletree.wind' }[t.kind];
         const live = moving && (t.kind !== 'appletree' || this.season === 'summer') && this.art.has(moving);
-        put(l.body, live ? this.frame(this.art.anim(moving, this.season), this.clock + t.x) : this.art.pic(bare ? 'appletree.picked' : (t.kind === 'trough' ? TROUGH[roundsLeft(this.g, this.grainShown)] : pictureOf(t.kind, t.level, !!t.building)) + (t.shop && !t.building ? '.empty' : t.mill || t.oven || (t.manger && !t.building) ? '.body' : ''), this.season));
+        put(l.body, live ? this.frame(this.art.anim(moving, this.season), this.clock + t.x) : this.art.pic(bare ? 'appletree.picked' : (t.kind === 'trough' ? (hasFeeder(this.g) ? WITH_FEEDER : TROUGH)[roundsLeft(this.g, this.grainShown)] : pictureOf(t.kind, t.level, !!t.building)) + (t.shop && !t.building ? '.empty' : t.mill || t.oven || (t.manger && !t.building) ? '.body' : ''), this.season));
         if (t.shop) this.drawWares(l, t);
         if (t.mill) this.drawMill(l, t, dt);
         if (t.oven) this.drawBakery(l, t, dt);
         if (t.manger) this.drawManger(l, t);
         this.drawDamage(l, t); this.drawBoard(l, t);
-        if (l.shadow) { put(l.shadow, this.art.pic(`${t.mill || t.oven ? `${t.kind}.body` : pictureOf(t.kind, t.level)}.shadow`, this.season)); l.shadow.position.set(x, y); }
+        if (l.shadow) { put(l.shadow, this.art.pic(`${t.mill || t.oven ? `${t.kind}.body` : t.kind === 'trough' && hasFeeder(this.g) ? 'feeder' : pictureOf(t.kind, t.level)}.shadow`, this.season)); l.shadow.position.set(x, y); }
       }
     }
     for (const [id, l] of this.looks) if (!alive.has(id)) { l.body.destroy(); l.soil?.destroy(); l.shadow?.destroy(); l.wares?.forEach((w) => w.destroy()); l.damage?.forEach((w) => w.destroy()); l.board?.destroy(); this.looks.delete(id); }
@@ -381,6 +388,32 @@ export class Scene {
     shadow.position.copyFrom(body.position);
     body.zIndex = body.y + 0.1;
     body.alpha = shadow.alpha = f.shown;
+  }
+  /** The harvester drives over the fields, and chaff flies out behind it. */
+  private syncHarvester(dt: number) {
+    const m = this.harvester, { body, shadow } = this.machine;
+    m.update(dt);
+    body.visible = shadow.visible = m.here;
+    if (!m.here) return;
+    put(body, m.drives ? this.frame(this.art.anim('harvester.drive'), this.clock) : this.art.pic('harvester'));
+    put(shadow, this.art.pic('harvester.shadow'));
+    body.scale.x = m.left ? -1 : 1;
+    // Like the girls it is drawn on top of the plants among which it stands. A thumping motor makes it shake a little.
+    body.position.set(Math.round(m.x), Math.round(m.y) - (m.drives && this.clock % 0.24 < 0.12 ? 1 : 0));
+    shadow.position.set(Math.round(m.x), Math.round(m.y));
+    const field = thingAt(this.g, Math.floor(m.x / TILE), Math.floor((m.y - 2) / TILE));
+    body.zIndex = field?.kind === 'plot' ? Math.max(m.y, (field.y + 2) * TILE) : m.y;
+    if (!m.cuts || (this.machine.chaffIn -= dt) > 0) return;
+    this.machine.chaffIn = 0.09;
+    const back = m.left ? 1 : -1;
+    this.fly(new Graphics().rect(0, 0, 3, 1).fill(Math.random() < 0.5 ? 0xf0d58a : 0xd9a441), m.x + back * 30, m.y - 14 - Math.random() * 8, 0.5 + Math.random() * 0.4, -12, undefined, back * (6 + Math.random() * 12));
+  }
+  /** Grain runs out of the feeder into the trough. */
+  pour() {
+    const t = troughOf(this.g);
+    if (!t) return;
+    const x = (t.x + sizeOf(t.kind).w / 2) * TILE, y = (t.y + 1) * TILE;
+    for (let i = 0; i < 26; i++) this.fly(new Graphics().rect(0, 0, 2, 2).fill(i % 3 ? 0xf0c75a : 0xfbe6a0), x - 2 + Math.random() * 3, y - 21, 0.5 + i * 0.05, -9, undefined, (Math.random() - 0.5) * 22);
   }
   /** A tap on the fox. */
   tapFox(p: Point): boolean {
@@ -536,7 +569,7 @@ export class Scene {
     const { body, shadow } = this.decor;
     const kind = ({ midsummer: 'maypole', harvest: 'bales', christmas: 'julgran' } as Record<string, string>)[specialDays(this.g) ?? ''];
     const free = (x: number, y: number) => [0, 1].every((dx) => [0, 1].every((dy) => !thingAt(this.g, x + dx, y - dy)));
-    const at = kind && [[9, 14], [11, 12], [9, 17], [24, 18], [28, 9]].find(([x, y]) => free(x, y));
+    const at = kind && FESTIVE.find(([x, y]) => free(x, y));
     body.visible = shadow.visible = !!at;
     if (!at) return;
     put(body, kind === 'julgran' ? this.frame(this.art.anim('julgran.twinkle'), this.clock) : this.art.pic(kind, this.season));
@@ -697,7 +730,7 @@ export class Scene {
       const trough = h.eats && troughOf(this.g);
       if (busy || a.brood || a.ill || !trough) h.eats = undefined;
       else if (h.eats) {
-        const [px, py] = AT_TROUGH[h.eats.place];
+        const [px, py] = this.placeAt(h.eats.place);
         h.tx = (trough.x + 1) * TILE + px; h.ty = (trough.y + 1) * TILE + py;
       }
       if (h.joy && (h.joy -= dt) <= 0) h.joy = undefined;
@@ -711,7 +744,7 @@ export class Scene {
         h.act = 'walk';
         if (h.joy) h.t += dt;
       } else if (h.eats) {
-        h.act = 'peck'; h.left = AT_TROUGH[h.eats.place][0] > 0; h.wait = 0.3;
+        h.act = 'peck'; h.left = this.placeAt(h.eats.place)[0] > 0; h.wait = 0.3;
         if ((h.eats.left -= dt) <= 0) h.eats = undefined;
       } else if (a.brood) { h.act = 'sit'; h.left = false; }
       else if (h.wait > 0) h.wait -= dt;
@@ -886,8 +919,9 @@ export class Scene {
     for (const id of ids) corners(id);
     this.marks.fill({ color: 0xfff6dc, alpha: 0.95 });
     if (this.picked !== null) { corners(this.picked); this.marks.fill(0xffd34d); }
-    // So one can see what a finger that swipes over the fields is sowing.
-    const sown = tasks.flatMap((q) => (q.seed && (q.job === 'sow' || (q.job === 'harvest' && hasDrill(this.g))) ? q.ids.map((id) => ({ id, seed: q.seed })) : []));
+    // So one can see what a finger that swipes over the fields is sowing, and what is chosen for after the harvest.
+    const chosen = this.g.things.flatMap((t) => (t.crop && t.next && !ids.includes(t.id) && t.id !== this.g.harvester.field ? [{ id: t.id, seed: t.next }] : []));
+    const sown = tasks.flatMap((q) => (q.seed && (q.job === 'sow' || (q.job === 'harvest' && hasDrill(this.g))) ? q.ids.map((id) => ({ id, seed: q.seed })) : [])).concat(chosen);
     while (this.seedPics.length < sown.length) { const s = new Sprite(); s.anchor.set(0.5); this.world.addChildAt(s, this.world.getChildIndex(this.overlay)); this.seedPics.push(s); }
     this.seedPics.forEach((s, i) => {
       s.visible = i < sown.length;
@@ -998,6 +1032,7 @@ export class Scene {
     this.syncGirls();
     this.syncCat();
     this.syncFox(dt);
+    this.syncHarvester(dt);
     this.syncNeighbours(dt);
     this.syncLeaving(dt);
     this.syncBubbles();

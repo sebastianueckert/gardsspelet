@@ -41,6 +41,8 @@ export const sv = {
     sprinkler: ['Vattenspridare', 'Vattnar åkrarna åt dig när det är torrt'],
     medicine: ['Medicinskåp', 'Djur som mår dåligt blir friska fortare'],
     milkmachine: ['Mjölkmaskin', 'Mjölkar korna åt dig och samlar mjölken i en tank'],
+    feeder: ['Foderautomat', 'Fyller hönornas tråg med vete åt dig'],
+    harvester: ['Skördemaskin', 'Skördar de mogna åkrarna åt dig'],
   } as Record<string, [string, string]>,
   coming: {} as Record<string, string>,
   /** The catalogue: the name and a line for each section, and what stands on the empty places. */
@@ -75,6 +77,8 @@ export const sv = {
   keepSheep: 'Spara vete till fåren i vinter!', keepCows: 'Spara vete till korna i vinter!', keepGrazers: 'Spara vete till fåren och korna i vinter!', keepWinterAll: 'Inget växer i vinter. Spara vete till djuren!',
   landFull: 'Resten av ängen sparar vi till djur och hus.',
   homeFull: { henhouse: 'Hönshuset är fullt', sheepfold: 'Fårhuset är fullt', cowshed: 'Kostallet är fullt' } as Record<string, string>,
+  /** For what needs another item first, see `after` in SHOP. */
+  needsFirst: { harvester: 'Köp en såmaskin först' } as Record<string, string>,
   /** Before the house of an animal stands on the farm. */
   needsHome: { sheepfold: 'Bygg ett fårhus först', cowshed: 'Bygg ett kostall först' } as Record<string, string>,
   /** Houses that can be improved, one name for each step. */
@@ -142,10 +146,12 @@ export const sv = {
     } as Record<string, string>,
   },
   seeds: { wheat: 'Vetefrön', carrot: 'Morotsfrön', flower: 'Blomfrön' } as Record<string, string>,
+  /** With the harvester: what is sown on a field that is still growing. */
+  sownNext: (good: string) => `Efter skörden blir det ${good.toLowerCase()} här.`,
   seedGift: 'Grannen ger dig vete att så.',
   seedBought: (n: number) => `Ditt vete är slut. Nya vetefrön kostar ${n} mynt per åker.`,
   seedPoor: (seed: string, n: number) => `${seed} kostar ${n} mynt per åker. Sälj något först, eller så vete.`,
-  bought: { sprinkler: 'Nu vattnas åkrarna av sig själva när det är torrt!', medicine: 'Nu blir djuren friska dubbelt så fort!', seeddrill: 'Nu sår maskinen åt dig när du har skördat!', carrots: 'Nu kan du så morötter! Tryck på en tom eller mogen åker.', flowers: 'Nu kan du så blommor! Tryck på en tom eller mogen åker.', milkmachine: 'Nu mjölkar maskinen korna! Hämta mjölken när bubblan syns.' } as Record<string, string>,
+  bought: { sprinkler: 'Nu vattnas åkrarna av sig själva när det är torrt!', medicine: 'Nu blir djuren friska dubbelt så fort!', seeddrill: 'Nu sår maskinen åt dig när du har skördat!', carrots: 'Nu kan du så morötter! Tryck på en tom eller mogen åker.', flowers: 'Nu kan du så blommor! Tryck på en tom eller mogen åker.', milkmachine: 'Nu mjölkar maskinen korna! Hämta mjölken när bubblan syns.', feeder: 'Nu får hönorna mat av sig själva så länge det finns vete!', harvester: 'Nu skördar maskinen åt dig! Tryck på en åker om du vill byta gröda.' } as Record<string, string>,
   full: (good: string) => `Förrådet är fullt: ${good.toLowerCase()}. Dags att sälja!`,
   mill: {
     ready: 'Kvarnen är på plats! Tryck på den och mal ditt vete.', first: 'Nu mal kvarnen av sig själv! Kom tillbaka när bubblan syns.',

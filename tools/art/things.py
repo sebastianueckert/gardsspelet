@@ -1695,6 +1695,65 @@ def seed_drill(turn=0.0):
     return c.im()
 
 
+def harvester(turn=0.0):
+    """An old red combine harvester, seen from the side, that drives to the right: a reel in front, a seat under a sun roof and a grain tank."""
+    c = Cv(68, 48)
+    R = ramp("#5e1c26", "#8e2c34", "#b83a38", "#d2503f", "#e8705a")
+    S = ramp("#4d5868", "#74839a", "#a3b1c0", "#cdd7de", "#eef3f4")
+    # the straw comes out at the back
+    for i, q in enumerate((GOLD[1], GOLD[3], GOLD[2], GOLD[4])):
+        c.l(3, 27 + i, 0, 34 + 2 * i, q)
+    # the body: a long box, higher behind the seat
+    c.r(3, 18, 36, 17, R[2]).r(3, 18, 36, 2, R[4]).r(3, 32, 36, 3, R[1]).r(3, 18, 1, 17, R[1])
+    for x in (13, 27):
+        c.r(x, 21, 1, 11, R[1])
+    c.r(5, 28, 32, 2, CREAM).r(5, 29, 32, 1, "#cdb692")
+    for y in (22, 24, 26):  # air holes
+        c.r(5, y, 6, 1, R[0])
+    # the grain tank is full of wheat
+    c.r(5, 10, 18, 8, R[3]).r(5, 10, 18, 1, R[4]).r(5, 10, 1, 8, R[4]).r(22, 10, 1, 8, R[1]).r(5, 17, 18, 1, R[1])
+    for x in range(6, 22):
+        h = 1 + int(2.6 * np.sin((x - 5) / 17 * np.pi) + (x % 3 == 0) * 0.6)
+        c.r(x, 10 - h, 1, h, GOLD[3]).r(x, 10 - h, 1, 1, GOLD[4])
+    c.r(11, 12, 5, 3, YELLOW).r(12, 11, 3, 5, YELLOW).r(13, 13, 1, 1, "#ffffff")  # a painted flower, as on the seed drill
+    # the seat, the wheel and the sun roof
+    c.r(25, 2, 18, 3, CREAM).r(25, 2, 18, 1, "#fffdf4").r(25, 4, 18, 1, "#cdb692")
+    c.r(26, 5, 1, 13, S[1]).r(41, 5, 1, 14, S[1])
+    c.r(28, 14, 7, 4, WOOD[2]).r(28, 14, 7, 1, WOOD[4]).r(28, 9, 2, 6, WOOD[3])
+    c.l(39, 18, 37, 12, S[1]).l(35, 11, 39, 13, INK)
+    c.r(23, 4, 2, 7, S[1]).r(23, 4, 1, 7, S[3])  # the exhaust pipe
+    # the neck down to the cutter
+    for i in range(14):
+        c.r(38 + i, 20 + int(i * 0.75), 1, 9, R[2]).r(38 + i, 20 + int(i * 0.75), 1, 1, R[4]).r(38 + i, 28 + int(i * 0.75), 1, 1, R[1])
+    c.r(49, 36, 17, 5, R[2]).r(49, 36, 17, 1, R[4]).r(49, 40, 17, 1, R[0]).r(47, 29, 4, 12, R[3]).r(47, 29, 1, 12, R[4])
+    for x in range(52, 67, 3):  # its teeth
+        c.r(x, 41, 2, 1, S[3])
+    # the reel turns the stalks in
+    cx, cy, q = 58, 31, 8
+    for k in range(6):
+        a = k * 1.047 + turn
+        x, y = cx + np.cos(a) * q, cy + np.sin(a) * q
+        c.l(cx, cy, x, y, WOOD[3])
+        b = a + 1.047
+        c.l(x, y, cx + np.cos(b) * q, cy + np.sin(b) * q, WOOD[4])
+        c.r(round(x) - 1, round(y) - 1, 2, 3, YELLOW)
+    c.r(cx - 1, cy - 1, 3, 3, S[1]).r(cx, cy, 1, 1, S[4])
+    # rubber wheels with red rims, the large one in front
+    for x, y, q in ((34, 37, 9), (10, 40, 6)):
+        for r, col in ((q, "#2b2830"), (q - 1, "#45414c"), (q - 3, R[1]), (q - 4, R[3])):
+            for yy in range(-r, r + 1):
+                w = int(round(np.sqrt(max(0, r * r + r * 0.6 - yy * yy))))
+                c.r(x - w, y + yy, 2 * w + 1, 1, col)
+        for k in range(8):
+            a = k * 0.785 - turn * 0.7
+            c.r(round(x + np.cos(a) * (q - 0.6)), round(y + np.sin(a) * (q - 0.6)), 1, 1, "#6a6572")
+        for k in range(4):
+            a = k * 1.571 - turn * 0.7
+            c.r(round(x + np.cos(a) * (q - 5)), round(y + np.sin(a) * (q - 5)), 1, 1, R[0])
+        c.r(x - 1, y - 1, 2, 2, CREAM)
+    return c.im()
+
+
 # ---- flag, laundry, christmas ----
 def flagpole(phase=0, h=104):
     c = Cv(42, h)
@@ -2153,6 +2212,37 @@ def trough(rounds, snow=False):
     return c.im()
 
 
+def feeder(rounds, snow=False):
+    """The trough with a feeder behind it: a tin silo on wooden legs, with a spout over the middle of the trough."""
+    up, c = 32, Cv(44, 52)
+    S = ramp("#4d5868", "#74839a", "#a3b1c0", "#cdd7de", "#eef3f4", "#ffffff")
+    for x in (10, 31):  # legs
+        c.r(x, 20, 3, 23, WOOD[2]).r(x, 20, 1, 23, WOOD[4]).r(x + 2, 20, 1, 23, WOOD[0])
+    c.l(12, 27, 31, 35, WOOD[1], 1, 2).l(31, 27, 12, 35, WOOD[3], 1, 2)
+    for y in range(17):  # the silo
+        for x in range(24):
+            c.r(10 + x, 8 + y, 1, 1, S[int(np.clip(4.7 - abs(x - 7) * 0.26 - 0.7 * (x % 4 == 3), 0, 5))])
+    c.r(10, 13, 24, 1, S[1]).r(10, 20, 24, 1, S[1]).r(10, 14, 24, 1, S[5]).r(10, 21, 24, 1, S[4])
+    for y in range(8):  # its funnel
+        w = 24 - 2 * int(y * 1.25)
+        for x in range(w):
+            c.r(22 - w // 2 + x, 25 + y, 1, 1, S[int(np.clip(3.7 - abs(x - w * 0.3) * 0.3, 0, 4))])
+    c.r(20, 32, 4, 5, S[2]).r(20, 32, 1, 5, S[4]).r(19, 32, 6, 1, S[1])  # the spout
+    for y in range(7):  # a red tin roof
+        w = 6 + int(y * 3.6)
+        c.r(22 - w // 2, 2 + y, w, 1, ["#e8705a", "#d2503f", "#d2503f", "#c04538", "#b83a38", "#b83a38", "#8e2c34"][y]).r(22 - w // 2, 2 + y, 2, 1, "#f0917a")
+    c.r(21, 0, 2, 2, "#8e2c34")
+    c.r(18, 15, 8, 5, CREAM).l(22, 16, 22, 19, GOLD[1]).r(20, 16, 1, 1, GOLD[2]).r(24, 16, 1, 1, GOLD[2]).r(21, 15, 1, 2, GOLD[2]).r(23, 15, 1, 2, GOLD[2]).r(21, 18, 1, 1, GOLD[2]).r(23, 18, 1, 1, GOLD[2])  # a label with an ear of wheat
+    if snow:
+        for y in range(4):
+            w = 6 + int(y * 3.6)
+            c.r(22 - w // 2, 1 + y, w, 1, "#f4f8fc")
+        c.r(15, 5, 4, 1, "#c4d4e8").r(22, 5, 5, 1, "#c4d4e8")
+    im = c.im()
+    im.alpha_composite(front := trough(rounds, snow), ((im.width - front.width) // 2, im.height - front.height))
+    return im
+
+
 def nest(eggs):
     c, r = Cv(28, 17), RNG(4)
     S = ramp("#6a4220", "#8f6028", "#b88434", "#dcae50", "#f6dc88")
@@ -2406,12 +2496,13 @@ def add_decorations(at):
         "churns": milk_churns(), "bench": bench(), "well": kit.well(), "letterbox": letterbox(), "beehive": kit.hive(),
         "scarecrow": scarecrow(), "sign": sign(), "woodpile": woodpile(), "bucket": bucket(), "birdhouse": birdhouse(),
         "lantern": lamp_post(), "build.0": building_site(),
+        "feeder": feeder(0), "feeder.full": feeder(4), **{f"feeder.{i}": feeder(i) for i in (1, 2, 3)},
     }
     for i, (name, im) in enumerate(outdoors.items()):
         at.add(name, im, im.width // 2, im.height - 1, shadow=True)
         white = soft_line(snow_cap(im, 3 if im.width > 30 else 2, i))
-        if name.startswith("trough"):
-            white = trough({"trough": 0, "trough.full": 4}[name] if name[-1].isalpha() else int(name[-1]), True)
+        if name.startswith(("trough", "feeder")):
+            white = (trough if name[0] == "t" else feeder)(4 if name.endswith(".full") else int(name[-1]) if name[-1].isdigit() else 0, True)
         if name == "scarecrow":
             white = scarecrow(True)
         elif name == "well":  # only on the roof and the rim, not on the rope inside
@@ -2484,6 +2575,10 @@ def build():
         im = seed_drill(f * 1.047 / 4)
         at.add("seeddrill" + (f".{f}" if f else ""), im, im.width // 2, im.height - 1)
     at.anim("seeddrill.roll", ["seeddrill"] + [f"seeddrill.{f}" for f in range(1, 4)], 90)
+    for f in range(4):
+        im = harvester(f * 1.047 / 4)
+        at.add("harvester" + (f".{f}" if f else ""), im, 30, im.height - 1, shadow=f == 0)
+    at.anim("harvester.drive", ["harvester"] + [f"harvester.{f}" for f in range(1, 4)], 100)
     at.anim("laundry.sway", ["laundry"] + [f"laundry.{f}" for f in range(1, 4)], 260)
 
     for f in range(3):
