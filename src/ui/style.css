@@ -176,7 +176,7 @@ input { width: 100%; min-width: 0; border: 4px solid var(--ink); background: #ff
 .sign small { font-size: 16px; color: var(--green); margin-left: 7px; }
 .sign [aria-disabled] > img { filter: grayscale(1) opacity(.5); }
 .sign .chevron { display: grid; place-items: center; flex: none; width: 18px; }
-#ui .sign .back { color: var(--dim); height: 38px; }
+#ui .sign .back { height: 38px; } .back .chevron { color: var(--dim); }
 /* So many are on their way after a few taps. It stands beside the row and covers no words. */
 .sign .ordered { position: absolute; left: calc(100% - 2px); top: 9px; background: var(--green); color: #fff4df; padding: 3px 7px 5px; font-style: normal; font-size: 16px; border: 3px solid var(--ink); margin-top: -3px; }
 .sign[data-flag=left] .ordered { left: auto; right: calc(100% - 2px); }
