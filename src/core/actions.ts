@@ -1,5 +1,5 @@
 import { ANIMALS, APPLES, CROPS, FEED_ROUNDS, GOODS, GRAZING, MILL, OVEN, RECIPES } from '../data/balance';
-import { applesReady, calendar, cropUnlocked, feedOnTheWay, feedPortion, fieldsRest, forBaking, grazerOf, harvestOf, hasDrill, houseStep, kept, mangerFill, mangerNeed, millFill, oneRound, ovenFill, ovenRoom, plotJob, recipes, room, seedFrom, spare, stallJob, stallRefill, stallUses, toFetch, troughCalls, troughFill, troughOf, wishReady, type SeedFrom } from './rules';
+import { applesReady, calendar, cropUnlocked, feedOnTheWay, feedPortion, fieldsRest, forBaking, grazerOf, harvestOf, hasDrill, hasHarvester, houseStep, kept, mangerFill, mangerNeed, millFill, oneRound, ovenFill, ovenRoom, plotJob, recipes, room, seedFrom, spare, stallJob, stallRefill, stallUses, sownNext, toFetch, troughCalls, troughFill, troughOf, wishReady, type SeedFrom } from './rules';
 import type { GameState, Thing } from './state';
 
 /** Why something can not be done now. The texts are in sv.sign. */
@@ -56,7 +56,9 @@ function plotActions(g: GameState, t: Thing, queued: string[]): Action[] {
   }
   const no: Why | null = queued.length ? 'busy' : fieldsRest(g) ? 'rests' : t.crop.watered ? 'watered' : null;
   if (t.crop.pests !== undefined) return [{ id: 'ladybirds', target: t.id, ...(queued.length && { no: 'busy' as const }) }, { id: 'harvest', target: t.id, no: 'unripe' }];
-  return [{ id: 'water', target: t.id, ...(no && { no }) }, { id: 'harvest', target: t.id, no: 'unripe' }];
+  // With the harvester a field is not ripe for long, so what is sown next can be chosen while it grows.
+  const next = hasHarvester(g) && !queued.length ? seeds('swap', sownNext(t)) : [];
+  return [{ id: 'water', target: t.id, ...(no && { no }) }, { id: 'harvest', target: t.id, no: 'unripe' }, ...next];
 }
 
 /** Every tap puts in one portion, and more taps are added to the same trip as at the mill. */
@@ -167,6 +169,7 @@ function usualActions(g: GameState, t: Thing, queued: Queued, ordered: (thing: n
 
 /** The action that a second tap does: the most useful one that is possible. `seed` is what was sown last. */
 export function suggested(all: Action[], seed: string): Action | undefined {
-  const can = all.filter((a) => !a.no);
+  // Another crop is only for those who look for it, never for a quick second tap.
+  const can = all.filter((a) => !a.no && a.id !== 'swap');
   return can.find((a) => a.id === 'mend' || a.id === 'board') ?? can.find((a) => a.id === 'grant') ?? can.find((a) => a.id === 'sow' && a.good === seed) ?? can.find((a) => a.id === 'take') ?? can.find((a) => a.usual) ?? can[0];
 }

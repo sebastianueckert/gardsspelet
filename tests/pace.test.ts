@@ -14,9 +14,10 @@ const YEAR = 1200;
  * With `chicks` a cock is bought, and from then on every hen is hatched instead of bought.
  * Small things decide when something is bought, so one run says little: `run` changes the neighbours and the patience.
  * The mill and the bakehouse come before the sheep, or whatever is cheapest with `sheepFirst`.
+ * The feeder and the harvester are only bought with `machines`.
  * `jobs` counts strokes over the fields, taps and trips to the market, but not shopping.
  */
-function play(years: number, fields: number, water: boolean, chicks: boolean, run: number, sheepFirst = false) {
+function play(years: number, fields: number, water: boolean, chicks: boolean, run: number, sheepFirst = false, machines = false) {
   const PATIENCE = 6 + (run % 5);
   let seed = run * 7919, stallTaps = 0, millTaps = 0, foldTaps = 0, ovenTaps = 0, cowTaps = 0, troubles = 0;
   const dice = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -29,7 +30,7 @@ function play(years: number, fields: number, water: boolean, chicks: boolean, ru
     const rank = (w: { name: string; cost: number }) => (w.name === 'seeddrill' ? 0 : w.cost);
     const open = (s: string) => s === 'ready' || s === 'poor';
     const wishes = [
-      ...Object.keys(SHOP).filter((i) => open(shopStatus(g, i)) && !(i === 'cock' && !chicks) && !(i === 'hen' && g.bought.cock) && !(i === 'sheep' && g.bought.ram) && !(i === 'sheepfold' && !sheepFirst && !g.bought.bakery) && !(['sprinkler', 'medicine'].includes(i) && !g.bought.bakery) && !(i === 'plot' && (g.bought.plot ?? 0) >= fields))
+      ...Object.keys(SHOP).filter((i) => open(shopStatus(g, i)) && !(['feeder', 'harvester'].includes(i) && !machines) && !(i === 'cock' && !chicks) && !(i === 'hen' && g.bought.cock) && !(i === 'sheep' && g.bought.ram) && !(i === 'sheepfold' && !sheepFirst && !g.bought.bakery) && !(['sprinkler', 'medicine'].includes(i) && !g.bought.bakery) && !(i === 'plot' && (g.bought.plot ?? 0) >= fields))
         .map((i) => ({ name: i, cost: SHOP[i].cost, get: () => { const { kind, id } = SHOP[i].gives as { kind: string; id: string }; return buy(g, i, kind === 'building' ? spot(id) : undefined); } })),
       ...g.things.filter((t) => open(houseStatus(g, t))).map((t) => ({ name: `${t.kind}.${t.level! + 1}`, cost: nextStep(t)!.cost, get: () => improve(g, t.id, growSpot(g, t, t.level! + 1) ?? suggestSpot(g, t.kind, t, t.id, t.level! + 1)) })),
     ].sort((a, b) => rank(a) - rank(b));
@@ -55,7 +56,7 @@ function play(years: number, fields: number, water: boolean, chicks: boolean, ru
       if (ripe.length * 2 >= all.length || g.time - fieldsSince >= PATIENCE) {
         const seed = (p: Thing) => { const n = all.indexOf(p) % 4; return g.bought.carrots && n === 1 ? 'carrot' : g.bought.flowers && n === 3 ? 'flower' : 'wheat'; };
         // Harvesting is one stroke. Sowing by hand is another one for every kind of seed.
-        const ready = ripe.filter((p) => p.crop), bare = ripe.filter((p) => !p.crop);
+        const ready = ripe.filter((p) => p.crop && !g.bought.harvester), bare = ripe.filter((p) => !p.crop);
         const done = ready.filter((p) => workPlot(g, p.id, seed(p)).some((e) => e.type === 'gain')).length;
         if (done) return 1.5 + done / 2;
         for (const kind of ['wheat', 'carrot', 'flower']) {
@@ -186,3 +187,20 @@ it('cows come in the third year, fill the pails with few trips, and leave the fa
   expect(mean((p) => p.g.made.milk)).toBeGreaterThan(120);
   expect(mean((p) => p.g.made.cinnamonbun ?? 0)).toBeGreaterThan(0);
 });
+
+it('the feeder and the harvester take over a good part of the work', () => {
+  for (const fields of [8, 24]) {
+    const [by, own] = [true, false].map((machines) => Array.from({ length: 4 }, (_, i) => play(5, fields, false, false, i + 1, false, machines)));
+    const mean = (runs: typeof by, f: (p: (typeof by)[number]) => number) => runs.reduce((n, p) => n + f(p) / runs.length, 0);
+    const jobs = (runs: typeof by, y: number) => mean(runs, (p) => p.perMinute[y]), earned = (runs: typeof by, y: number) => mean(runs, (p) => p.earned[y]);
+    if (process.env.PACE) console.log('machines', fields, [1, 2, 3, 4].map((y) => `y${y + 1}: ${jobs(own, y).toFixed(2)}>${jobs(by, y).toFixed(2)} ${Math.round(earned(own, y))}>${Math.round(earned(by, y))}`), 'feeder', by.map((p) => (p.at('feeder') / YEAR + 1).toFixed(2)).join(), 'harvester', by.map((p) => (p.at('harvester') / YEAR + 1).toFixed(2)).join(), 'left', by.map((p) => p.g.coins).join());
+    // The last year with everything: about a third fewer jobs, and none of them on the fields.
+    expect(jobs(by, 4)).toBeLessThan(jobs(own, 4) * 0.8);
+    expect(jobs(by, 4)).toBeLessThan(3.3);
+    // They save work, not coins: the farm earns about as much as before.
+    expect(earned(by, 4)).toBeGreaterThan(earned(own, 4) * 0.85);
+    expect(earned(by, 4)).toBeLessThan(earned(own, 4) * 1.2);
+    for (const p of by) { expect(p.at('feeder')).toBeGreaterThan(2 * YEAR); expect(p.at('harvester')).toBeLessThan(5 * YEAR); }
+    expect(SHOP.feeder.cost + SHOP.harvester.cost).toBeLessThan(earned(own, 3) / 2);
+  }
+}, 30_000);

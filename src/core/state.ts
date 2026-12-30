@@ -16,6 +16,8 @@ export interface Thing {
   } | null;
   /** Only plots: watered in the dry spell that is going on, so what is sown next is not thirsty either. */
   wet?: true;
+  /** Only plots, with the harvester: what the seed drill sows after the next harvest. Missing = the same again. */
+  next?: string;
   /** Only apple trees: the time when they were last picked, null = never. */
   picked?: number | null;
   /** Only houses that can be improved: the step in HOUSES, from 1. While it is being built, this is already the new one. */
@@ -103,6 +105,8 @@ export interface GameState {
   calves: { year: number; left: number };
   /** The setback of this season, see TROUBLE: its kind, or null for none, and seconds until it comes. `busy` means that something from before still waited when the season began. */
   trouble: { kind: string | null; wait: number; busy: boolean };
+  /** The harvester: the field it is working on, or null when it rests, seconds until that one is done, and where it was before. */
+  harvester: { field: number | null; left: number; x: number; y: number };
   flags: Record<string, boolean>;
 }
 
@@ -141,6 +145,7 @@ export function newGame(): GameState {
     lambs: { year: 0, left: LAMBS.after },
     calves: { year: 0, left: CALVES.after },
     trouble: { kind: null, wait: 0, busy: false },
+    harvester: { field: null, left: 0, x: 0, y: 0 },
     flags: {},
     nextId,
   };

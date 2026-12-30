@@ -56,10 +56,10 @@ export class FarmSounds {
     for (const e of events) {
       if (!('thing' in e)) { if (e.type === 'season') this.wait.crow = this.between(MORNING); else if (e.type === 'hatched') this.wait.peep = 0; else if (e.type === 'lambs') this.wait.baa = 0; else if (e.type === 'calves') this.wait.moo = 0; continue; }
       const { x, y } = this.stage.center(e.thing), at = (name: SoundName, o?: PlayOptions) => this.at(name, x, y, o);
-      if (e.type === 'gain') at(e.good === 'egg' ? 'cackle' : e.good === 'milk' ? 'water' : e.good === MILL.to || RECIPES[e.good] ? 'sack' : 'cut');
+      if (e.type === 'gain') at(e.good === 'egg' ? 'cackle' : e.good === 'milk' ? 'water' : e.good === MILL.to || RECIPES[e.good] ? 'sack' : 'cut', e.machine && { loud: 0.45 });
       else if (e.type === 'watered') at('water');
       else if (e.type === 'sown') at('sow');
-      else if (e.type === 'fed') at('sow', { loud: 0.7 });
+      else if (e.type === 'fed') at('sow', { loud: e.machine ? 0.45 : 0.7 });
       else if (e.type === 'milling') { at('sow', { later: 0.3 }); this.wait.creak = 1.5; }
       else if (e.type === 'baking') { at('sow', { later: 0.3 }); this.wait.crackle = 1.2; }
       else if (e.type === 'ate') at('cluck', { later: 0.8, loud: 0.7 });
