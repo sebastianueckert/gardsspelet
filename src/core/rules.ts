@@ -278,7 +278,7 @@ function festive(g: GameState): GameEvent[] {
     const s = sizeOf(t.kind), fits = (p: { x: number; y: number }) => Number.isInteger(p.x) && Number.isInteger(p.y) && placeProblem(g, t.kind, p.x, p.y, t.id) === null;
     const at = fits(t) ? { x: t.x, y: t.y } : suggestSpot(g, t.kind, { x: t.x + s.w / 2, y: t.y + s.h / 2 }, t.id);
     if (!fits(at)) continue;
-    Object.assign(t, at);
+    t.x = at.x; t.y = at.y;
     delete t.away;
     stepAside(g);
     ev.push({ type: 'festive', thing: t.id });

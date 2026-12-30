@@ -363,7 +363,7 @@ export class Scene {
     l.shadow.position.set(x, y);
     if (!DECOR[t.kind].joins) {
       put(l.body, this.art.has(`${name}.twinkle`) ? this.frame(this.art.anim(`${name}.twinkle`), this.clock) : this.art.pic(name, season));
-      put(l.shadow, this.art.pic(`${name}.shadow`, season));
+      put(l.shadow, this.art.pic(this.art.has(`${name}.shadow`) ? `${name}.shadow` : `${name}.${season}.shadow`));
       return;
     }
     // A fence reaches out to the pieces beside it. A post stands at ends and corners, and a piece alone lies from left to right.

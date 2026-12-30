@@ -130,6 +130,7 @@ describe('festive things', () => {
     for (const t of all) {
       expect(t.away).toBeUndefined();
       expect(placeProblem(g, t.kind, t.x, t.y, t.id)).toBeNull();
+      expect(Object.keys(t).sort()).toEqual(['id', 'kind', 'x', 'y']);
       expect(Math.hypot(t.x - same.x, t.y - same.y)).toBeLessThan(5);
     }
   });
