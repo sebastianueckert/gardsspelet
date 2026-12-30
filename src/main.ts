@@ -5,7 +5,7 @@ import { Application } from 'pixi.js';
 import { ANIMALS, APPLES, BUILDINGS, CROPS, DECOR, GOODS, isFestive, MILL, RECIPES, SHOP, SPRINKLER } from './data/balance';
 import { sv } from './data/sv';
 import { actionsAt, hasSign, suggested, type Action } from './core/actions';
-import { buy, chooseGood, chooseRecipe, grantWish, grazerOf, has, nurse, nextStep, houseStep, improve, kept, freePlaces, improvements, letSit, move, pet, mangerFill, mangerNeed, rename, seedFrom, sell, sellAnimal, shear, shopStatus, stallJob, tick, toFetch, troughCalls, winterRests, type GameEvent } from './core/rules';
+import { buy, chooseGood, chooseNext, chooseRecipe, grantWish, grazerOf, has, hasHarvester, nurse, nextStep, houseStep, improve, kept, freePlaces, improvements, letSit, move, pet, mangerFill, mangerNeed, plotJob, rename, seedFrom, sell, sellAnimal, shear, shopStatus, stallJob, tick, toFetch, troughCalls, winterRests, type GameEvent } from './core/rules';
 import { toggleSaving } from './core/catalogue';
 import { growSpot, placeProblem, sizeOf, suggestSpot } from './core/grid';
 import { newGame, type Animal, type GameState, type Thing } from './core/state';
@@ -124,6 +124,7 @@ async function start() {
       else if (e.type === 'full') ui!.toast(sv.full(sv.goods[e.good]));
       else if (e.type === 'fed') {
         const t = g.things.find((q) => q.id === e.thing)!;
+        if (e.machine) scene.pour();
         if (e.gift) ui!.toast(t.manger ? foldWords(t).gift : sv.feedGift);
         else if (t.manger && t.manger.feed >= mangerNeed(g, t)) ui!.toast(foldWords(t).fed);
       }
@@ -309,6 +310,7 @@ async function start() {
     if (!job || (swipeJob ? job !== swipeJob : job === 'water')) return;
     if (job === 'sow' && !seedFrom(g, sowing)) return ui!.toast(sv.seedPoor(sv.seeds[sowing], CROPS[sowing].seedCost));
     swipeJob = job;
+    if (job === 'harvest' && hasHarvester(g)) { const seed = seedFor(job); if (seed) chooseNext(t, seed); }
     task = crew.send(t.id, task);
   }
   /** The sign with everything that can be done at a thing. */
@@ -334,6 +336,11 @@ async function start() {
     ui!.sign.close();
     if (a.id === 'choose') return ui!.stall(t);
     if (a.id === 'grant') { onEvents(grantWish(g, t.id)); save(); return; }
+    if (a.id === 'swap' && hasHarvester(g)) {
+      // Also when the girl is on her way: the harvester may be faster than she is.
+      chooseNext(t, a.good!); save();
+      if (plotJob(g, t) !== 'harvest') { ui!.toast(sv.sownNext(sv.goods[a.good!])); return; }
+    }
     if (a.id === 'sow' || a.id === 'swap') sowing = a.good!;
     if (a.id === 'swap') swap = { seed: a.good!, until: performance.now() + SWAP_MS };
     else if (a.id === 'harvest') swap = null;

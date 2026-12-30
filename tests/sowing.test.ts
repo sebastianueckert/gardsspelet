@@ -90,6 +90,8 @@ describe('old farms', () => {
     const before = plots(g).map((p) => p.crop && { ...p.crop });
     expect(before).toEqual(JSON.parse(readFileSync(`tests/saves/${f}`, 'utf8')).state.things.filter((t: any) => t.kind === 'plot').map((t: any) => t.crop ?? null));
     g.stock = {}; g.coins = 0;
+    // By hand, also on a farm that has the seed drill.
+    delete g.bought.seeddrill;
     for (const p of plots(g)) {
       if (p.crop) { p.crop.left = 0; g.stock = {}; expect(workPlot(g, p.id, null)[0].type).toBe('gain'); expect(p.crop).toBeNull(); }
       g.stock = {};

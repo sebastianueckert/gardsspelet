@@ -186,7 +186,7 @@ describe('upgrades', () => {
     // Nothing that was placed has moved or is covered. Older farms have got a trough, full for the hens there are.
     for (const t of old.things) expect(state.things.find((q) => q.id === t.id)).toMatchObject({ kind: t.kind, x: t.x, y: t.y });
     // Whoever has seen the maypole or the Christmas tree before they were for sale has got them.
-    const gifts = JSON.parse(text).version < 18 ? [...(old.time >= 405 ? ['maypole'] : []), ...(old.time >= 960 ? ['christmastree'] : [])] : [];
+    const gifts = JSON.parse(text).version < 19 ? [...(old.time >= 405 ? ['maypole'] : []), ...(old.time >= 960 ? ['christmastree'] : [])] : [];
     for (const kind of gifts) { expect(state.things.filter((t) => t.kind === kind)).toHaveLength(1); expect(state.bought[kind]).toBe(1); }
     expect(state.nextId).toBeGreaterThan(Math.max(...state.things.map((t) => t.id), ...state.animals.map((a) => a.id)));
     const had = old.things.some((t: any) => t.kind === 'trough'), trough = troughOf(state)!;

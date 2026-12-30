@@ -121,6 +121,14 @@ export const CROPS: Record<string, Crop> = {
 };
 /** The shop item that sows a field again as soon as it is harvested. */
 export const SEED_DRILL = 'seeddrill';
+/**
+ * The harvester drives over the ripe fields by itself, one after the other. It needs the seed drill, which sows behind it. It
+ * sets off `waits` seconds after something is ripe, so that the girls can be first when they want to, and needs `seconds` for
+ * each field and `way` more for every square that it has to drive in between.
+ */
+export const HARVESTER = { item: 'harvester', waits: 5, seconds: 2, way: 0.15 };
+/** The feeder lets a portion of wheat run into the trough of the hens as soon as it is nearly empty. */
+export const FEEDER = 'feeder';
 /** "Allt" at the market leaves wheat for sowing every field, but not more than this share of the storage. */
 export const SEED_KEPT = 0.25;
 /** The very first sowing ripens faster, so the game starts moving at once. */
@@ -450,6 +458,8 @@ export interface ShopItem {
   fromSeason: number;
   /** Lifetime production needed before it can be bought. */
   needs: Record<string, number>;
+  /** Another item that has to be bought before it. */
+  after?: string;
   gives: { kind: 'building'; id: string } | { kind: 'animal'; id: string } | { kind: 'upgrade' };
   icon: string;
 }
@@ -472,6 +482,8 @@ export const SHOP: Record<string, ShopItem> = {
   sprinkler: { section: 'machines', cost: 700, fromSeason: 5, needs: { wheat: 250 }, gives: { kind: 'upgrade' }, icon: 'sprinkler' },
   medicine: { section: 'animals', cost: 300, fromSeason: 5, needs: { egg: 60 }, gives: { kind: 'upgrade' }, icon: 'medicine' },
   milkmachine: { section: 'machines', cost: 1500, fromSeason: 9, needs: { milk: 60 }, gives: { kind: 'upgrade' }, icon: 'milktank' },
+  feeder: { section: 'machines', cost: 1200, fromSeason: 8, needs: { egg: 150 }, gives: { kind: 'upgrade' }, icon: 'feeder.full' },
+  harvester: { section: 'machines', cost: 3500, fromSeason: 10, needs: { wheat: 400 }, after: SEED_DRILL, gives: { kind: 'upgrade' }, icon: 'harvester' },
   // Decorations: something to spend coins on that gives no work, see DECOR. The id is also the building.
   pot: { section: 'decor', cost: 50, many: true, fromSeason: 1, needs: {}, gives: { kind: 'building', id: 'pot' }, icon: 'pot.red' },
   rosebush: { section: 'decor', cost: 80, many: true, fromSeason: 2, needs: {}, gives: { kind: 'building', id: 'rosebush' }, icon: 'bush.rose' },

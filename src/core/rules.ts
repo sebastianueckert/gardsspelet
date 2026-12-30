@@ -1,6 +1,6 @@
 import {
-  ANIMALS, ANIMAL_PRICES, APPLES, BROOD, CALF_MIX, CALVES, CART_SECONDS, CROPS, DECOR, DRY, FEED_PORTION, FEED_ROUNDS, FIELD_JOIN, FIRST_CROP_SECONDS, FIRST_EGGS, FULL_TRUST_BONUS_EVERY, FULL_WINTER_FROM_YEAR, GOODS, GRAZING, GROWTH, HAND_MILK, ILL, MEDICINE, SPRINKLER, FOX, PESTS, STORM, TROUBLE,
-  HARVEST_EXTRA, homeOf, HOUSES, INDOOR_WORK, isFestive, KEEP_FEED_ROUNDS, LAMB_MIX, LAMBS, LOOKS, MARKETS, MAX_TRUST, MILKER, MILL, MIX, NEARLY_FULL, NEST_ROUNDS, NEW_FLEECE, OVEN, PET_REST, RECIPES, ROUND_JOIN,
+  ANIMALS, ANIMAL_PRICES, APPLES, BROOD, CALF_MIX, CALVES, CART_SECONDS, CROPS, DECOR, DRY, FEED_PORTION, FEED_ROUNDS, FEEDER, FIELD_JOIN, FIRST_CROP_SECONDS, FIRST_EGGS, FULL_TRUST_BONUS_EVERY, FULL_WINTER_FROM_YEAR, GOODS, GRAZING, GROWTH, HAND_MILK, ILL, MEDICINE, SPRINKLER, FOX, PESTS, STORM, TROUBLE,
+  HARVEST_EXTRA, HARVESTER, homeOf, HOUSES, INDOOR_WORK, isFestive, KEEP_FEED_ROUNDS, LAMB_MIX, LAMBS, LOOKS, MARKETS, MAX_TRUST, MILKER, MILL, MIX, NEARLY_FULL, NEST_ROUNDS, NEW_FLEECE, OVEN, PET_REST, RECIPES, ROUND_JOIN,
   SALES, SEASONS, SEASON_SECONDS, SEED_DRILL, SEED_KEPT, SHEAR_CALLS, SHOP, STALL_CALLS, STORAGE_BASE, TRUST_FEED, TRUST_PER_HEART, TRUST_PET, WATER_BONUS, WINTER_PET, WISHES,
   type HouseStep, type Sales, type Season,
 } from '../data/balance';
@@ -9,7 +9,8 @@ import { newAnimal, newThing, type Animal, type GameState, type Thing } from './
 
 /** Things worth showing on the screen. The rules never draw anything themselves. */
 export type GameEvent =
-  | { type: 'gain'; good: string; amount: number; thing: number }
+  /** `machine` means that the harvester did it. */
+  | { type: 'gain'; good: string; amount: number; thing: number; machine?: true }
   /** Goods came into the storage from this thing, or went out to it when `amount` is below 0. Every change of the stock has one. */
   | { type: 'stock'; good: string; amount: number; thing: number }
   | { type: 'watered'; thing: number }
@@ -17,9 +18,8 @@ export type GameEvent =
   | { type: 'sown'; thing: number; crop: string; seed: SeedFrom; drill: boolean }
   /** Not enough coins for the seed, so the field stays bare. */
   | { type: 'noseed'; crop: string }
-  /** A girl has filled the trough. */
-  /** `gift` is how much of it came from the neighbour. */
-  | { type: 'fed'; thing: number; amount: number; gift: number }
+  /** A girl has filled the trough, or the feeder has. `gift` is how much of it came from the neighbour. */
+  | { type: 'fed'; thing: number; amount: number; gift: number; machine?: true }
   /** These animals eat from the trough now. */
   | { type: 'ate'; thing: number; animals: number[] }
   | { type: 'full'; good: string }
@@ -225,7 +225,7 @@ export function tick(g: GameState, dt: number, dice: () => number = Math.random)
     } else if (a.left !== null && a.left > 0 && works(a) && !(a.left = Math.max(0, a.left - laying))) a.waiting++;
     if (a.petRest > 0) a.petRest = Math.max(0, a.petRest - dt);
   }
-  ev.push(...trouble(g, dt, dice), ...family(g, dt), ...lambing(g, dt), ...calving(g, dt), ...eat(g));
+  ev.push(...trouble(g, dt, dice), ...family(g, dt), ...lambing(g, dt), ...calving(g, dt), ...eat(g), ...feeder(g), ...reap(g, dt));
   for (const t of g.things) if (t.building) {
     t.building = Math.max(0, t.building - dt) || null;
     if (!t.building) ev.push({ type: 'built', thing: t.id });
@@ -467,7 +467,7 @@ function sow(g: GameState, plot: Thing, crop: string, drill: boolean): GameEvent
 export function workPlot(g: GameState, id: number, seed: string | null): GameEvent[] {
   const plot = g.things.find((t) => t.id === id && t.kind === 'plot');
   if (!plot) return [];
-  const wish = seed && cropUnlocked(g, seed) ? seed : null;
+  const wish = [seed, plot.next].find((k) => k && cropUnlocked(g, k));
   if (!plot.crop) return sow(g, plot, wish ?? 'wheat', false);
   const c = plot.crop;
   if (c.left > 0) {
@@ -483,7 +483,39 @@ export function workPlot(g: GameState, id: number, seed: string | null): GameEve
   add(g.made, c.kind, amount);
   const ev: GameEvent[] = [{ type: 'gain', good: c.kind, amount, thing: id }, store(g, c.kind, amount, id)];
   plot.crop = null;
+  delete plot.next;
   if (hasDrill(g)) ev.push(...sow(g, plot, wish ?? c.kind, true));
+  return ev;
+}
+
+// --- the harvester ---------------------------------------------------------------
+export const hasHarvester = (g: GameState) => has(g, HARVESTER.item) && hasDrill(g);
+/** What the seed drill sows here after the next harvest, unless the girls choose something else. */
+export const sownNext = (plot: Thing) => plot.next ?? plot.crop!.kind;
+/** Chooses that. With the harvester a field is not ripe for long, so it can be chosen at any time. */
+export function chooseNext(plot: Thing, crop: string): void {
+  if (!plot.crop || plot.crop.kind === crop) delete plot.next; else plot.next = crop;
+}
+/** Can the harvester do this field? It leaves a ripe one alone while there is no room for the harvest or no coins for the seed. Nothing is lost. */
+const canReap = (g: GameState, t: Thing) => t.kind === 'plot' && !!t.crop && t.crop.left <= 0 && room(g, t.crop.kind) >= harvestOf(g, t.crop) && !!seedFrom(g, sownNext(t));
+/** It drives along the rows, so a field on the same row is nearer than one below. */
+const drive = (g: GameState, t: Thing) => Math.abs(t.x - g.harvester.x) + 2.5 * Math.abs(t.y - g.harvester.y);
+function reap(g: GameState, dt: number): GameEvent[] {
+  if (!hasHarvester(g)) return [];
+  const h = g.harvester;
+  const go = (wait: number): void => {
+    const next = g.things.filter((t) => canReap(g, t)).reduce<Thing | null>((a, b) => (a && drive(g, a) <= drive(g, b) ? a : b), null);
+    h.field = next?.id ?? null;
+    // While it waits there is time enough to drive there from wherever it stands.
+    h.left = next ? HARVESTER.seconds + (wait || Math.max(0, Math.hypot(next.x - h.x, next.y - h.y) - 2) * HARVESTER.way) : 0;
+  };
+  const t = g.things.find((q) => q.id === h.field);
+  // The girls may have been faster.
+  if (!t || !canReap(g, t)) { go(t ? 0 : HARVESTER.waits); return []; }
+  if ((h.left -= dt) > 0) return [];
+  const ev = workPlot(g, t.id, null).map((e): GameEvent => (e.type === 'gain' ? { ...e, machine: true } : e));
+  h.x = t.x; h.y = t.y;
+  go(0);
   return ev;
 }
 
@@ -576,6 +608,21 @@ export function fillTrough(g: GameState, most = Infinity): GameEvent[] {
   trough.feed! += amount;
   g.flags.troughFilled = true;
   return [{ type: 'fed', thing: trough.id, amount, gift: amount - own }, ...(own ? [store(g, TROUGH_GOOD, -own, trough.id)] : []), ...eat(g)];
+}
+
+export const hasFeeder = (g: GameState) => has(g, FEEDER);
+/** The feeder lets wheat into the trough before the hens go hungry, one portion at a time. When only the seed is left at home it stops, and the trough calls for a girl. */
+function feeder(g: GameState): GameEvent[] {
+  const trough = troughOf(g), ev: GameEvent[] = [];
+  if (!trough || !hasFeeder(g)) return ev;
+  // Many hens may eat all of the first portion at once.
+  for (let n = 0; n < 2 && troughCalls(g); n++) {
+    const amount = Math.min(feedPortion(g), oneRound(g) * FEED_ROUNDS - trough.feed!, (g.stock[TROUGH_GOOD] ?? 0) - seedReserve(g));
+    if (trough.feed! + amount < oneRound(g)) break;
+    trough.feed! += amount;
+    ev.push({ type: 'fed', thing: trough.id, amount, gift: 0, machine: true }, store(g, TROUGH_GOOD, -amount, trough.id), ...eat(g));
+  }
+  return ev;
 }
 
 /** How much lies ready from an animal in the next round, with the extra one for five hearts. */
@@ -999,13 +1046,13 @@ export function grantWish(g: GameState, id: number): GameEvent[] {
 /** 'full' means that there is no room for another one: no place in the house, or no free land. */
 export type ShopStatus = 'ready' | 'poor' | 'later' | 'locked' | 'soldout' | 'full';
 export function shopStatus(g: GameState, item: string): ShopStatus {
-  const { gives, many, fromSeason, needs } = SHOP[item];
+  const { gives, many, fromSeason, needs, after } = SHOP[item];
   // An animal that has been sold can be bought again.
   if (!many && (gives.kind === 'animal' ? g.animals.some((a) => a.kind === gives.id) : has(g, item))) return 'soldout';
   if (gives.kind === 'animal' && !g.things.some((t) => t.kind === homeOf(gives.id))) return seasonIndex(g) < fromSeason ? 'later' : 'locked';
   if (gives.kind === 'animal' && ANIMALS[gives.id] && !freePlaces(g, ANIMALS[gives.id].home)) return 'full';
   if (seasonIndex(g) < fromSeason) return 'later';
-  if (Object.entries(needs).some(([k, v]) => (g.made[k] ?? 0) < v)) return 'locked';
+  if (Object.entries(needs).some(([k, v]) => (g.made[k] ?? 0) < v) || (after && !has(g, after))) return 'locked';
   if (many && gives.kind === 'building' && !hasLand(g, gives.id)) return 'full';
   return g.coins >= SHOP[item].cost ? 'ready' : 'poor';
 }

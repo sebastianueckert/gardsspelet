@@ -155,7 +155,7 @@ describe('festive things', () => {
 describe('older farms', () => {
   for (const f of readdirSync('tests/saves')) it(`${f} has the maypole and the tree on the next days, where they can stand`, () => {
     const text = readFileSync(`tests/saves/${f}`, 'utf8'), had = JSON.parse(text).state.time, { state: g } = decode(text);
-    if (JSON.parse(text).version >= 18) return;
+    if (JSON.parse(text).version >= 19) return;
     for (const [kind, first] of [['maypole', MIDSUMMER], ['christmastree', CHRISTMAS]] as const) {
       const t = g.things.find((q) => q.kind === kind);
       expect(!!t, kind).toBe(had >= first);
