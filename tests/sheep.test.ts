@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { newGame, type Animal, type GameState } from '../src/core/state';
 import { buy, calendar, feedNeeded, fieldsRest, foldCalls, freePlaces, hearts, houseStep, improve, isShorn, living, mangerFill, mangerNeed, mealsLeft, pet, seedReserve, sellAnimal, shear, shearable, shopStatus, tick, toFetch, winterFeed, workFold, workHome, workMill, type GameEvent } from '../src/core/rules';
-import { actionsAt, hasRing } from '../src/core/actions';
+import { actionsAt, hasSign } from '../src/core/actions';
 import { growSpot, suggestSpot } from '../src/core/grid';
 import { ANIMALS, BROOD, GRAZING, HOUSES, LAMBS, LAMB_COLOURS, LAMB_MIX, SEASON_SECONDS, SHEEP_COLOURS, TRUST_PER_HEART } from '../src/data/balance';
 import { sv } from '../src/data/sv';
@@ -192,9 +192,9 @@ it('sheep can be sold with their wool, and the ram too', () => {
   expect(pet(g, ram.id)).toBe(false);
 });
 
-it('the ring of the sheepfold says what can be done', () => {
+it('the sign of the sheepfold says what can be done', () => {
   const g = farm(0), t = fold(g);
-  expect(hasRing(t)).toBe(true);
+  expect(hasSign(t)).toBe(true);
   expect(actionsAt(g, t).map((a) => a.no)).toEqual(['noSheep', 'noSheep']);
   buy(g, 'sheep');
   expect(actionsAt(g, t).map((a) => a.no)).toEqual(['noWool', 'grass']);
@@ -202,8 +202,8 @@ it('the ring of the sheepfold says what can be done', () => {
   expect(actionsAt(g, t).map((a) => a.no)).toEqual([undefined, 'grass']);
   const autumn = farm(2, { season: 6 });
   expect(actionsAt(autumn, fold(autumn))[1]).toEqual({ id: 'winterFeed', target: fold(autumn).id, most: 12, uses: { wheat: 12 } });
-  for (const a of ['shear', 'winterFeed'] as const) expect(sv.ring[a]).toBeTruthy();
-  for (const why of ['noSheep', 'noWool', 'keepsWool', 'grass']) expect(sv.ring.why[why]).toBeTruthy();
+  for (const a of ['shear', 'winterFeed'] as const) expect(sv.sign[a]).toBeTruthy();
+  for (const why of ['noSheep', 'noWool', 'keepsWool', 'grass']) expect(sv.sign.why[why]).toBeTruthy();
 });
 
 it('is saved with the farm', () => {

@@ -7,7 +7,7 @@ import { isUntouched, type Kept } from '../save/store';
 import { ageOf, animalPicture, pictureOf, type Art } from '../view/art';
 import { Book, type Card } from './book';
 import { h, num, type Child } from './dom';
-import { Ring } from './ring';
+import { Sign } from './sign';
 import { StockRow } from './stock';
 
 export { h };
@@ -97,13 +97,13 @@ export class UI {
   private toasts = h('div', { class: 'toasts' });
   private sheet: HTMLElement | null = null;
   private openKind = '';
-  /** The buttons at a field or a house. */
-  readonly ring: Ring;
+  /** The sign at a field or a house. */
+  readonly sign: Sign;
   private last = '';
 
   constructor(private g: GameState, private art: Art, private act: Actions) {
     const button = (text: string, open: () => void, cls = '') => h('button', { class: `box ${cls}`, onclick: open }, text);
-    this.ring = new Ring(art);
+    this.sign = new Sign(art, () => [...this.root.querySelectorAll('.top .corner > *, .bottom > *')].map((el) => el.getBoundingClientRect()).filter((r) => r.width > 0).map((r) => ({ x0: r.left, y0: r.top, x1: r.right, y1: r.bottom })));
     this.catalogueButton = button(sv.catalogue, () => this.catalogue(), 'red');
     this.updateButton = button(sv.newVersion, () => this.askUpdate(), 'green');
     this.updateButton.hidden = true;
@@ -120,7 +120,7 @@ export class UI {
       h('div', { class: 'top' },
         h('div', { class: 'corner' }, h('button', { class: 'box status', 'aria-haspopup': 'dialog', onclick: () => this.seasons() }, this.sun, h('span', { class: 'when' }, this.when, this.days), h('i', { class: 'line' }), this.icon('icon.coin'), this.coins), this.stock.el),
         h('div', { class: 'corner right' }, h('div', { class: 'buttons' }, this.updateButton, button(sv.storage, () => this.storage()), button(sv.market, () => this.market()), this.catalogueButton, pause, this.soundButton, button('≡', () => this.menu(), 'small')), this.saving)),
-      this.stock.air, this.toasts, h('div', { class: 'bottom' }, this.hint, this.placeBar), this.ring.el);
+      this.stock.air, this.toasts, h('div', { class: 'bottom' }, this.hint, this.placeBar), this.sign.el);
     this.root.querySelector('.small')!.setAttribute('aria-label', sv.menu);
     this.placeBar.hidden = this.hint.hidden = true;
     this.refresh();
@@ -141,7 +141,7 @@ export class UI {
   /** Called every frame, only touches the page when something changed. */
   refresh() {
     this.stock.refresh();
-    this.ring.refresh();
+    this.sign.refresh();
     const c = calendar(this.g), days = specialDays(this.g);
     const key = `${days}|${c.season}${c.year}|${this.g.coins}|${Math.floor(c.part * 20)}`;
     if (key !== this.last) {
@@ -200,7 +200,7 @@ export class UI {
   // --- panels --------------------------------------------------------------
   private open(kind: string, title: string, ...body: Child[]) {
     this.close();
-    this.ring.close();
+    this.sign.close();
     this.openKind = kind;
     this.sheet = h('div', { class: 'veil', onclick: (e: Event) => { if (e.target === this.sheet) this.close(); } },
       h('section', { class: `box sheet ${kind}`, role: 'dialog', 'aria-label': title },
@@ -212,7 +212,7 @@ export class UI {
   /** Everything stands still until the big button is pressed. A tap beside it does nothing. */
   pause() {
     this.close();
-    this.ring.close();
+    this.sign.close();
     this.openKind = 'pause';
     const cat = this.art.anim('cat.sleep'), pic = this.icon(cat.ids[0], 'cat');
     let i = 0;
@@ -753,7 +753,7 @@ export class UI {
 
   showPlace(name: string) {
     this.close();
-    this.ring.close();
+    this.sign.close();
     this.placeBar.replaceChildren(h('span', { class: 'ask' }, sv.place(name)),
       h('button', { class: 'box green ok', 'aria-label': sv.yes, onclick: () => this.act.confirmPlace() }, '✓'), h('button', { class: 'box no', 'aria-label': sv.no, onclick: () => this.act.cancelPlace() }, '×'));
     this.placeBar.hidden = false;

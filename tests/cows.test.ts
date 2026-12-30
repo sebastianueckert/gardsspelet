@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { newGame, newThing, type GameState } from '../src/core/state';
 import { buy, calendar, foldCalls, freePlaces, growth, improve, isShorn, jobAt, mangerNeed, recipes, sellAnimal, shear, shearable, shopStatus, tick, workFold, type GameEvent } from '../src/core/rules';
-import { actionsAt, hasRing } from '../src/core/actions';
+import { actionsAt, hasSign } from '../src/core/actions';
 import { growSpot, suggestSpot } from '../src/core/grid';
 import { ANIMALS, BROOD, CALF_COLOURS, CALF_MIX, CALVES, COW_COLOURS, GRAZING, HAND_MILK, HOUSES, MILKER, SEASON_SECONDS as S, SHOP, TRUST_PER_HEART } from '../src/data/balance';
 import { sv } from '../src/data/sv';
@@ -138,15 +138,15 @@ it('a cow is sold for less than she costs', () => {
   expect(250).toBeLessThan(SHOP.cow.cost);
 });
 
-it('the ring says what can be done, in the words for cows', () => {
+it('the sign says what can be done, in the words for cows', () => {
   const g = farm(0), t = shed(g), short = () => actionsAt(g, t).map((a) => [a.id, a.no]);
-  expect(hasRing(t)).toBe(true);
+  expect(hasSign(t)).toBe(true);
   expect(short()).toEqual([['milk', 'noCows'], ['feedCows', 'noCows']]);
   buy(g, 'cow');
   expect(short()).toEqual([['milk', 'noMilk'], ['feedCows', 'grass']]);
   run(g, seconds / 2);
   expect(short()).toEqual([['milk', undefined], ['feedCows', 'grass']]);
-  for (const why of ['noCows', 'noMilk', 'grass'] as const) { expect(sv.ring.why[why]).toBeTruthy(); expect(sv.shed[why]).toBeTruthy(); }
+  for (const why of ['noCows', 'noMilk', 'grass'] as const) { expect(sv.sign.why[why]).toBeTruthy(); expect(sv.shed[why]).toBeTruthy(); }
 });
 
 it('is saved with the farm, and older farms can get cows', () => {

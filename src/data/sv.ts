@@ -117,8 +117,8 @@ export const sv = {
   placeProblem: {
     wild: 'Här går det inte att bygga', taken: 'Här står redan något', stuck: 'Då kommer man inte fram', yard: 'Tråget ska stå nära hönshuset',
   } as Record<string, string>,
-  /** The ring of buttons at a field or a house. Each says what happens: a verb and what it is about. Short, because the buttons are small. */
-  ring: {
+  /** The sign at a field or a house. Each row says what happens: a verb and what it is about. Short, because the rows are small. */
+  sign: {
     mend: 'Laga taket', board: 'Laga brädan', ladybirds: 'Släpp ut nyckelpigor', water: 'Vattna', harvest: 'Skörda', eggs: 'Hämta ägg', feed: 'Mata hönorna', pick: 'Plocka äpplen', stock: 'Fyll på varor', coins: 'Hämta mynt', choose: 'Välj varor',
     flour: 'Hämta mjöl', grind: 'Mal vete', shear: 'Klipp fåren', winterFeed: 'Mata fåren', milk: 'Mjölka korna', feedCows: 'Mata korna',
     /** When she feeds the animals on the same visit. */
@@ -128,6 +128,8 @@ export const sv = {
     keeps: (n: number, good: string) => `${n} ${good.toLowerCase()} sparas`, takes: (what: string) => `tar ${what}`, manyGoods: (n: number) => `−${n} varor`,
     /** How many are on their way after a few taps. */
     ordered: (n: number) => `${n} på väg`,
+    /** Rows that open a submenu, and its heading. */
+    group: { bake: 'Baka', swap: 'Byt gröda' }, back: 'tillbaka',
     free: 'gratis', what: 'Vad vill du göra?',
     why: {
       busy: 'på gång', poor: 'för få mynt', unripe: 'inte moget än', watered: 'redan vattnat', rests: 'vilar i vinter', full: 'förrådet är fullt', noHens: 'inga hönor',
@@ -135,7 +137,7 @@ export const sv = {
       counterFull: 'disken är full', noGoods: 'valda varor är slut', noShelves: 'välj varor först', wishFew: 'för få än',
       noFlour: 'inget mjöl än', grinding: 'mjölet mals nu', millFull: 'kvarnen är full', millWheat: 'för lite vete', kept: 'sparas hemma',
       noSheep: 'inga får', noWool: 'ullen växer', keepsWool: 'ullen värmer', grass: 'de äter gräs', noCows: 'inga kor', noMilk: 'ingen mjölk än',
-      baking: 'gräddas nu', ovenOther: 'ugnen är upptagen', ovenFull: 'ugnen är full', forWish: 'sparas till en granne',
+      baking: 'gräddas nu', ovenOther: 'ugnen är upptagen', ovenFull: 'ugnen är full', forWish: 'sparas till en granne', done: 'klart',
       'lack.flour': 'för lite mjöl', 'lack.egg': 'för få ägg', 'lack.carrot': 'för få morötter', 'lack.apple': 'för få äpplen', 'lack.milk': 'för lite mjölk',
     } as Record<string, string>,
   },
@@ -288,7 +290,7 @@ export const sv = {
   withEggs: 'med äggen i redet',
   livesHere: 'Han bor redan här',
   hints: {
-    ring: 'Välj en knapp. Eller tryck en gång till på samma ställe, så görs det gula.',
+    sign: 'Välj på skylten. Eller tryck en gång till på samma ställe, så görs det gula.',
     sow: 'Tryck på en åker och så vete. Du kan också dra fingret över flera åkrar.',
     again: 'Åkern är tom. Dra fingret över den för att så igen. Det går åt 1 vete till varje åker.',
     wait: 'Vetet växer. Tryck på en åker och vattna, så går det fortare.',

@@ -4,7 +4,7 @@ import './ui/style.css';
 import { Application } from 'pixi.js';
 import { ANIMALS, APPLES, BUILDINGS, CROPS, GOODS, MILL, RECIPES, SHOP, SPRINKLER } from './data/balance';
 import { sv } from './data/sv';
-import { actionsAt, hasRing, suggested, type Action } from './core/actions';
+import { actionsAt, hasSign, suggested, type Action } from './core/actions';
 import { buy, chooseGood, chooseRecipe, grantWish, grazerOf, has, nurse, nextStep, houseStep, improve, kept, freePlaces, improvements, letSit, move, pet, mangerFill, mangerNeed, rename, seedFrom, sell, sellAnimal, shear, shopStatus, stallJob, tick, toFetch, troughCalls, winterRests, type GameEvent } from './core/rules';
 import { toggleSaving } from './core/catalogue';
 import { growSpot, placeProblem, sizeOf, suggestSpot } from './core/grid';
@@ -297,25 +297,27 @@ async function start() {
     swipeJob = job;
     task = crew.send(t.id, task);
   }
-  /** The ring of buttons with everything that can be done at a thing. */
-  function openRing(t: Thing, tap: { x: number; y: number }) {
+  /** The sign with everything that can be done at a thing. */
+  function openSign(t: Thing, tap: { x: number; y: number }) {
     scene.picked = t.id;
-    ui!.ring.open({
+    ui!.sign.open({
       thing: t.id, box: scene.boxOf(t.id), tap,
+      // Above a field there is mostly another field or the meadow, below it the sign would hide what is going to be done next.
+      sides: t.kind === 'plot' ? ['above', 'below', 'right', 'left'] : undefined,
       actions: () => (g.things.includes(t) ? actionsAt(g, t, (id) => crew.queued(id), (id) => crew.ordered(id)) : null),
       best: (all) => suggested(all, sowing),
-      choose: (a, again) => { if (!a.no) { learnRing(again); return act(t, a); } ui!.toast(whyNot(a)); if (!ui!.ring.canRepeat) ui!.ring.close(); },
+      choose: (a, again) => { if (!a.no) { learnSign(again); return act(t, a); } ui!.toast(whyNot(a)); if (!ui!.sign.canAct) ui!.sign.close(); },
     });
     ui!.setHint(hint());
   }
   function act(t: Thing, a: Action) {
-    // Each tap is one portion. The ring stays open for more, and the girl takes it all on one trip.
+    // Each tap is one portion. The sign stays open for more, and the girl takes it all on one trip.
     if (['flour', 'grind', 'take', 'bake', 'feed'].includes(a.id)) {
       if (a.id === 'bake') chooseRecipe(g, t, a.good!);
-      ui!.ring.linger();
+      ui!.sign.linger();
       return crew.order(a.target, a.most ?? 0);
     }
-    ui!.ring.close();
+    ui!.sign.close();
     if (a.id === 'choose') return ui!.stall(t);
     if (a.id === 'grant') { onEvents(grantWish(g, t.id)); save(); return; }
     if (a.id === 'sow' || a.id === 'swap') sowing = a.good!;
@@ -323,12 +325,12 @@ async function start() {
     else if (a.id === 'harvest') swap = null;
     crew.send(a.target, null, a.most);
   }
-  /** The hint about the second tap stays until they have done it, or have chosen a button a few times. */
+  /** The hint about the second tap stays until they have done it, or have chosen a row a few times. */
   let pressed = 0;
-  function learnRing(again: boolean) { if (again || ++pressed >= 5) g.flags.knowsRing = true; }
-  /** The button has a very short reason, this is the longer one. */
+  function learnSign(again: boolean) { if (again || ++pressed >= 5) g.flags.knowsRing = true; }
+  /** The row has a very short reason, this is the longer one. */
   function whyNot({ no, good, keeps }: Action): string {
-    const t = g.things.find((q) => q.id === ui!.ring.thing), fold = t?.manger && foldWords(t)[no!];
+    const t = g.things.find((q) => q.id === ui!.sign.thing), fold = t?.manger && foldWords(t)[no!];
     if (fold) return fold;
     if (no === 'poor') return sv.seedPoor(sv.seeds[good!], CROPS[good!].seedCost);
     if (keeps) return sv.keptWhy(sv.goods[keeps.good], kept(g, keeps.good));
@@ -337,12 +339,12 @@ async function start() {
     const long: Record<string, string> = { noHens: sv.noHens, noWheat: sv.hungry, enough: sv.troughFull, keepWheat: sv.troughSaves, rests: sv.fieldRests, later: sv.applesLater, soon: sv.applesSoon,
       noFlour: sv.mill.noFlour, grinding: sv.mill.grinding, millFull: sv.mill.full, millWheat: sv.mill.noWheat,
       baking: sv.oven.baking(sv.goods[good!] ?? ''), ovenOther: sv.oven.other, ovenFull: sv.oven.full, forWish: sv.oven.wish, noGoods: sv.stall.soldOut };
-    const short = sv.ring.why[no!];
+    const short = sv.sign.why[no!];
     return long[no!] ?? `${short[0].toUpperCase()}${short.slice(1)}.`;
   }
-  /** What there is no room for at the thing with the ring. */
+  /** What there is no room for at the thing with the sign. */
   function fullGood(): string {
-    const t = g.things.find((q) => q.id === ui!.ring.thing);
+    const t = g.things.find((q) => q.id === ui!.sign.thing);
     if (t?.mill) return MILL.to;
     if (t?.manger) return grazerOf(t).good;
     if (t?.oven) return t.oven.kind;
@@ -358,8 +360,8 @@ async function start() {
       const q = scene.ghost;
       task = null;
       // Hens crowd round the trough, but when it needs wheat a finger on it means the trough.
-      // The second of two quick taps means the ring, whoever walks past.
-      hen = q || ui!.ring.again(x, y) || (scene.troughAt(scene.toWorld(x, y)) && troughCalls(g)) ? undefined : scene.henAt(scene.toWorld(x, y));
+      // The second of two quick taps means the sign, whoever walks past.
+      hen = q || ui!.sign.again(x, y) || (scene.troughAt(scene.toWorld(x, y)) && troughCalls(g)) ? undefined : scene.henAt(scene.toWorld(x, y));
       if (q) {
         const p = scene.toWorld(x, y), s = sizeOf(q.kind, q.level);
         grab = { x: p.x / TILE - q.x, y: p.y / TILE - q.y };
@@ -372,19 +374,19 @@ async function start() {
       return plot ? 'swipe' : 'pan';
     },
     drag: (x, y) => { if (scene.ghost) moveGhost(x, y); },
-    swipe(x, y) { ui!.ring.close(); sendToPlot(x, y); },
-    pan(dx, dy) { ui!.ring.close(); scene.pan(dx, dy); },
-    zoom(f, x, y) { ui!.ring.close(); scene.zoomBy(f, x, y); },
+    swipe(x, y) { ui!.sign.close(); sendToPlot(x, y); },
+    pan(dx, dy) { ui!.sign.close(); scene.pan(dx, dy); },
+    zoom(f, x, y) { ui!.sign.close(); scene.zoomBy(f, x, y); },
     settle: () => scene.settleZoom(),
     tap(x, y) {
-      const { ring } = ui!;
+      const { sign } = ui!;
       if (hen) return ui!.animal(hen);
-      if (!ring.again(x, y) && scene.tapFox(scene.toWorld(x, y))) { ring.close(); return; }
+      if (!sign.again(x, y) && scene.tapFox(scene.toWorld(x, y))) { sign.close(); return; }
       const t = scene.thingAt(scene.toWorld(x, y));
-      if (ring.again(x, y) || (t && t.id === ring.thing)) return ring.repeat();
-      ring.close();
+      if (sign.again(x, y) || (t && t.id === sign.thing)) return sign.repeat();
+      sign.close();
       if (!t) return;
-      if (hasRing(t)) openRing(t, { x, y });
+      if (hasSign(t)) openSign(t, { x, y });
       else if (t.kind === 'cart') ui!.market();
       else if (t.kind === 'barn') ui!.storage();
       else if (t.kind === 'house') ui!.menu();
@@ -405,7 +407,7 @@ async function start() {
   });
 
   function hint(): string | null {
-    if (ui!.ring.thing !== null) return !g.flags.knowsRing && ui!.ring.canRepeat ? sv.hints.ring : null;
+    if (ui!.sign.thing !== null) return !g.flags.knowsRing && ui!.sign.canRepeat ? sv.hints.sign : null;
     const plots = g.things.filter((t) => t.kind === 'plot'), bare = plots.some((p) => !p.crop);
     // Also for farms from the time when the fields sowed themselves.
     const again = bare && g.made.wheat > 0 && !g.flags.resown ? sv.hints.again : null;
@@ -443,7 +445,7 @@ async function start() {
     if (!still || ui!.isLoading) {
       crew.update(dt, ui!.isLoading);
       scene.loading = ui!.isLoading;
-      scene.picked = ui!.ring.thing;
+      scene.picked = ui!.sign.thing;
       scene.update(dt);
     }
     sounds.update(dt);
@@ -458,7 +460,7 @@ async function start() {
     }
     if ((sinceSave += dt) > 5) { sinceSave = 0; save(); }
   });
-  window.addEventListener('resize', () => ui!.ring.close());
+  window.addEventListener('resize', () => ui!.sign.close());
   document.addEventListener('visibilitychange', () => { if (document.hidden) { player.sleep(); save(); } else player.wake(); });
   window.addEventListener('pagehide', () => { player.sleep(); save(); });
   // Browsers allow sound from the first tap on. Android may also take it away for a phone call, so every tap asks again.

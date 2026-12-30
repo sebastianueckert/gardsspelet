@@ -31,7 +31,7 @@ it('everything baked is worth more than what goes into it, every day and in the 
 it('has words for every recipe and everything that can be missing', () => {
   for (const [k, { uses }] of Object.entries(RECIPES)) {
     expect(sv.oven.uses[k]).toBeTruthy();
-    for (const good in uses) expect(sv.ring.why[`lack.${good}`], good).toBeTruthy();
+    for (const good in uses) expect(sv.sign.why[`lack.${good}`], good).toBeTruthy();
   }
 });
 
@@ -98,7 +98,7 @@ describe('baking', () => {
   });
 });
 
-it('the ring offers to fetch and every recipe, and says why not', () => {
+it('the sign offers to fetch and every recipe, and says why not', () => {
   const g = farm(), t = build(g), o = t.oven!;
   expect(short(actionsAt(g, t))).toEqual(['bake bread lack.flour']);
   Object.assign(g.made, { bread: 99, carrot: 9, apple: 9 });
@@ -115,6 +115,10 @@ it('the ring offers to fetch and every recipe, and says why not', () => {
   Object.assign(o, { dough: 20, ready: 5 });
   expect(suggested(actionsAt(g, t), 'wheat')).toMatchObject({ id: 'take', amount: 5 });
   expect(short(actionsAt(g, t, () => ['stock'])).slice(0, 2)).toEqual(['take bread 5 busy', 'bake bread 5']);
+  // While the girl is on her way, the one that was baked last is the yellow one, not the first.
+  Object.assign(o, { choice: 'carrotcake', kind: 'carrotcake', dough: 0 });
+  expect(suggested(actionsAt(g, t), 'wheat')).toMatchObject({ id: 'take' });
+  expect(suggested(actionsAt(g, t, () => ['stock']), 'wheat')).toMatchObject({ id: 'bake', good: 'carrotcake' });
 });
 
 it('bakes on through the winter, and the Christmas market pays more', () => {

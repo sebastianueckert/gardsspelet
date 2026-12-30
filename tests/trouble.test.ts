@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { newAnimal, newGame, newThing, type Animal, type GameState } from '../src/core/state';
 import { buy, foxAt, growth, harvestOf, isShorn, jobAt, nibbled, nurse, pet, price, sale, sellAnimal, specialDays, storming, tick, troughCalls, withered, workAt, workPlot, works, type GameEvent } from '../src/core/rules';
-import { actionsAt, hasRing, suggested } from '../src/core/actions';
+import { actionsAt, hasSign, suggested } from '../src/core/actions';
 import { ANIMALS, CROPS, DRY, FOX, ILL, MEDICINE, PESTS, STORM, SEASON_SECONDS as S, SPRINKLER, TROUBLE } from '../src/data/balance';
 import { sv } from '../src/data/sv';
 import { Fox } from '../src/view/fox';
@@ -194,8 +194,8 @@ describe('the storm', () => {
     expect(run(g, 2 * S).some((e) => ['ill', 'pests', 'storm'].includes(e.type))).toBe(false);
     expect(g.trouble.busy).toBe(true);
   });
-  it('can only hit houses that the texts and the ring know', () => {
-    for (const k of STORM.hits) { expect(sv.roofs[k], k).toBeTruthy(); expect(hasRing(newThing(1, k, 0, 0)), k).toBe(true); }
+  it('can only hit houses that the texts and the sign know', () => {
+    for (const k of STORM.hits) { expect(sv.roofs[k], k).toBeTruthy(); expect(hasSign(newThing(1, k, 0, 0)), k).toBe(true); }
   });
 });
 
