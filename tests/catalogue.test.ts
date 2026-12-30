@@ -17,7 +17,7 @@ it('has a section for everything, and only shows sections with something in them
     expect(all.some((e) => e.section === s)).toBe(true);
     expect(sv.sections[s]).toHaveLength(3);
   }
-  expect(sections(all)).not.toContain('decor');
+  expect(sections(all)).toContain('decor');
   expect(all.filter((e) => e.section === 'animals').map((e) => e.id)).toEqual(['hen', 'cock', 'sheep', 'ram', 'cow', 'medicine']);
 });
 

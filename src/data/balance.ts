@@ -274,7 +274,43 @@ export const BUILDINGS: Record<string, Building> = {
   appletree: { w: 1, h: 1, solid: true },
   laundry: { w: 3, h: 1, solid: true },
   woodpile: { w: 2, h: 1, solid: true },
+  pot: { w: 1, h: 1, solid: true },
+  rosebush: { w: 1, h: 1, solid: true },
+  lilac: { w: 1, h: 1, solid: true },
+  fence: { w: 1, h: 1, solid: true },
+  picketfence: { w: 1, h: 1, solid: true },
+  scarecrow: { w: 1, h: 1, solid: true },
+  lantern: { w: 1, h: 1, solid: true },
+  bench: { w: 2, h: 1, solid: true },
+  maypole: { w: 2, h: 1, solid: true },
+  christmastree: { w: 2, h: 1, solid: true },
+  strawgoat: { w: 1, h: 1, solid: true },
+  snowman: { w: 1, h: 1, solid: true },
 };
+
+/**
+ * Things that are only there to look nice. They never ask for anything, and nobody has to reach them. `pictures` are the
+ * looks they can have, taken in turn. `joins` is for pieces that grow together with those beside them.
+ * Festive things are bought once and put themselves up every year: on these `days` (an id in MARKETS) or in this `season`.
+ */
+export interface Decoration { pictures: string[]; joins?: true; days?: string; season?: Season }
+export const DECOR: Record<string, Decoration> = {
+  pot: { pictures: ['pot.red', 'pot.yellow', 'pot.blue'] },
+  rosebush: { pictures: ['bush.rose'] },
+  lilac: { pictures: ['bush.lilac'] },
+  fence: { pictures: ['fence'], joins: true },
+  picketfence: { pictures: ['picket'], joins: true },
+  scarecrow: { pictures: ['scarecrow'] },
+  lantern: { pictures: ['lantern'] },
+  bench: { pictures: ['bench'] },
+  maypole: { pictures: ['maypole'], days: 'midsummer' },
+  christmastree: { pictures: ['julgran'], days: 'christmas' },
+  strawgoat: { pictures: ['julbock'], days: 'christmas' },
+  snowman: { pictures: ['snowman'], season: 'winter' },
+};
+export const isFestive = (kind: string) => !!(DECOR[kind]?.days || DECOR[kind]?.season);
+/** So many squares can have small decorations. They have their own land, so that they never take the place of a field. */
+export const DECOR_LAND = 80;
 
 /** One step of a house that can be improved. `room` is places for animals, or how much of each kind of goods it holds. */
 export interface HouseStep {
@@ -436,6 +472,19 @@ export const SHOP: Record<string, ShopItem> = {
   sprinkler: { section: 'machines', cost: 700, fromSeason: 5, needs: { wheat: 250 }, gives: { kind: 'upgrade' }, icon: 'sprinkler' },
   medicine: { section: 'animals', cost: 300, fromSeason: 5, needs: { egg: 60 }, gives: { kind: 'upgrade' }, icon: 'medicine' },
   milkmachine: { section: 'machines', cost: 1500, fromSeason: 9, needs: { milk: 60 }, gives: { kind: 'upgrade' }, icon: 'milktank' },
+  // Decorations: something to spend coins on that gives no work, see DECOR. The id is also the building.
+  pot: { section: 'decor', cost: 50, many: true, fromSeason: 1, needs: {}, gives: { kind: 'building', id: 'pot' }, icon: 'pot.red' },
+  rosebush: { section: 'decor', cost: 80, many: true, fromSeason: 2, needs: {}, gives: { kind: 'building', id: 'rosebush' }, icon: 'bush.rose' },
+  lilac: { section: 'decor', cost: 120, many: true, fromSeason: 4, needs: {}, gives: { kind: 'building', id: 'lilac' }, icon: 'bush.lilac' },
+  fence: { section: 'decor', cost: 20, many: true, fromSeason: 2, needs: {}, gives: { kind: 'building', id: 'fence' }, icon: 'fence.h' },
+  picketfence: { section: 'decor', cost: 25, many: true, fromSeason: 3, needs: {}, gives: { kind: 'building', id: 'picketfence' }, icon: 'picket.h' },
+  scarecrow: { section: 'decor', cost: 100, fromSeason: 2, needs: {}, gives: { kind: 'building', id: 'scarecrow' }, icon: 'scarecrow' },
+  lantern: { section: 'decor', cost: 120, fromSeason: 3, needs: {}, gives: { kind: 'building', id: 'lantern' }, icon: 'lantern' },
+  bench: { section: 'decor', cost: 150, fromSeason: 2, needs: {}, gives: { kind: 'building', id: 'bench' }, icon: 'bench' },
+  maypole: { section: 'decor', cost: 500, fromSeason: 1, needs: {}, gives: { kind: 'building', id: 'maypole' }, icon: 'maypole' },
+  christmastree: { section: 'decor', cost: 500, fromSeason: 2, needs: {}, gives: { kind: 'building', id: 'christmastree' }, icon: 'julgran.twinkle' },
+  strawgoat: { section: 'decor', cost: 300, fromSeason: 3, needs: {}, gives: { kind: 'building', id: 'strawgoat' }, icon: 'julbock.winter' },
+  snowman: { section: 'decor', cost: 300, fromSeason: 3, needs: {}, gives: { kind: 'building', id: 'snowman' }, icon: 'snowman.winter' },
 };
 
 /** Shown as shadows in the catalogue, because they are not in the game yet. */
@@ -460,6 +509,9 @@ export const KEEP_FREE = 450;
 
 /** The painted sand path. Allowed to build on, but not where a new thing is suggested first. */
 export const onPath = (x: number, y: number) => x >= 13 && x <= 18 && y >= 7;
+
+/** Where the horse is harnessed and pulls the cart down to the village. Decorations may not stand there. */
+export const onRoad = (x: number, y: number) => (x >= 14 && x <= 16 && y >= 15 && y <= 17) || (x >= 16 && x <= 18 && y >= 17);
 
 export const START = {
   coins: 0,

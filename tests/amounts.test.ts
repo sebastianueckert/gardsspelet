@@ -148,5 +148,5 @@ it('the choices of an older version are gone, and nothing else', () => {
   expect(old.keep).toEqual({ flour: 30 });
   expect(g).not.toHaveProperty('keep');
   expect(g.things.find((t) => t.mill)).not.toHaveProperty('portion');
-  expect([g.stock, g.things.length]).toEqual([old.stock, old.things.length]);
+  expect([g.stock, g.things.filter((t) => !t.away).length]).toEqual([old.stock, old.things.length]);
 });

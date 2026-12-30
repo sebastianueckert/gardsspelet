@@ -2,7 +2,7 @@ import '@fontsource/pixelify-sans/latin-500.css';
 import '@fontsource/pixelify-sans/latin-600.css';
 import './ui/style.css';
 import { Application } from 'pixi.js';
-import { ANIMALS, APPLES, BUILDINGS, CROPS, GOODS, MILL, RECIPES, SHOP, SPRINKLER } from './data/balance';
+import { ANIMALS, APPLES, BUILDINGS, CROPS, DECOR, GOODS, isFestive, MILL, RECIPES, SHOP, SPRINKLER } from './data/balance';
 import { sv } from './data/sv';
 import { actionsAt, hasSign, suggested, type Action } from './core/actions';
 import { buy, chooseGood, chooseRecipe, grantWish, grazerOf, has, nurse, nextStep, houseStep, improve, kept, freePlaces, improvements, letSit, move, pet, mangerFill, mangerNeed, rename, seedFrom, sell, sellAnimal, shear, shopStatus, stallJob, tick, toFetch, troughCalls, winterRests, type GameEvent } from './core/rules';
@@ -155,6 +155,8 @@ async function start() {
         ui!.toast(sv.houses[t.kind].built(houseStep(t)!.room));
         save();
       }
+      // It may stand where a girl or a neighbour was going to walk.
+      else if (e.type === 'festive') { crew.rethink(); scene.neighbours.rethink(); scene.dust(e.thing); save(); }
       else if (e.type === 'bought') { scene.neighbours.served(e.thing, true); const c = scene.center(e.thing); scene.burst('icon.coin', 1, c.x, c.y); }
       else if (e.type === 'waved') scene.neighbours.served(e.thing, false);
       else if (e.type === 'stocked') { const c = scene.center(e.thing); scene.burst(GOODS[e.good].icon, 3, c.x, c.y); }
@@ -167,9 +169,9 @@ async function start() {
 
   // --- placing and moving -------------------------------------------------------
   /** `grow` means that an improved house needs a new place. */
-  let placing: { item?: string; id?: number; name: string; grow?: boolean } | null = null;
+  let placing: { item?: string; id?: number; name: string; ask: string; grow?: boolean } | null = null;
   const nameOf = (kind: string) => sv.shop[kind]?.[0] ?? sv.things[kind] ?? kind;
-  function startPlacing(kind: string, item?: string, id?: number, grow = false) {
+  function startPlacing(kind: string, item?: string, id?: number, grow = false, next?: { x: number; y: number }) {
     // New fields start next to the old ones, everything else near the middle of the screen.
     const field = kind === 'plot' ? g.things.filter((t) => t.kind === 'plot') : [];
     const near = field.length
@@ -177,16 +179,18 @@ async function start() {
       // The mill is tall, so it starts lower down on the open meadow, where it hides nothing.
       : kind === 'mill' ? { x: scene.camX / TILE - 6, y: scene.camY / TILE + 6 } : { x: scene.camX / TILE, y: scene.camY / TILE };
     const old = g.things.find((t) => t.id === id), level = (old?.level ?? 1) + (grow ? 1 : 0);
-    const from = !old ? suggestSpot(g, kind, near) : grow ? suggestSpot(g, kind, { x: old.x + sizeOf(kind, old.level).w / 2, y: old.y + sizeOf(kind, old.level).h }, id, level) : old;
+    const from = !old ? (next && !placeProblem(g, kind, next.x, next.y) ? next : suggestSpot(g, kind, next ? { x: next.x + 0.5, y: next.y + 0.5 } : near)) : grow ? suggestSpot(g, kind, { x: old.x + sizeOf(kind, old.level).w / 2, y: old.y + sizeOf(kind, old.level).h }, id, level) : old;
     scene.ghost = { kind, level, x: from.x, y: from.y, id };
-    placing = { item, id, name: nameOf(kind), grow };
+    placing = { item, id, name: nameOf(kind), ask: next ? sv.decor.more(SHOP[item!].cost) : sv.place(nameOf(kind)), grow };
     ui!.showPlace(placing.name);
     checkGhost();
   }
   function checkGhost() {
     const q = scene.ghost!;
-    ui!.placeProblem(placeProblem(g, q.kind, q.x, q.y, q.id, q.level), placing!.name);
+    ui!.placeProblem(placeProblem(g, q.kind, q.x, q.y, q.id, q.level), placing!.ask);
   }
+  /** The decoration that was placed last, to see which way a row goes. */
+  let row: { kind: string; x: number; y: number } | null = null;
   function stopPlacing() { scene.ghost = null; placing = null; ui!.hidePlace(); }
 
   function startBuilding(id: number, at: { x: number; y: number }) {
@@ -248,8 +252,18 @@ async function start() {
       }
       const ok = placing.item ? buy(g, placing.item, q) : move(g, placing.id!, q.x, q.y);
       if (!ok) return checkGhost();
-      const placed = ok as Thing, isNew = !!placing.item;
+      const placed = ok as Thing, { item } = placing, isNew = !!item;
       stopPlacing(); crew.rethink(); scene.neighbours.rethink(); save();
+      if (DECOR[placed.kind] && isNew) {
+        if (isFestive(placed.kind)) { if (placed.away) ui!.toast(sv.decor.later[placed.kind]); }
+        else if (!g.flags.knowsMove) { g.flags.knowsMove = true; ui!.toast(sv.decor.move); }
+        // A fence and a row of pots are many of the same, so the next one is ready to be placed, further on in the same direction.
+        if (SHOP[item!].many && shopStatus(g, item!) === 'ready') {
+          const on = row && row.kind === placed.kind && Math.abs(placed.x - row.x) + Math.abs(placed.y - row.y) === 1 ? { x: placed.x - row.x, y: placed.y - row.y } : { x: 1, y: 0 };
+          row = { kind: placed.kind, x: placed.x, y: placed.y };
+          startPlacing(placed.kind, item, undefined, false, { x: placed.x + on.x, y: placed.y + on.y });
+        }
+      }
       if (placed.shop) ui!.stall(placed);
       if (placed.mill) ui!.toast(sv.mill.ready);
       if (placed.oven) ui!.toast(sv.oven.ready);
@@ -455,7 +469,7 @@ async function start() {
       sinceLook = 0;
       ui!.setHint(hint());
       ui!.look();
-      for (const i in SHOP) if (!announced.has(i) && ['ready', 'poor'].includes(shopStatus(g, i))) { announced.add(i); ui!.toast(sv.newInShop(sv.shop[i][0])); }
+      for (const i in SHOP) if (!announced.has(i) && ['ready', 'poor'].includes(shopStatus(g, i))) { announced.add(i); if (!DECOR[i] || isFestive(i)) ui!.toast(sv.newInShop(sv.shop[i][0])); }
       for (const q of improvements(g)) if (q.open && !announced.has(q.id)) { announced.add(q.id); ui!.toast(sv.newInShop(sv.houses[q.thing.kind].steps[q.thing.level ?? 1])); }
     }
     if ((sinceSave += dt) > 5) { sinceSave = 0; save(); }

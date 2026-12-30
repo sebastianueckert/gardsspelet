@@ -1,6 +1,6 @@
 import {
-  ANIMALS, ANIMAL_PRICES, APPLES, BROOD, CALF_MIX, CALVES, CART_SECONDS, CROPS, DRY, FEED_PORTION, FEED_ROUNDS, FIELD_JOIN, FIRST_CROP_SECONDS, FIRST_EGGS, FULL_TRUST_BONUS_EVERY, FULL_WINTER_FROM_YEAR, GOODS, GRAZING, GROWTH, HAND_MILK, ILL, MEDICINE, SPRINKLER, FOX, PESTS, STORM, TROUBLE,
-  HARVEST_EXTRA, homeOf, HOUSES, INDOOR_WORK, KEEP_FEED_ROUNDS, LAMB_MIX, LAMBS, LOOKS, MARKETS, MAX_TRUST, MILKER, MILL, MIX, NEARLY_FULL, NEST_ROUNDS, NEW_FLEECE, OVEN, PET_REST, RECIPES, ROUND_JOIN,
+  ANIMALS, ANIMAL_PRICES, APPLES, BROOD, CALF_MIX, CALVES, CART_SECONDS, CROPS, DECOR, DRY, FEED_PORTION, FEED_ROUNDS, FIELD_JOIN, FIRST_CROP_SECONDS, FIRST_EGGS, FULL_TRUST_BONUS_EVERY, FULL_WINTER_FROM_YEAR, GOODS, GRAZING, GROWTH, HAND_MILK, ILL, MEDICINE, SPRINKLER, FOX, PESTS, STORM, TROUBLE,
+  HARVEST_EXTRA, homeOf, HOUSES, INDOOR_WORK, isFestive, KEEP_FEED_ROUNDS, LAMB_MIX, LAMBS, LOOKS, MARKETS, MAX_TRUST, MILKER, MILL, MIX, NEARLY_FULL, NEST_ROUNDS, NEW_FLEECE, OVEN, PET_REST, RECIPES, ROUND_JOIN,
   SALES, SEASONS, SEASON_SECONDS, SEED_DRILL, SEED_KEPT, SHEAR_CALLS, SHOP, STALL_CALLS, STORAGE_BASE, TRUST_FEED, TRUST_PER_HEART, TRUST_PET, WATER_BONUS, WINTER_PET, WISHES,
   type HouseStep, type Sales, type Season,
 } from '../data/balance';
@@ -44,6 +44,8 @@ export type GameEvent =
   | { type: 'wish'; thing: number; good: string; amount: number }
   /** An improved house is ready. */
   | { type: 'built'; thing: number }
+  /** The days of a festive thing have come, and now it stands on the farm. */
+  | { type: 'festive'; thing: number }
   | { type: 'season'; season: Season; year: number }
   /** A hen would like to sit on her eggs. */
   | { type: 'broody'; animal: number }
@@ -211,6 +213,8 @@ export function tick(g: GameState, dt: number, dice: () => number = Math.random)
     if (crop.pests !== undefined) crop.pests += dt;
     crop.left = Math.max(0, crop.left - dt * growth(g, crop));
   }
+  // Once a second is often enough.
+  if (Math.floor(g.time) !== Math.floor(g.time - dt)) ev.push(...festive(g));
   const fed = graze(g, dt, ev);
   const laying = dt * (g.things.some((t) => t.loose) ? FOX.lays : 1);
   for (const a of g.animals) {
@@ -252,6 +256,32 @@ export function tick(g: GameState, dt: number, dice: () => number = Math.random)
       g.earned += amount;
       ev.push({ type: 'coins', amount, thing: g.things.find((t) => t.kind === 'cart')?.id ?? 0 });
     }
+  }
+  return ev;
+}
+
+// --- decorations --------------------------------------------------------------------
+/** Is it time for this festive thing now? Everything else is always there. */
+export function inSeason(g: GameState, kind: string): boolean {
+  const { days, season } = DECOR[kind] ?? {};
+  return days ? specialDays(g) === days : !season || calendar(g).season === season;
+}
+/**
+ * Festive things put themselves up and away. Nothing is kept free for them meanwhile: when something else has been built
+ * on their square, they stand as near to it as they can.
+ */
+function festive(g: GameState): GameEvent[] {
+  const ev: GameEvent[] = [];
+  for (const t of g.things) if (isFestive(t.kind)) {
+    if (!inSeason(g, t.kind)) { t.away = true; continue; }
+    if (!t.away) continue;
+    const s = sizeOf(t.kind), fits = (p: { x: number; y: number }) => Number.isInteger(p.x) && Number.isInteger(p.y) && placeProblem(g, t.kind, p.x, p.y, t.id) === null;
+    const at = fits(t) ? { x: t.x, y: t.y } : suggestSpot(g, t.kind, { x: t.x + s.w / 2, y: t.y + s.h / 2 }, t.id);
+    if (!fits(at)) continue;
+    Object.assign(t, at);
+    delete t.away;
+    stepAside(g);
+    ev.push({ type: 'festive', thing: t.id });
   }
   return ev;
 }
@@ -997,6 +1027,7 @@ export function buy(g: GameState, item: string, at?: { x: number; y: number }): 
   if (gives.kind === 'building') {
     if (!at || placeProblem(g, gives.id, at.x, at.y)) return null;
     const t = newThing(g.nextId++, gives.id, at.x, at.y);
+    if (!inSeason(g, t.kind)) t.away = true;
     g.things.push(t);
     stepAside(g);
     result = t;

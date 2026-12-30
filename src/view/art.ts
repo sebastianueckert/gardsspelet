@@ -1,4 +1,5 @@
 import { Rectangle, Texture } from 'pixi.js';
+import { DECOR } from '../data/balance';
 import { isShorn, isSmall } from '../core/rules';
 import type { Animal } from '../core/state';
 
@@ -10,6 +11,9 @@ export interface Anim { pics: Pic[]; ids: string[]; ms: number; loop: boolean }
 
 /** The name of a building's picture. Improved houses have their own, and one more while they are being built. */
 export const pictureOf = (kind: string, level = 1, building = false) => `${kind}${level > 1 ? `.${level}` : ''}${building ? '.build' : ''}`;
+
+/** The picture of a decoration. Those with several looks take them in turn, by their number. */
+export const decorPicture = (kind: string, id: number) => { const all = DECOR[kind].pictures; return all[id % all.length]; };
 
 /** The colour of a chick's down, by the look it has when it is grown. */
 const DOWN: Record<string, string> = {

@@ -26,6 +26,8 @@ export interface Thing {
   damaged?: true;
   /** Only the henhouse: the fox has worked a board loose, and the hens are scared. */
   loose?: true;
+  /** Only festive things, see DECOR: put away until their days come, so nothing stands on this square now. */
+  away?: true;
   /** Only the trough: how much wheat lies in it. */
   feed?: number;
   /** Only the stall. */
