@@ -351,8 +351,12 @@ export const WISHES = {
   /** Fewer of what is worth much. */
   few: { bread: [3, 6], carrotcake: [2, 3], applecake: [2, 3], cinnamonbun: [3, 5] } as Record<string, [number, number]>,
 };
-/** The stall asks for a girl when this share of the goods is left and there are this many coins, or to put out this many goods. */
-export const STALL_CALLS = { left: 0.2, coins: 400, goods: 40 };
+/**
+ * The stall asks for a girl when this share of the goods is left and there are this many coins. An empty one asks sooner:
+ * to put out this many `goods`, or fewer that are `worth` this much in the village (four cakes), or for the `last` coins.
+ * Goods of that worth bring in more than `last`, so in the end their coins are called for as well.
+ */
+export const STALL_CALLS = { left: 0.2, coins: 400, goods: 30, worth: 160, last: 100 };
 /** The stall leaves enough feed at home for this many rounds. */
 export const KEEP_FEED_ROUNDS = 2;
 /**
