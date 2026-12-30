@@ -134,7 +134,8 @@ for (const [name, fields, water, chicks, sheepFirst] of [['a usual farm', 8, fal
     expect(mean((q) => q.stallTaps / (q.g.time - q.at('stall')) * 60)).toBeLessThan(0.8);
     expect(mean((q) => q.wait)).toBeLessThan(420);
     // Nearly always the largest henhouse is there, and full.
-    expect(mean((q) => q.g.animals.filter((a) => a.kind === 'hen').length)).toBeGreaterThan(9);
+    // With chicks it is ready just when the spring of the second year ends. Who is a minute late hatches the last three a year later.
+    expect(mean((q) => q.g.animals.filter((a) => a.kind === 'hen').length)).toBeGreaterThan(chicks ? 8 : 9);
     for (const q of runs) {
       // Sowing by hand lasts until the seed drill comes, early in the first summer.
       expect(q.at('seeddrill')).toBeLessThan(420);

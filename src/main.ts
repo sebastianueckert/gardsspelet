@@ -338,7 +338,7 @@ async function start() {
     if (no === 'full') return sv.full(sv.goods[fullGood()]);
     const long: Record<string, string> = { noHens: sv.noHens, noWheat: sv.hungry, enough: sv.troughFull, keepWheat: sv.troughSaves, rests: sv.fieldRests, later: sv.applesLater, soon: sv.applesSoon,
       noFlour: sv.mill.noFlour, grinding: sv.mill.grinding, millFull: sv.mill.full, millWheat: sv.mill.noWheat,
-      baking: sv.oven.baking(sv.goods[good!] ?? ''), ovenOther: sv.oven.other, ovenFull: sv.oven.full, forWish: sv.oven.wish };
+      baking: sv.oven.baking(sv.goods[good!] ?? ''), ovenOther: sv.oven.other, ovenFull: sv.oven.full, forWish: sv.oven.wish, noGoods: sv.stall.soldOut };
     const short = sv.sign.why[no!];
     return long[no!] ?? `${short[0].toUpperCase()}${short.slice(1)}.`;
   }
