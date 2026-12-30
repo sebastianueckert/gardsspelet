@@ -101,7 +101,7 @@ export class Scene {
   zoom = 4;
   camX = 0; camY = 0;
   ghost: { kind: string; level?: number; x: number; y: number; id?: number } | null = null;
-  /** The thing whose ring of buttons is open. */
+  /** The thing whose sign is open. */
   picked: number | null = null;
   /** Pictures of the seeds on the fields that are going to be sown. */
   private seedPics: Sprite[] = [];
@@ -839,7 +839,7 @@ export class Scene {
       this.bubbles.addChild(b);
       this.bubbleOf.set(id, b);
     }
-    // The ring of buttons takes its place, but a finger can still find it.
+    // The sign takes its place, but a finger can still find it.
     b.visible = id !== this.picked;
     b.position.set(x, y + Math.round(Math.sin(this.clock * 3) * 1.5));
   }

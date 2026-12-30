@@ -1,10 +1,10 @@
 import { describe, expect, it, test } from 'vitest';
-import { actionsAt, hasRing, suggested, type Action } from '../src/core/actions';
+import { actionsAt, hasSign, suggested, type Action } from '../src/core/actions';
 import { capacity, workAt } from '../src/core/rules';
 import { newAnimal, newGame, newThing, type GameState, type Thing } from '../src/core/state';
 import { START } from '../src/data/balance';
 import { sv } from '../src/data/sv';
-import { BUTTON, ringSpots } from '../src/ui/ring';
+import { signSpot } from '../src/ui/sign';
 
 const farm = (more: Partial<GameState> = {}) => Object.assign(newGame(), { time: 300, flags: { sown: true }, made: { wheat: 60 }, ...more });
 const at = (g: GameState, kind: string) => g.things.find((t) => t.kind === kind)!;
@@ -123,36 +123,21 @@ it('the mill offers its flour and to grind more, and says why not', () => {
   expect(short(actionsAt(g, t))).toEqual(['flour flour full', 'grind flour full']);
 });
 
-it('everything a girl can be sent to has a ring, and every reason has a text', () => {
-  const kinds = START.things.map((t) => t.kind).filter((kind) => hasRing(newThing(1, kind, 0, 0)));
+it('everything a girl can be sent to has a sign, and every reason has a text', () => {
+  const kinds = START.things.map((t) => t.kind).filter((kind) => hasSign(newThing(1, kind, 0, 0)));
   expect([...new Set(kinds)].sort()).toEqual(['appletree', 'henhouse', 'plot', 'trough']);
-  for (const text of Object.values(sv.ring.why)) expect(text.length).toBeLessThan(22);
+  for (const text of Object.values(sv.sign.why)) expect(text.length).toBeLessThan(22);
 });
 
-test('the buttons stay on the screen, apart from each other and away from the finger, wherever the thing is', () => {
-  const view = { x0: 0, y0: 72, x1: 1280, y1: 800 };
-  for (let n = 1; n <= 8; n++) for (const [w, h] of [[96, 96], [48, 110], [150, 170], [290, 260]]) for (let x = -40; x < 1300; x += n > 3 ? 110 : 60) for (let y = -40; y < 820; y += n > 3 ? 70 : 40) {
-    const thing = { x0: x, y0: y, x1: x + w, y1: y + h }, tap = { x: x + w / 2, y: y + h * 0.7 };
-    if (tap.x < 0 || tap.x > 1280 || tap.y < 0 || tap.y > 800) continue;
-    const spots = ringSpots(n, thing, tap, view), where = `${n} at ${x},${y} size ${w}x${h}`;
-    for (const [i, s] of spots.entries()) {
-      expect(s.x - BUTTON.w / 2 >= 0 && s.x + BUTTON.w / 2 <= 1280 && s.y - BUTTON.h / 2 >= 72 && s.y + BUTTON.h / 2 <= 800, where).toBe(true);
-      expect(Math.abs(s.x - tap.x) > BUTTON.w / 2 + 20 || Math.abs(s.y - tap.y) > BUTTON.h / 2 + 20, `${where} under the finger`).toBe(true);
-      for (const q of spots.slice(i + 1)) expect(Math.abs(s.x - q.x) >= BUTTON.w || Math.abs(s.y - q.y) >= BUTTON.h, where).toBe(true);
-    }
-  }
-});
-
-test('many buttons stand in a tight circle round a house in the open, and never spread out along the screen', () => {
-  const view = { x0: 0, y0: 72, x1: 1280, y1: 800 }, size = (spots: { x: number; y: number }[], k: 'x' | 'y') => Math.max(...spots.map((s) => s[k])) - Math.min(...spots.map((s) => s[k])) + (k === 'x' ? BUTTON.w : BUTTON.h);
-  for (let n = 4; n <= 8; n++) {
-    const house = { x0: 540, y0: 330, x1: 732, y1: 530 }, spots = ringSpots(n, house, { x: 636, y: 430 }, view);
-    expect(Math.max(size(spots, 'x'), size(spots, 'y')), `${n}`).toBeLessThan(570);
-    // On all sides of it.
-    expect(spots.some((s) => s.x < 580) && spots.some((s) => s.x > 690) && spots.some((s) => s.y < 380) && spots.some((s) => s.y > 480)).toBe(true);
-    for (let x = 0; x < 1280; x += 80) for (let y = 80; y < 800; y += 60) {
-      const at = ringSpots(n, { x0: x - 96, y0: y - 100, x1: x + 96, y1: y + 100 }, { x, y }, view);
-      expect(size(at, 'x') + size(at, 'y'), `${n} at ${x},${y}`).toBeLessThan(1250);
-    }
+test('the sign stays on the screen, away from the finger and off the stock display, wherever the thing is', () => {
+  const view = { x0: 0, y0: 72, x1: 1280, y1: 800 }, stock = { x0: 18, y0: 86, x1: 520, y1: 160 };
+  for (let rows = 1; rows <= 5; rows++) for (const [w, h] of [[96, 96], [48, 110], [150, 170], [290, 260]]) for (let x = -40; x < 1300; x += 60) for (let y = -40; y < 820; y += 40) for (const sides of [undefined, ['above', 'below', 'right', 'left'] as const]) {
+    const thing = { x0: x, y0: y, x1: x + w, y1: y + h }, tap = { x: x + w / 2, y: y + h * 0.7 }, size = { w: 240, h: rows * 47 + 3 };
+    // Nobody can tap the farm through the bars at the top.
+    if (tap.x < 0 || tap.x > 1280 || tap.y < 72 || tap.y > 800 || (tap.x < 540 && tap.y < 180)) continue;
+    const s = signSpot(size, thing, tap, view, [stock], sides && [...sides]), where = `${rows} at ${x},${y} size ${w}x${h}`;
+    expect(s.x >= 0 && s.x + size.w <= 1280 && s.y >= 72 && s.y + size.h <= 800, where).toBe(true);
+    expect(s.x > tap.x + 20 || s.x + size.w < tap.x - 20 || s.y > tap.y + 20 || s.y + size.h < tap.y - 20, `${where} under the finger`).toBe(true);
+    expect(s.x >= stock.x1 || s.y >= stock.y1, `${where} over the stock`).toBe(true);
   }
 });

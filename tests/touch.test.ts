@@ -41,7 +41,7 @@ test('a swipe over the fields covers the way from the start', () => {
   expect(on.tap).not.toHaveBeenCalled();
 });
 
-test('a tap on a field may slide a little too, so that it opens the ring and does no work', () => {
+test('a tap on a field may slide a little too, so that it opens the sign and does no work', () => {
   setup('swipe');
   send('pointerdown', 100, 100); send('pointermove', 114, 100); send('pointerup', 114, 100);
   expect(on.tap).toHaveBeenCalledWith(100, 100);

@@ -7,7 +7,7 @@ import { MILL, OVEN, SEASON_SECONDS as S } from '../src/data/balance';
 import { sv } from '../src/data/sv';
 import { decode } from '../src/save/store';
 import { Crew } from '../src/view/farmer';
-import { whyText } from '../src/ui/ring';
+import { whyText } from '../src/ui/sign';
 
 function farm(stock: Record<string, number> = {}) {
   const g: GameState = Object.assign(newGame(), { time: 5 * S, flags: { sown: true }, made: { wheat: 999, flour: 100, bread: 99, carrot: 9, apple: 9, milk: 9 }, stock });
