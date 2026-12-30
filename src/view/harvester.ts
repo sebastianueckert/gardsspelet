@@ -10,8 +10,8 @@ const W = 3, H = 2;
 const PACE = 34;
 /** Seconds that it stays by the last field before it drives home. */
 const LINGERS = 4;
-/** Where the maypole and the like stand on the meadow, see syncDecor in scene.ts. */
-export const FESTIVE: readonly (readonly [number, number])[] = [[9, 14], [11, 12], [9, 17], [24, 18], [28, 9]];
+/** Where the bales of the harvest market can stand on the meadow, see syncDecor in scene.ts. */
+export const BALES: readonly (readonly [number, number])[] = [[9, 14], [11, 12], [9, 17], [24, 18], [28, 9]];
 
 const far = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 
@@ -37,7 +37,7 @@ export class Harvester {
   private free(x: number, y: number): boolean {
     for (let dy = 0; dy < H; dy++) for (let dx = 0; dx < W; dx++) {
       const p = { x: x + dx, y: y + dy };
-      if (isWild(p.x, p.y) || onPath(p.x, p.y) || thingAt(this.g, p.x, p.y) || FESTIVE.some(([a, b]) => p.x >= a && p.x <= a + 1 && p.y >= b - 1 && p.y <= b)) return false;
+      if (isWild(p.x, p.y) || onPath(p.x, p.y) || thingAt(this.g, p.x, p.y) || BALES.some(([a, b]) => p.x >= a && p.x <= a + 1 && p.y >= b - 1 && p.y <= b)) return false;
     }
     return true;
   }

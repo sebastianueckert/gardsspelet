@@ -1,13 +1,13 @@
 import { Application, Container, Graphics, Sprite, Texture } from 'pixi.js';
-import { ANIMALS, APPLES, GOODS, GRAZING, MILL, OVEN, SPRINKLER, WORLD, homeOf, isWild, onPath } from '../data/balance';
+import { ANIMALS, APPLES, DECOR, GOODS, GRAZING, MILL, OVEN, SPRINKLER, WORLD, homeOf, isWild, onPath } from '../data/balance';
 import { applesReady, foxAt, calendar, has, nibbled, storming, thirsty, withered, foldCalls, grazerOf, hasDrill, hasFeeder, hasMilker, hearts, homeCalls, houseStep, isShorn, mealsLeft, millCalls, oneRound, ovenCalls, roundsLeft, specialDays, stallCalls, troughCalls, troughOf, wishReady } from '../core/rules';
 import { inYard, placeProblem, sizeOf, thingAt, type Point } from '../core/grid';
 import type { Animal, GameState, Thing } from '../core/state';
-import { ageOf, animalPicture, pictureOf, shadowOf, type Anim, type Art, type Pic } from './art';
+import { ageOf, animalPicture, decorPicture, pictureOf, shadowOf, type Anim, type Art, type Pic } from './art';
 import { Bond, type Friend } from './bond';
 import type { Crew } from './farmer';
 import { Fox } from './fox';
-import { FESTIVE, Harvester } from './harvester';
+import { BALES, Harvester } from './harvester';
 import { Neighbours } from './neighbours';
 import { Outfit, parkSpot, type Pose } from './outfit';
 
@@ -75,7 +75,7 @@ export class Scene {
   /** Sold animals that walk home with the neighbour. */
   private leaving = new Map<number, { look: HenLook; picture: string }>();
   private bubbleOf = new Map<number, Container & { key?: string }>();
-  /** Maypole, harvest or Christmas tree on the meadow. Only for looks: the farmer walks past and it moves out of the way. */
+  /** Bales of straw on the meadow at the harvest market. Only for looks: the farmer walks past and it moves out of the way. */
   private decor = { body: new Sprite(), shadow: new Sprite() };
   private girls: { body: Sprite; shadow: Sprite }[];
   private cat = { body: new Sprite(), shadow: new Sprite() };
@@ -206,11 +206,12 @@ export class Scene {
     if (onGrid) return onGrid;
     const hits = this.g.things.filter((t) => {
       const l = this.looks.get(t.id);
-      if (!l || t.kind === 'plot') return false;
+      if (!l || t.kind === 'plot' || t.away) return false;
       const x = l.body.x - l.body.pivot.x, y = l.body.y - l.body.pivot.y;
       return p.x >= x && p.y >= y && p.x < x + l.body.texture.width && p.y < y + l.body.texture.height;
     });
-    return hits.sort((a, b) => b.y - a.y)[0];
+    // A tall decoration in front of a house does not take its taps.
+    return hits.sort((a, b) => Number(!!DECOR[a.kind]) - Number(!!DECOR[b.kind]) || b.y - a.y)[0];
   }
 
   /** The part of the screen that a thing takes, with its roof. */
@@ -297,7 +298,12 @@ export class Scene {
     this.grainShown = Math.max(feed, this.grainShown - (dt * oneRound(this.g)) / EATS);
   }
 
+  /** Where the fences stand, to see which pieces join. The one that is being moved is left out. */
+  private fences = new Set<string>();
+
   private syncThings(dt: number) {
+    this.fences.clear();
+    for (const t of this.g.things) if (DECOR[t.kind]?.joins && t.id !== this.ghost?.id) this.fences.add(`${t.kind} ${t.x} ${t.y}`);
     const alive = new Set<number>();
     for (const t of this.g.things) {
       alive.add(t.id);
@@ -330,6 +336,7 @@ export class Scene {
         }
       } else {
         if (t.kind === 'cart') { this.drawCart(l, t); continue; }
+        if (DECOR[t.kind]) { this.drawDecor(l, t); continue; }
         const bare = t.kind === 'appletree' && this.season === APPLES.season && !applesReady(this.g, t);
         const moving = { laundry: 'laundry.sway', flagpole: 'flag.wave', appletree: 'appletree.wind' }[t.kind];
         const live = moving && (t.kind !== 'appletree' || this.season === 'summer') && this.art.has(moving);
@@ -343,6 +350,38 @@ export class Scene {
       }
     }
     for (const [id, l] of this.looks) if (!alive.has(id)) { l.body.destroy(); l.soil?.destroy(); l.shadow?.destroy(); l.wares?.forEach((w) => w.destroy()); l.damage?.forEach((w) => w.destroy()); l.board?.destroy(); this.looks.delete(id); }
+  }
+
+  /** Some pictures are only made for the winter. */
+  private decorSeason(picture: string) { return this.art.has(picture, this.season) ? this.season : 'winter'; }
+
+  private drawDecor(l: Look, t: Thing) {
+    const name = decorPicture(t.kind, t.id), season = this.decorSeason(DECOR[t.kind].joins ? `${name}.h` : name), { x, y } = l.body;
+    l.body.visible = !t.away;
+    if (!l.shadow) this.shadows.addChild(l.shadow = new Sprite());
+    l.shadow.visible = !t.away;
+    l.shadow.position.set(x, y);
+    if (!DECOR[t.kind].joins) {
+      put(l.body, this.art.has(`${name}.twinkle`) ? this.frame(this.art.anim(`${name}.twinkle`), this.clock) : this.art.pic(name, season));
+      put(l.shadow, this.art.pic(this.art.has(`${name}.shadow`) ? `${name}.shadow` : `${name}.${season}.shadow`));
+      return;
+    }
+    // A fence reaches out to the pieces beside it. A post stands at ends and corners, and a piece alone lies from left to right.
+    const lifted = this.ghost?.id === t.id, beside = (dx: number, dy: number) => this.fences.has(`${t.kind} ${t.x + dx} ${t.y + dy}`);
+    const [w, e, n, s] = lifted ? [false, false, false, false] : [beside(-1, 0), beside(1, 0), beside(0, -1), beside(0, 1)];
+    const parts = !(w || e || n || s) || (w && e && !n && !s) ? ['h'] : n && s && !w && !e ? ['v'] : [n && 'n', w && 'w', e && 'e', s && 's', 'post'].filter((p): p is string => !!p);
+    l.wares ??= [];
+    while (l.wares.length < 4) { const q = new Sprite(); this.things.addChild(q); l.wares.push(q); }
+    [l.body, ...l.wares].forEach((q, i) => {
+      q.visible = i < parts.length;
+      if (!q.visible) return;
+      put(q, this.art.pic(`${name}.${parts[i]}`, season));
+      q.position.set(x, y);
+      // It stands in the middle of its square.
+      q.zIndex = y - 9 + i * 0.01;
+      q.alpha = l.body.alpha;
+    });
+    put(l.shadow, this.art.pic(`${name}.${(n || s) && !(w || e) ? 'v' : 'h'}.shadow`));
   }
 
   /** The aphids on the plants, and in a dry spell the sprinkler that turns on the field. True when there is one here. */
@@ -567,15 +606,15 @@ export class Scene {
 
   private syncDecor() {
     const { body, shadow } = this.decor;
-    const kind = ({ midsummer: 'maypole', harvest: 'bales', christmas: 'julgran' } as Record<string, string>)[specialDays(this.g) ?? ''];
+    const kind = specialDays(this.g) === 'harvest' && 'bales';
     const free = (x: number, y: number) => [0, 1].every((dx) => [0, 1].every((dy) => !thingAt(this.g, x + dx, y - dy)));
-    const at = kind && FESTIVE.find(([x, y]) => free(x, y));
+    const at = kind && BALES.find(([x, y]) => free(x, y));
     body.visible = shadow.visible = !!at;
     if (!at) return;
-    put(body, kind === 'julgran' ? this.frame(this.art.anim('julgran.twinkle'), this.clock) : this.art.pic(kind, this.season));
+    put(body, this.art.pic(kind, this.season));
     body.position.set((at[0] + 1) * TILE, (at[1] + 1) * TILE);
     body.zIndex = body.y;
-    put(shadow, this.art.pic(`${kind}.shadow`, this.season));
+    put(shadow, this.art.pic('bales.shadow', this.season));
     shadow.position.copyFrom(body.position);
   }
 
@@ -941,7 +980,8 @@ export class Scene {
     for (let y = q.y - 2; y < q.y + s.h + 2; y++) for (let x = q.x - 2; x < q.x + s.w + 2; x++) g.rect(x * TILE + 0.5, y * TILE + 0.5, TILE - 1, TILE - 1);
     g.stroke({ width: 1, color: 0xffffff, alpha: 0.35 });
     g.rect(q.x * TILE, q.y * TILE, s.w * TILE, s.h * TILE).fill({ color: ok ? 0x7be05a : 0xe0402e, alpha: 0.5 });
-    put(this.ghostSprite, this.art.pic(q.kind === 'plot' ? 'soil.dry' : pictureOf(q.kind, q.level), this.season));
+    if (DECOR[q.kind]) { const name = `${decorPicture(q.kind, q.id ?? this.g.nextId)}${DECOR[q.kind].joins ? '.h' : ''}`; put(this.ghostSprite, this.art.pic(name, this.decorSeason(name))); }
+    else put(this.ghostSprite, this.art.pic(q.kind === 'plot' ? 'soil.dry' : pictureOf(q.kind, q.level), this.season));
     if (q.kind === 'plot') { this.ghostSprite.pivot.set(0); this.ghostSprite.position.set(q.x * TILE, q.y * TILE); }
     else this.ghostSprite.position.set((q.x + s.w / 2) * TILE, (q.y + s.h) * TILE);
     this.ghostSprite.alpha = 0.85;

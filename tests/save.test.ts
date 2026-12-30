@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { newGame } from '../src/core/state';
 import { SAVE_VERSION, upgrade } from '../src/save/migrations';
 import { MAX_KEPT, Store, decode, encode } from '../src/save/store';
-import { BUILDINGS, CROPS, GOODS, SHOP } from '../src/data/balance';
+import { BUILDINGS, CROPS, DECOR, GOODS, SHOP } from '../src/data/balance';
 import { troughCalls, troughOf } from '../src/core/rules';
 import { findPath, placeProblem, workSpots } from '../src/core/grid';
 import { MemoryBox } from './helpers';
@@ -185,8 +185,12 @@ describe('upgrades', () => {
     expect(state.animals.map((a) => [a.name, a.trust])).toEqual(old.animals.map((a: any) => [a.name, a.trust]));
     // Nothing that was placed has moved or is covered. Older farms have got a trough, full for the hens there are.
     for (const t of old.things) expect(state.things.find((q) => q.id === t.id)).toMatchObject({ kind: t.kind, x: t.x, y: t.y });
+    // Whoever has seen the maypole or the Christmas tree before they were for sale has got them.
+    const gifts = JSON.parse(text).version < 19 ? [...(old.time >= 405 ? ['maypole'] : []), ...(old.time >= 960 ? ['christmastree'] : [])] : [];
+    for (const kind of gifts) { expect(state.things.filter((t) => t.kind === kind)).toHaveLength(1); expect(state.bought[kind]).toBe(1); }
+    expect(state.nextId).toBeGreaterThan(Math.max(...state.things.map((t) => t.id), ...state.animals.map((a) => a.id)));
     const had = old.things.some((t: any) => t.kind === 'trough'), trough = troughOf(state)!;
-    expect(state.things.length).toBe(old.things.length + (had ? 0 : 1));
+    expect(state.things.length).toBe(old.things.length + (had ? 0 : 1) + gifts.length);
     expect(placeProblem(state, 'trough', trough.x, trough.y, trough.id)).toBeNull();
     expect(troughCalls(state)).toBe(false);
     expect(new Set(state.things.map((t) => t.id)).size).toBe(state.things.length);
@@ -195,7 +199,7 @@ describe('upgrades', () => {
     for (const t of state.things) {
       expect(BUILDINGS[t.kind], t.kind).toBeDefined();
       if (t.crop) expect(CROPS[t.crop.kind], t.crop.kind).toBeDefined();
-      for (const f of state.farmers) expect(findPath(state.things, f, workSpots(t)), `way to ${t.kind}`).not.toBeNull();
+      if (!DECOR[t.kind]) for (const f of state.farmers) expect(findPath(state.things, f, workSpots(t)), `way to ${t.kind}`).not.toBeNull();
     }
     // Goods and coins at the stall belong to the girls too.
     for (const t of old.things) if (t.shop) expect(state.things.find((q) => q.id === t.id)!.shop).toEqual(t.shop);

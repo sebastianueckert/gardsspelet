@@ -44,7 +44,7 @@ const SCENES: Record<string, { from: [number, number]; things: [string, number, 
   machines: { from: [200, 240], things: [
     ['spruce.1', 36, 170], ['barn', 208, 230], ['bales', 60, 226], ['cart', 100, 272], ['seeddrill', 214, 272], ['farmer.a.idle.down.0', 160, 280], ['churns', 262, 262], ['cat.sit.0', 58, 292]] },
   decor: { from: [120, 260], things: [
-    ['birch.0', 46, 180], ['bush.rose', 250, 190], ['maypole', 152, 226], ['beehive', 238, 236], ['bench', 72, 250], ['birdhouse', 208, 214], ['pot.red', 110, 278], ['pot.yellow', 134, 284], ['pot.blue', 158, 280],
+    ['birch.0', 46, 180], ['bush.rose', 250, 190], ['maypole', 152, 226], ['scarecrow', 238, 236], ['bench', 72, 250], ['lantern', 208, 220], ['pot.red', 110, 278], ['pot.yellow', 134, 284], ['pot.blue', 158, 280],
     ['farmer.b.idle.down.0', 204, 284], ['cat.sleep.0', 72, 284]] },
 };
 

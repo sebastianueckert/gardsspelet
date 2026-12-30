@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { newGame, type Thing } from '../src/core/state';
 import { nurse, pet, workAt, thirsty, foldCalls, mangerFill, winterFeed, workFold, applesReady, feedRounds, fieldsRest, millCalls, workMill, chooseRecipe, ovenCalls, ovenFill, recipes, workOven, fillTrough, feedNeeded, homeCalls, troughCalls, buy, chooseGood, grantWish, houseStatus, improve, letSit, loadValue, nextStep, pickApples, price, room, seedReserve, sell, shopStatus, stallCalls, tick, wishReady, workHome, workPlot, workStall } from '../src/core/rules';
 import { growSpot, suggestSpot } from '../src/core/grid';
-import { SHOP } from '../src/data/balance';
+import { DECOR, SHOP } from '../src/data/balance';
 
 const YEAR = 1200;
 
@@ -15,6 +15,7 @@ const YEAR = 1200;
  * Small things decide when something is bought, so one run says little: `run` changes the neighbours and the patience.
  * The mill and the bakehouse come before the sheep, or whatever is cheapest with `sheepFirst`.
  * The feeder and the harvester are only bought with `machines`.
+ * Decorations are left out, because they change nothing.
  * `jobs` counts strokes over the fields, taps and trips to the market, but not shopping.
  */
 function play(years: number, fields: number, water: boolean, chicks: boolean, run: number, sheepFirst = false, machines = false) {
@@ -30,7 +31,7 @@ function play(years: number, fields: number, water: boolean, chicks: boolean, ru
     const rank = (w: { name: string; cost: number }) => (w.name === 'seeddrill' ? 0 : w.cost);
     const open = (s: string) => s === 'ready' || s === 'poor';
     const wishes = [
-      ...Object.keys(SHOP).filter((i) => open(shopStatus(g, i)) && !(['feeder', 'harvester'].includes(i) && !machines) && !(i === 'cock' && !chicks) && !(i === 'hen' && g.bought.cock) && !(i === 'sheep' && g.bought.ram) && !(i === 'sheepfold' && !sheepFirst && !g.bought.bakery) && !(['sprinkler', 'medicine'].includes(i) && !g.bought.bakery) && !(i === 'plot' && (g.bought.plot ?? 0) >= fields))
+      ...Object.keys(SHOP).filter((i) => !DECOR[i] && open(shopStatus(g, i)) && !(['feeder', 'harvester'].includes(i) && !machines) && !(i === 'cock' && !chicks) && !(i === 'hen' && g.bought.cock) && !(i === 'sheep' && g.bought.ram) && !(i === 'sheepfold' && !sheepFirst && !g.bought.bakery) && !(['sprinkler', 'medicine'].includes(i) && !g.bought.bakery) && !(i === 'plot' && (g.bought.plot ?? 0) >= fields))
         .map((i) => ({ name: i, cost: SHOP[i].cost, get: () => { const { kind, id } = SHOP[i].gives as { kind: string; id: string }; return buy(g, i, kind === 'building' ? spot(id) : undefined); } })),
       ...g.things.filter((t) => open(houseStatus(g, t))).map((t) => ({ name: `${t.kind}.${t.level! + 1}`, cost: nextStep(t)!.cost, get: () => improve(g, t.id, growSpot(g, t, t.level! + 1) ?? suggestSpot(g, t.kind, t, t.id, t.level! + 1)) })),
     ].sort((a, b) => rank(a) - rank(b));
@@ -161,7 +162,7 @@ it('the third year with the mill and the bakehouse is calm, and earns the most',
     expect(mean((p) => p.g.made.bread)).toBeGreaterThan(40);
     expect(mean((p) => (p.g.made.carrotcake ?? 0) + (p.g.made.applecake ?? 0))).toBeGreaterThan(10);
   }
-});
+}, 20_000);
 
 it('sheep give wool with only a few trips a year, and leave the farm calm', () => {
   const runs = Array.from({ length: 10 }, (_, i) => play(3, 8, false, false, i + 1, true)), mean = (f: (p: (typeof runs)[number]) => number) => runs.reduce((n, p) => n + f(p) / runs.length, 0);

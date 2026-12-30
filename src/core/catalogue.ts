@@ -47,12 +47,13 @@ export const sections = (all: Entry[]) => SECTIONS.filter((s) => all.some((e) =>
 
 /** The first page: everything new, then what the coins are enough for, what is nearest, and a glimpse of what comes next. */
 export function news(g: GameState, all: Entry[], room = 4): Entry[] {
-  const fresh = all.filter((e) => isNew(g, e)), rest = all.filter((e) => !fresh.includes(e));
-  const more = [
+  const fresh = all.filter((e) => isNew(g, e)), old = all.filter((e) => !fresh.includes(e));
+  // Decorations are cheap and many, so they come after everything else.
+  const more = [old.filter((e) => e.section !== 'decor'), old.filter((e) => e.section === 'decor')].flatMap((rest) => [
     ...rest.filter((e) => e.status === 'ready'),
     ...rest.filter((e) => e.status === 'poor').sort((a, b) => a.cost - b.cost),
     ...rest.filter((e) => e.status === 'later' || e.status === 'locked').sort((a, b) => a.fromSeason - b.fromSeason),
-  ];
+  ]);
   return [...fresh, ...more.slice(0, Math.max(0, room - fresh.length))];
 }
 

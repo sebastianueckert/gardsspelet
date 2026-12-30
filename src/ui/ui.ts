@@ -1,4 +1,4 @@
-import { ANIMALS, BROOD, COMPANIONS, DRY, GOODS, GOODS_IN_ORDER, GROUPS, homeOf, HOUSES, ILL, MARKETS, RARE, SHOP, SEASONS, MAX_TRUST } from '../data/balance';
+import { ANIMALS, BROOD, COMPANIONS, DECOR, DRY, GOODS, GOODS_IN_ORDER, GROUPS, homeOf, HOUSES, ILL, isFestive, MARKETS, RARE, SHOP, SEASONS, MAX_TRUST } from '../data/balance';
 import { sv, type AnimalWords } from '../data/sv';
 import { canWish, entries, isNew, isSecret, news, savingFor, sections, type Entry } from '../core/catalogue';
 import { animalPrice, calendar, capacity, clutch, feedNeeded, feedRounds, fieldsRest, hearts, houseStatus, houseStep, kept, lambRoom, living, loadValue, nextColour, places, price, room, sale, salesOf, seedReserve, shearable, specialDays, stallPrice, stockNote, winterFeed, winterRests, wishReady } from '../core/rules';
@@ -424,7 +424,7 @@ export class UI {
     if (secret) foot = h('p', { class: 'dim' }, ...this.wantsText(e).flatMap((t, i) => (i ? [h('br'), t] : [t])));
     else if (step) foot = e.status === 'building' ? h('p', { class: 'dim' }, sv.improving)
       : h('button', { class: `box ${e.status === 'ready' ? 'green' : ''}`, onclick: () => this.plans(step.thing) }, `${sv.improve} `, ...price);
-    else if (e.status === 'soldout') foot = h('p', { class: 'dim' }, COMPANIONS[e.id] ? sv.livesHere : sv.soldOut);
+    else if (e.status === 'soldout') foot = h('p', { class: 'dim' }, COMPANIONS[e.id] ? sv.livesHere : isFestive(e.id) ? sv.decor.owned : sv.soldOut);
     else if (e.status === 'full') {
       // The way to more places is to improve the house.
       const house = home && this.g.things.find((t) => t.kind === home && houseStatus(this.g, t) !== 'done');
@@ -434,7 +434,7 @@ export class UI {
     if (step) {
       const words = sv.houses[step.thing.kind];
       text = [words.room(HOUSES[step.thing.kind][step.n - 1].room), words.more && h('br'), words.more?.[step.n - 1]];
-    } else text = [e.status === 'coming' ? '' : e.status !== 'full' ? sv.shop[e.id][1] : home ? sv.homeFull[home] : sv.landFull];
+    } else text = [e.status === 'coming' ? '' : e.status !== 'full' ? sv.shop[e.id][1] : home ? sv.homeFull[home] : DECOR[e.id] ? sv.decor.full : sv.landFull];
 
     const anim = this.art.anim(this.pictureOf(e)), pic = h('img', { class: 'art', src: this.art.url(anim.ids[0]), alt: '', draggable: 'false' });
     if (anim.ids.length > 1 && !secret) {
@@ -453,7 +453,7 @@ export class UI {
   /** Picture, name and how far the coins reach. */
   private savingRow(e: Entry): HTMLElement[] {
     const have = Math.min(this.g.coins, e.cost), enough = have >= e.cost;
-    const home = e.status === 'full' && SHOP[e.id]?.gives.kind === 'animal' ? sv.homeFull[ANIMALS[(SHOP[e.id].gives as { id: string }).id].home] : sv.landFull;
+    const home = e.status === 'full' && SHOP[e.id]?.gives.kind === 'animal' ? sv.homeFull[ANIMALS[(SHOP[e.id].gives as { id: string }).id].home] : DECOR[e.id] ? sv.decor.full : sv.landFull;
     return [this.icon(this.pictureOf(e), 'thing'), h('span', { class: 'col' }, h('b', {}, this.nameOf(e)),
       h('span', { class: 'bar' }, h('i', { style: `width:${(have / e.cost) * 100}%` })),
       h('small', {}, ...(e.status === 'full' ? [home] : !enough ? [this.icon('icon.coin'), ` ${num(have)} / ${num(e.cost)}`] : e.status === 'ready' ? [sv.enough] : [this.wantsText(e).join(' ')])))];
@@ -761,8 +761,8 @@ export class UI {
     this.placeBar.hidden = false;
     this.root.classList.add('placing');
   }
-  placeProblem(problem: string | null, name: string) {
-    this.placeBar.querySelector('.ask')!.textContent = problem ? sv.placeProblem[problem] : sv.place(name);
+  placeProblem(problem: string | null, ask: string) {
+    this.placeBar.querySelector('.ask')!.textContent = problem ? sv.placeProblem[problem] : ask;
     (this.placeBar.querySelector('.ok') as HTMLButtonElement).disabled = !!problem;
   }
   hidePlace() { this.placeBar.hidden = true; this.root.classList.remove('placing'); }

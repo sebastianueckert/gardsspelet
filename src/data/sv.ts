@@ -43,6 +43,18 @@ export const sv = {
     milkmachine: ['Mjölkmaskin', 'Mjölkar korna åt dig och samlar mjölken i en tank'],
     feeder: ['Foderautomat', 'Fyller hönornas tråg med vete åt dig'],
     harvester: ['Skördemaskin', 'Skördar de mogna åkrarna åt dig'],
+    pot: ['Blomkruka', 'Röda, gula och blå blommor'],
+    rosebush: ['Rosenbuske', 'Blommar hela sommaren'],
+    lilac: ['Syrenbuske', 'Luktar gott på våren'],
+    fence: ['Gärdsgård', 'En bit i taget. Bitarna sitter ihop'],
+    picketfence: ['Vitt staket', 'En bit i taget. Bitarna sitter ihop'],
+    scarecrow: ['Fågelskrämma', 'Fin att ha vid åkern'],
+    lantern: ['Lykta', 'Fin vid huset eller stigen'],
+    bench: ['Bänk', 'Fin under ett träd'],
+    maypole: ['Midsommarstång', 'Kommer fram varje midsommar'],
+    christmastree: ['Julgran', 'Kommer fram varje jul och glittrar'],
+    strawgoat: ['Julbock', 'Kommer fram varje jul'],
+    snowman: ['Snögubbe', 'Kommer fram varje vinter'],
   } as Record<string, [string, string]>,
   coming: {} as Record<string, string>,
   /** The catalogue: the name and a line for each section, and what stands on the empty places. */
@@ -58,6 +70,12 @@ export const sv = {
   saveFor: (name: string) => `Spara till ${name.toLowerCase()}`, savingFor: 'Vi sparar till', saveHint: 'Tryck på en stjärna och börja spara!',
   enough: 'Nu räcker det!', enoughFor: (name: string) => `Nu räcker mynten till ${name.toLowerCase()}!`,
   things: { henhouse: 'Hönshus', trough: 'Tråg', flagpole: 'Flaggstång', appletree: 'Äppelträd', laundry: 'Tvättlina', woodpile: 'Vedtrave' } as Record<string, string>,
+  /** Decorations. The first text is for a festive thing that is bought before its days. */
+  decor: {
+    later: { maypole: 'Midsommarstången är din! Den kommer fram till midsommar.', christmastree: 'Julgranen är din! Den kommer fram till jul.', strawgoat: 'Julbocken är din! Den kommer fram till jul.', snowman: 'Snögubben är din! Den kommer fram i vinter.' } as Record<string, string>,
+    owned: 'Den är din', move: 'Vill du flytta det? Håll fingret på det en stund.',
+    more: (cost: number) => `En till för ${cost} mynt?`, full: 'Gården är full av pynt. Du kan flytta det du har.',
+  },
   comingSoon: 'Kommer längre fram',
   buy: 'Köp', soldOut: 'Finns på gården', notYet: (season: string, year: number) => `Kommer i ${season.toLowerCase()}, år ${year}`,
   needs: (n: number, have: number, good: string) => `${good}: ${have} av ${n}`,
@@ -119,7 +137,7 @@ export const sv = {
   tight: 'Här är det för trångt. Välj en ny plats för huset.',
   place: (name: string) => `Ställ ${name.toLowerCase()} här?`,
   placeProblem: {
-    wild: 'Här går det inte att bygga', taken: 'Här står redan något', stuck: 'Då kommer man inte fram', yard: 'Tråget ska stå nära hönshuset',
+    wild: 'Här går det inte att bygga', taken: 'Här står redan något', stuck: 'Då kommer man inte fram', yard: 'Tråget ska stå nära hönshuset', road: 'Här går hästen och vagnen',
   } as Record<string, string>,
   /** The sign at a field or a house. Each row says what happens: a verb and what it is about. Short, because the rows are small. */
   sign: {

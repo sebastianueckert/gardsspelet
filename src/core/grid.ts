@@ -1,4 +1,4 @@
-import { BUILDINGS, HOUSES, KEEP_FREE, TROUGH_NEAR, WORLD, isWild, onPath } from '../data/balance';
+import { BUILDINGS, DECOR, DECOR_LAND, HOUSES, KEEP_FREE, TROUGH_NEAR, WORLD, isFestive, isWild, onPath, onRoad } from '../data/balance';
 import type { Building } from '../data/balance';
 import type { GameState, Thing } from './state';
 
@@ -10,6 +10,7 @@ export const sizeOf = (kind: string, level = 1): Building => {
   return step ? { ...b, w: step.w, h: step.h } : b;
 };
 const covers = (t: Thing, x: number, y: number) => {
+  if (t.away) return false;
   const s = sizeOf(t.kind, t.level);
   return x >= t.x && y >= t.y && x < t.x + s.w && y < t.y + s.h;
 };
@@ -20,6 +21,7 @@ function walkMap(things: Thing[]): Uint8Array {
   const open = new Uint8Array(WORLD.w * WORLD.h);
   for (let y = 0; y < WORLD.h; y++) for (let x = 0; x < WORLD.w; x++) open[y * WORLD.w + x] = isWild(x, y) ? 0 : 1;
   for (const t of things) {
+    if (t.away) continue;
     const s = sizeOf(t.kind, t.level);
     const mark = s.solid ? 0 : 2;
     for (let y = t.y; y < t.y + s.h; y++) for (let x = t.x; x < t.x + s.w; x++)
@@ -92,11 +94,11 @@ const levelOf = (g: GameState, id?: number) => g.things.find((t) => t.id === id)
 
 /**
  * Where a farmer stands once the farm looks like this: on her square, or beside a building that has just been
- * put there. Null when something would be out of her reach.
+ * put there. Null when something would be out of her reach. Nobody has to get to a decoration.
  */
 export function standing(things: Thing[], from: Point): Point | null {
   const open = walkMap(things);
-  const all = (reach: Set<number>) => things.every((t) => workSpots(t).some((p) => reach.has(p.y * WORLD.w + p.x)));
+  const all = (reach: Set<number>) => things.every((t) => !!DECOR[t.kind] || workSpots(t).some((p) => reach.has(p.y * WORLD.w + p.x)));
   if (open[from.y * WORLD.w + from.x]) return all(reachable(things, from)) ? { x: from.x, y: from.y } : null;
   const squares: Point[] = [];
   for (let y = 0; y < WORLD.h; y++) for (let x = 0; x < WORLD.w; x++) if (open[y * WORLD.w + x]) squares.push({ x, y });
@@ -119,7 +121,7 @@ export function inYard(g: GameState, x: number, y: number): boolean {
   return x + w >= home.x - TROUGH_NEAR + 1 && x <= home.x + s.w + TROUGH_NEAR - 1 && y >= front - 1 && y < front + TROUGH_NEAR;
 }
 
-export type PlaceProblem = 'wild' | 'taken' | 'stuck' | 'yard' | null;
+export type PlaceProblem = 'wild' | 'taken' | 'stuck' | 'yard' | 'road' | null;
 
 /** `anywhere` lets the trough stand outside the hen yard. Can `kind` stand with its top left corner on x,y? `ignore` is the thing being moved. It keeps its size, unless `level` says otherwise. */
 export function placeProblem(g: GameState, kind: string, x: number, y: number, ignore?: number, level = levelOf(g, ignore), anywhere = false): PlaceProblem {
@@ -129,6 +131,7 @@ export function placeProblem(g: GameState, kind: string, x: number, y: number, i
   for (let yy = y; yy < y + s.h; yy++) for (let xx = x; xx < x + s.w; xx++) {
     if (isWild(xx, yy)) return 'wild';
     if (others.some((t) => covers(t, xx, yy))) return 'taken';
+    if (DECOR[kind] && onRoad(xx, yy)) return 'road';
   }
   // Everything must stay reachable, so nobody gets stuck. A girl who stands in the way steps aside.
   const after = [...others, { id: ignore ?? -1, kind, x, y, level }];
@@ -138,9 +141,12 @@ export function placeProblem(g: GameState, kind: string, x: number, y: number, i
 
 const LAND = Array.from({ length: WORLD.w * WORLD.h }, (_, i) => isWild(i % WORLD.w, Math.floor(i / WORLD.w))).filter((wild) => !wild).length;
 const area = (b: { w: number; h: number }) => b.w * b.h;
-/** Is there land for another one of these, and still enough of the meadow left? */
-export const hasLand = (g: GameState, kind: string): boolean =>
-  LAND - g.things.reduce((n, t) => n + area(sizeOf(t.kind, t.level)), 0) - area(sizeOf(kind)) >= KEEP_FREE;
+/** Is there land for another one of these, and still enough of the meadow left? Small decorations are counted by themselves. */
+export function hasLand(g: GameState, kind: string): boolean {
+  const used = (which: (t: Thing) => boolean) => g.things.reduce((n, t) => n + (which(t) ? area(sizeOf(t.kind, t.level)) : 0), 0) + area(sizeOf(kind));
+  if (DECOR[kind]) return used((t) => !!DECOR[t.kind] && !isFestive(t.kind)) <= DECOR_LAND;
+  return LAND - used((t) => !DECOR[t.kind]) >= KEEP_FREE;
+}
 
 /** A free spot near a point, to start the placing from. */
 export function suggestSpot(g: GameState, kind: string, near: Point, ignore?: number, level = levelOf(g, ignore), anywhere = false): Point {
