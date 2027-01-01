@@ -142,6 +142,24 @@ describe('the girls', () => {
     expect(g.stock.wheat).toBe(4 * (CROPS.wheat.yield - 1));
     expect(crew.ids).toHaveLength(0);
   });
+  it('replace what grows with the crop that was chosen, and harvest what is ripe first', () => {
+    for (const bought of [{}, { seeddrill: 1 }] as Record<string, number>[]) {
+      const g = farm({ stock: { wheat: 9 }, coins: 99, bought: { ...farm().bought, carrots: 1, ...bought } }), [a, b, c] = plots(g), { crew, run, count } = work(g, () => null);
+      for (const p of [a, b, c]) p.crop = { kind: 'wheat', left: p === b ? 0 : 500, total: 500, watered: true };
+      for (const p of [a, b]) { chooseNext(p, 'carrot'); crew.replace(p.id); crew.replace(p.id); }
+      expect(crew.ids).toHaveLength(2);
+      run(10);
+      expect([a, b, c].map((p) => p.crop!.kind)).toEqual(['carrot', 'carrot', 'wheat']);
+      expect([count('gain'), count('sown'), g.coins]).toEqual([1, 2, 99 - 2 * CROPS.carrot.seedCost]);
+    }
+  });
+  it('leave what grows alone when they change their minds, or when the seed is too expensive', () => {
+    const g = farm({ stock: { wheat: 9 }, coins: 99 }), [a, b] = plots(g), { crew, run, count } = work(g, () => null);
+    for (const p of [a, b]) { p.crop = { kind: 'wheat', left: 500, total: 500, watered: true }; chooseNext(p, 'carrot'); crew.replace(p.id); }
+    chooseNext(a, 'wheat'); g.coins = 0;
+    run(10);
+    expect([a.crop!.kind, b.crop!.kind, count('sown'), count('noseed'), crew.ids.length]).toEqual(['wheat', 'wheat', 0, 1, 0]);
+  });
   it('one stroke over ripe fields only harvests', () => {
     const g = farm();
     grow(g);

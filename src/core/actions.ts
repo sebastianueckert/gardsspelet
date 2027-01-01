@@ -1,5 +1,5 @@
 import { ANIMALS, APPLES, CROPS, FEED_ROUNDS, GOODS, GRAZING, MILL, OVEN, RECIPES } from '../data/balance';
-import { applesReady, calendar, cropUnlocked, feedOnTheWay, feedPortion, fieldsRest, forBaking, grazerOf, harvestOf, hasDrill, hasHarvester, houseStep, kept, mangerFill, mangerNeed, millFill, oneRound, ovenFill, ovenRoom, plotJob, recipes, room, seedFrom, spare, stallJob, stallRefill, stallUses, sownNext, toFetch, troughCalls, troughFill, troughOf, wishReady, type SeedFrom } from './rules';
+import { applesReady, calendar, cropUnlocked, feedOnTheWay, feedPortion, fieldsRest, forBaking, grazerOf, harvestOf, hasDrill, houseStep, kept, mangerFill, mangerNeed, millFill, oneRound, ovenFill, ovenRoom, plotJob, recipes, room, seedFrom, spare, stallJob, stallRefill, stallUses, sownNext, toFetch, troughCalls, troughFill, troughOf, wishReady, type SeedFrom } from './rules';
 import type { GameState, Thing } from './state';
 
 /** Why something can not be done now. The texts are in sv.sign. */
@@ -44,21 +44,20 @@ function plotActions(g: GameState, t: Thing, queued: string[]): Action[] {
     const seed = seedFrom(g, good);
     return { id, target: t.id, good, ...(seed ? { seed } : { no: 'poor' as const }), ...(seed === 'own' ? { amount: CROPS[good].ownSeed } : seed === 'gift' ? {} : { coins: CROPS[good].seedCost }) };
   });
-  const busy = (all: Action[]) => all.map((a): Action => (queued.length ? { ...a, no: 'busy' } : a));
+  // Another crop can be chosen at any time. What is ripe is harvested first, what still grows is replaced at once.
+  const growing = plotJob(g, t) !== 'harvest' && t.crop, coming = queued.includes('sow');
+  const others = seeds('swap', growing && !coming ? (t.next ? undefined : growing.kind) : sownNext(t)), busy = queued.length > 0 && { no: 'busy' as const };
   // A field that waits for the harvest can already be sown: that is done right after it.
-  if (queued.length && !drill && queued.every((q) => q === 'harvest')) return seeds('sow');
-  if (!t.crop) return busy(seeds('sow'));
-  if (plotJob(g, t) === 'harvest') {
-    const { kind } = t.crop, amount = harvestOf(g, t.crop);
-    const full = room(g, kind) < amount ? { no: 'full' as const } : {};
-    // The seed drill sows the same again, unless the girls choose something else.
-    return busy([{ id: 'harvest', target: t.id, ...full }, ...(drill ? seeds('swap', kind).map((a) => ({ ...a, ...full })) : [])]);
+  if (busy && !drill && queued.every((q) => q === 'harvest')) return seeds('sow');
+  if (!t.crop) return busy ? [...seeds('sow').filter((a) => a.good === sownNext(t)).map((a): Action => ({ ...a, ...busy })), ...others] : seeds('sow');
+  if (!growing) {
+    const full = room(g, t.crop.kind) < harvestOf(g, t.crop) && { no: 'full' as const };
+    return [{ id: 'harvest', target: t.id, ...full, ...busy }, ...others.map((a) => ({ ...a, ...full }))];
   }
-  const no: Why | null = queued.length ? 'busy' : fieldsRest(g) ? 'rests' : t.crop.watered ? 'watered' : null;
-  if (t.crop.pests !== undefined) return [{ id: 'ladybirds', target: t.id, ...(queued.length && { no: 'busy' as const }) }, { id: 'harvest', target: t.id, no: 'unripe' }];
-  // With the harvester a field is not ripe for long, so what is sown next can be chosen while it grows.
-  const next = hasHarvester(g) && !queued.length ? seeds('swap', sownNext(t)) : [];
-  return [{ id: 'water', target: t.id, ...(no && { no }) }, { id: 'harvest', target: t.id, no: 'unripe' }, ...next];
+  const unripe: Action = { id: 'harvest', target: t.id, no: 'unripe' };
+  if (t.crop.pests !== undefined) return [{ id: 'ladybirds', target: t.id, ...busy }, unripe, ...others];
+  const no: Why | null = busy ? 'busy' : fieldsRest(g) ? 'rests' : t.crop.watered ? 'watered' : null;
+  return [{ id: 'water', target: t.id, ...(no && { no }) }, unripe, ...others];
 }
 
 /** Every tap puts in one portion, and more taps are added to the same trip as at the mill. */
