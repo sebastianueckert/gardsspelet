@@ -3,6 +3,8 @@
 A calm farming game in Swedish for two children, 8 and 11, on a Pixel Tablet. Offline web app: TypeScript, PixiJS, Vite.
 
 - `src/data/` prices, times, unlocks (`balance.ts`) and every text (`sv.ts`)
+  The pace of the whole farm is `CLOCK`: times in `balance.ts` are farm time, and only `main.ts` turns real seconds into it. What moves on the screen takes real seconds.
+  A new farm (`START`) has coins but no henhouse. The girls build it, and the trough comes with it. Tests that need a farm with a henhouse use `settled()` in `tests/helpers.ts`.
 - `src/core/` the rules, no graphics, no browser. `tick()` moves time, the other functions are what the farmer does.
   Animals that graze (`grazes` in `ANIMALS`, now the sheep and the cows) need no feed until winter; then they eat from the `manger` of their house. What is said about each kind is in `sv.animals`. Lambs and calves are born in spring (`LAMBS`, `CALVES`).
   Every change of `stock` needs a `stock` event (`store()` in `rules.ts`), so that the farm screen can show where goods go (`src/ui/stock.ts`).

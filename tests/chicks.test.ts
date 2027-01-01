@@ -1,14 +1,14 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { newAnimal, newGame, type Animal, type GameState } from '../src/core/state';
+import { newAnimal, type Animal, type GameState } from '../src/core/state';
 import { buy, clutch, freePlaces, jobAt, letSit, living, pet, shopStatus, tick, toFetch, troughOf, workHome, works } from '../src/core/rules';
 import { BROOD, HATCH_COLOURS, HEN_COLOURS, MIX, SEASON_SECONDS } from '../src/data/balance';
-import { care } from './helpers';
+import { care, settled } from './helpers';
 
 const home = (g: GameState) => g.things.find((t) => t.kind === 'henhouse')!;
 /** A farm in the spring of year 2. */
 function farm(hens: number, cock = true): GameState {
-  const g = Object.assign(newGame(), { coins: 9999, time: SEASON_SECONDS * 4, made: { wheat: 99, egg: 99 }, stock: { wheat: 40 } });
+  const g = Object.assign(settled(), { coins: 9999, time: SEASON_SECONDS * 4, made: { wheat: 99, egg: 99 }, stock: { wheat: 40 } });
   for (let i = 0; i < hens; i++) buy(g, 'hen');
   if (cock) buy(g, 'cock');
   return g;
@@ -27,7 +27,7 @@ function hatch(g: GameState): Animal {
 
 describe('the cock', () => {
   it('is cheap, comes when the hens have laid some eggs, and there is only one', () => {
-    const g = Object.assign(newGame(), { coins: 9999 });
+    const g = Object.assign(settled(), { coins: 9999 });
     expect(shopStatus(g, 'cock')).toBe('later');
     g.time = SEASON_SECONDS;
     expect(shopStatus(g, 'cock')).toBe('locked');

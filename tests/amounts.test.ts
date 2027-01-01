@@ -2,15 +2,16 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { actionsAt, type Action } from '../src/core/actions';
 import { capacity, chooseRecipe, kept, millFill, oneRound, seedReserve, spare, tick, troughOf, workAt, type GameEvent } from '../src/core/rules';
-import { newAnimal, newGame, newThing, type GameState } from '../src/core/state';
+import { newAnimal, newThing, type GameState } from '../src/core/state';
 import { MILL, OVEN, SEASON_SECONDS as S } from '../src/data/balance';
 import { sv } from '../src/data/sv';
 import { decode } from '../src/save/store';
 import { Crew } from '../src/view/farmer';
 import { whyText } from '../src/ui/sign';
+import { settled } from './helpers';
 
 function farm(stock: Record<string, number> = {}) {
-  const g: GameState = Object.assign(newGame(), { time: 5 * S, flags: { sown: true }, made: { wheat: 999, flour: 100, bread: 99, carrot: 9, apple: 9, milk: 9 }, stock });
+  const g: GameState = Object.assign(settled(), { time: 5 * S, flags: { sown: true }, made: { wheat: 999, flour: 100, bread: 99, carrot: 9, apple: 9, milk: 9 }, stock });
   const mill = newThing(90, 'mill', 24, 10), oven = newThing(91, 'bakery', 24, 14), stall = newThing(92, 'stall', 24, 18);
   g.things.push(mill, oven, stall, newThing(93, 'barn', 5, 15));
   return { g, mill, oven, stall };

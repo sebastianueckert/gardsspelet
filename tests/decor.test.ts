@@ -4,14 +4,14 @@ import { entries, news } from '../src/core/catalogue';
 import { findPath, hasLand, placeProblem, suggestSpot, thingAt, workSpots } from '../src/core/grid';
 import { actionsAt, hasSign } from '../src/core/actions';
 import { buy, inSeason, jobAt, move, price, shopStatus, specialDays, tick, type GameEvent } from '../src/core/rules';
-import { newGame, newThing, type GameState, type Thing } from '../src/core/state';
+import { newThing, type GameState, type Thing } from '../src/core/state';
 import { BUILDINGS, DECOR, DECOR_LAND, MARKETS, SEASON_SECONDS, SHOP, isFestive, onRoad } from '../src/data/balance';
 import { sv } from '../src/data/sv';
 import { decode } from '../src/save/store';
-import { calm } from './helpers';
+import { calm, settled } from './helpers';
 
 const YEAR = 4 * SEASON_SECONDS, MIDSUMMER = 405, CHRISTMAS = 960;
-const rich = (time = 0) => Object.assign(newGame(), { coins: 1e6, time });
+const rich = (time = 0) => Object.assign(settled(), { coins: 1e6, time });
 const FAR = { x: 24, y: 17 };
 /** Lets the time run until then, in steps as long as a slow picture. */
 function until(g: GameState, time: number): GameEvent[] {
@@ -116,7 +116,7 @@ describe('festive things', () => {
   });
 
   it('keeps the snowman all winter and the tree at Christmas', () => {
-    const at = (time: number) => Object.assign(newGame(), { time });
+    const at = (time: number) => Object.assign(settled(), { time });
     expect([905, CHRISTMAS, 1190, 1210].map((t) => inSeason(at(t), 'snowman'))).toEqual([true, true, true, false]);
     expect([905, CHRISTMAS, 1190].map((t) => inSeason(at(t), 'christmastree'))).toEqual([false, true, false]);
   });

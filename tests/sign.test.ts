@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { actionsAt, suggested } from '../src/core/actions';
 import { SignRows, type View } from '../src/core/sign';
-import { newGame, newThing, type GameState } from '../src/core/state';
+import { newThing, type GameState } from '../src/core/state';
+import { settled } from './helpers';
 
 function farm() {
-  const g: GameState = Object.assign(newGame(), { time: 300, coins: 50, flags: { sown: true }, made: { wheat: 60, bread: 99, carrot: 9, apple: 9 }, stock: { flour: 40, egg: 12, carrot: 12, wheat: 90 } });
+  const g: GameState = Object.assign(settled(), { time: 300, coins: 50, flags: { sown: true }, made: { wheat: 60, bread: 99, carrot: 9, apple: 9 }, stock: { flour: 40, egg: 12, carrot: 12, wheat: 90 } });
   const t = newThing(91, 'bakery', 24, 14);
   g.things.push(t);
   Object.assign(t.oven!, { choice: 'carrotcake', kind: 'carrotcake' });

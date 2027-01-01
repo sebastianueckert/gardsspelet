@@ -7,6 +7,12 @@
 
 export const SEASONS = ['spring', 'summer', 'autumn', 'winter'] as const;
 export type Season = (typeof SEASONS)[number];
+/**
+ * How fast the clock of the farm goes: 1 second for the girls is this much on the farm. Every time in this file is farm time,
+ * so a season of 300 takes 375 seconds and a year 25 minutes. The girls, their animals and the music move as fast as ever.
+ * To make the whole game calmer or quicker, change only this number: prices and times keep their balance, and so do the saves.
+ */
+export const CLOCK = 0.8;
 export const SEASON_SECONDS = 300;
 
 /**
@@ -132,7 +138,7 @@ export const FEEDER = 'feeder';
 /** "Allt" at the market leaves wheat for sowing every field, but not more than this share of the storage. */
 export const SEED_KEPT = 0.25;
 /** The very first sowing ripens faster, so the game starts moving at once. */
-export const FIRST_CROP_SECONDS = 10;
+export const FIRST_CROP_SECONDS = 8;
 /** A field that would be ready this many seconds before or after another one is ready together with it, for fewer rounds. */
 export const FIELD_JOIN = 15;
 /** Watering takes away this share of the time that is left. */
@@ -332,12 +338,13 @@ export interface HouseStep {
   seconds: number;
 }
 /**
- * Houses that can be improved. The first step is the house as it is bought, with the size from BUILDINGS.
+ * Houses that can be improved. The first step is the house as it is bought, with the size from BUILDINGS. Its cost is in SHOP,
+ * and with `seconds` the girls see it being built.
  * A step may never have less room or be smaller than the one before. Pictures are called `henhouse`, `henhouse.2`, `henhouse.3`.
  */
 export const HOUSES: Record<string, HouseStep[]> = {
   henhouse: [
-    { w: 3, h: 2, room: 4, cost: 0, needs: {}, seconds: 0 },
+    { w: 3, h: 2, room: 4, cost: 0, needs: {}, seconds: 8 },
     { w: 5, h: 2, room: 7, cost: 150, needs: { egg: 10 }, seconds: 20 },
     { w: 6, h: 3, room: 10, cost: 500, needs: { egg: 60 }, seconds: 40 },
   ],
@@ -470,6 +477,8 @@ export const SHOP: Record<string, ShopItem> = {
   cock: { section: 'animals', cost: 80, fromSeason: 1, needs: { egg: 10 }, gives: { kind: 'animal', id: 'cock' }, icon: 'cock.idle' },
   carrots: { section: 'fields', cost: 80, fromSeason: 1, needs: { wheat: 30 }, gives: { kind: 'upgrade' }, icon: 'icon.carrot' },
   flowers: { section: 'fields', cost: 120, fromSeason: 1, needs: { egg: 5 }, gives: { kind: 'upgrade' }, icon: 'icon.flower' },
+  // The first thing the girls build. START has enough coins for it, a hen and a little more.
+  henhouse: { section: 'houses', cost: 100, fromSeason: 0, needs: {}, gives: { kind: 'building', id: 'henhouse' }, icon: 'henhouse' },
   barn: { section: 'houses', cost: 250, fromSeason: 2, needs: { carrot: 10 }, gives: { kind: 'building', id: 'barn' }, icon: 'barn' },
   stall: { section: 'houses', cost: 350, fromSeason: 3, needs: { egg: 25 }, gives: { kind: 'building', id: 'stall' }, icon: 'stall' },
   mill: { section: 'houses', cost: 800, fromSeason: 4, needs: { wheat: 200 }, gives: { kind: 'building', id: 'mill' }, icon: 'mill' },
@@ -525,12 +534,15 @@ export const onPath = (x: number, y: number) => x >= 13 && x <= 18 && y >= 7;
 /** Where the horse is harnessed and pulls the cart down to the village. Decorations may not stand there. */
 export const onRoad = (x: number, y: number) => (x >= 14 && x <= 16 && y >= 15 && y <= 17) || (x >= 16 && x <= 18 && y >= 17);
 
+/** Where the henhouse is suggested on a new farm: left of the farmhouse, with room for the hens in front of it. */
+export const HENHOUSE_AT = { x: 6, y: 9 };
+
 export const START = {
-  coins: 0,
+  /** Enough for the henhouse (100) and the first hen (50), and 50 for another hen or towards a field. */
+  coins: 200,
   farmers: [{ x: 15, y: 10, look: 'a' }, { x: 17, y: 11, look: 'b' }],
   things: [
     { kind: 'house', x: 11, y: 5 },
-    { kind: 'henhouse', x: 6, y: 9 },
     { kind: 'cart', x: 17, y: 16 },
     { kind: 'flagpole', x: 18, y: 8 },
     { kind: 'appletree', x: 8, y: 7 },
@@ -541,6 +553,5 @@ export const START = {
     { kind: 'plot', x: 22, y: 11 },
     { kind: 'plot', x: 20, y: 13 },
     { kind: 'plot', x: 22, y: 13 },
-    { kind: 'trough', x: 9, y: 11 },
   ],
 };

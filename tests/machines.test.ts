@@ -2,16 +2,16 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { actionsAt, suggested } from '../src/core/actions';
 import { buy, chooseNext, kept, oneRound, seedReserve, shopStatus, tick, troughCalls, troughOf, workPlot, type GameEvent } from '../src/core/rules';
-import { newAnimal, newGame, newThing, type GameState, type Thing } from '../src/core/state';
+import { newAnimal, newThing, type GameState, type Thing } from '../src/core/state';
 import { CROPS, FEED_ROUNDS, HARVESTER, SEASON_SECONDS as S, SHOP, STORAGE_BASE } from '../src/data/balance';
 import { sv } from '../src/data/sv';
 import { Harvester } from '../src/view/harvester';
-import { calm } from './helpers';
+import { calm, settled } from './helpers';
 
 const crop = (kind: string, left: number) => ({ kind, left, total: CROPS[kind].seconds, watered: false });
 /** A farm in the summer of its third year with both machines and four fields of wheat. */
 function farm(o: Partial<GameState> = {}, left = 0): GameState {
-  const g = Object.assign(newGame(), { time: 9 * S, coins: 500, stock: { wheat: 30 }, made: { wheat: 900, egg: 200 }, bought: { seeddrill: 1, carrots: 1, flowers: 1, harvester: 1, feeder: 1 } }, o);
+  const g = Object.assign(settled(), { time: 9 * S, coins: 500, stock: { wheat: 30 }, made: { wheat: 900, egg: 200 }, bought: { seeddrill: 1, carrots: 1, flowers: 1, harvester: 1, feeder: 1 } }, o);
   g.flags.sown = true;
   for (const t of plots(g)) t.crop = crop('wheat', left);
   return g;

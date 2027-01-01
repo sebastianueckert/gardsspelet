@@ -1,18 +1,18 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { newGame, type Animal, type GameState } from '../src/core/state';
+import { type Animal, type GameState } from '../src/core/state';
 import { buy, calendar, feedNeeded, fieldsRest, foldCalls, freePlaces, hearts, houseStep, improve, isShorn, living, mangerFill, mangerNeed, mealsLeft, pet, seedReserve, sellAnimal, shear, shearable, shopStatus, tick, toFetch, winterFeed, workFold, workHome, workMill, type GameEvent } from '../src/core/rules';
 import { actionsAt, hasSign } from '../src/core/actions';
 import { growSpot, suggestSpot } from '../src/core/grid';
 import { ANIMALS, BROOD, GRAZING, HOUSES, LAMBS, LAMB_COLOURS, LAMB_MIX, SEASON_SECONDS, SHEEP_COLOURS, TRUST_PER_HEART } from '../src/data/balance';
 import { sv } from '../src/data/sv';
 import { decode, encode } from '../src/save/store';
-import { calm, deeds } from './helpers';
+import { calm, deeds, settled } from './helpers';
 
 const { seconds, yield: YIELD } = ANIMALS.sheep;
 /** A farm in the given season, counted from the first spring. The trough is not needed: there are no hens. */
 function farm(sheep: number, { season = 5, ram = false, level = 1 } = {}): GameState {
-  const g = Object.assign(newGame(), { coins: 99999, time: SEASON_SECONDS * season, made: { wheat: 999, egg: 999, wool: 999 }, stock: { wheat: 60 } });
+  const g = Object.assign(settled(), { coins: 99999, time: SEASON_SECONDS * season, made: { wheat: 999, egg: 999, wool: 999 }, stock: { wheat: 60 } });
   g.animals = [];
   buy(g, 'sheepfold', suggestSpot(g, 'sheepfold', { x: 24, y: 16 }));
   const t = fold(g);
@@ -27,7 +27,7 @@ const flock = (g: GameState) => g.animals.filter((a) => a.kind === 'sheep');
 
 describe('the sheepfold', () => {
   it('comes before the sheep, and has places for more of them with every step', () => {
-    const g = Object.assign(newGame(), { coins: 9999, time: SEASON_SECONDS * 5, made: { wheat: 99, egg: 100 } });
+    const g = Object.assign(settled(), { coins: 9999, time: SEASON_SECONDS * 5, made: { wheat: 99, egg: 100 } });
     expect(shopStatus(g, 'sheep')).toBe('locked');
     expect(shopStatus(g, 'ram')).toBe('locked');
     expect(buy(g, 'sheep')).toBeNull();

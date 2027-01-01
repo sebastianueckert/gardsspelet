@@ -2,10 +2,11 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { BIRDSONG, SOUNDS, type SoundName } from '../src/data/sounds';
 import { SEASON_SECONDS } from '../src/data/balance';
-import { newAnimal, newGame, type GameState } from '../src/core/state';
+import { newAnimal, type GameState } from '../src/core/state';
 import { FarmSounds, type Stage } from '../src/sound/farm';
 import { Player, type PlayOptions } from '../src/sound/player';
 import { Crew } from '../src/view/farmer';
+import { settled } from './helpers';
 
 const files = readdirSync('public/sounds').filter((f) => f.endsWith('.mp3')).map((f) => f.slice(0, -4));
 const wanted = Object.entries(SOUNDS).flatMap(([name, s]) => Array.from({ length: s.count }, (_, i) => `${name}.${i + 1}`));
@@ -22,7 +23,7 @@ describe('the sound files', () => {
 });
 
 function farm(change: (g: GameState) => void = () => {}, ready = true) {
-  const g = newGame(); change(g);
+  const g = settled(); change(g);
   const heard: { name: SoundName; o: PlayOptions; at: number }[] = [];
   const crew = new Crew(g, () => null, () => {}, () => {}, () => 0.5);
   let time = 0;

@@ -1,17 +1,17 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { newGame, type GameState, type Thing } from '../src/core/state';
+import { type GameState, type Thing } from '../src/core/state';
 import { buy, chooseGood, grantWish, houseStatus, improve, jobAt, loadValue, price, stallCalls, stallJob, stallPrice, tick, wishReady, workAt } from '../src/core/rules';
 import { findPath, growSpot, workSpots } from '../src/core/grid';
 import { GOODS, HOUSES, SALES, STALL_CALLS, WISHES } from '../src/data/balance';
 import { decode } from '../src/save/store';
 import { sv } from '../src/data/sv';
 import { Neighbours } from '../src/view/neighbours';
-import { deeds } from './helpers';
+import { deeds, settled } from './helpers';
 
 /** Never wishes: that needs a number under WISHES.chance. */
 const calm = () => 0.5;
-const rich = (season = 4): GameState => Object.assign(newGame(), { coins: 99999, time: season * 300, made: { wheat: 999, egg: 999, carrot: 999, flower: 999 }, stock: { wheat: 100, egg: 100, carrot: 100, flower: 100 } });
+const rich = (season = 4): GameState => Object.assign(settled(), { coins: 99999, time: season * 300, made: { wheat: 999, egg: 999, carrot: 999, flower: 999 }, stock: { wheat: 100, egg: 100, carrot: 100, flower: 100 } });
 const open = (g: GameState, ...goods: string[]) => {
   const t = buy(g, 'stall', { x: 22, y: 17 }) as Thing;
   for (const k of goods) expect(chooseGood(t, k)).toBe(true);

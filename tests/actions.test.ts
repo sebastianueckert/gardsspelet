@@ -1,12 +1,12 @@
 import { describe, expect, it, test } from 'vitest';
 import { actionsAt, hasSign, suggested, type Action } from '../src/core/actions';
 import { capacity, workAt } from '../src/core/rules';
-import { newAnimal, newGame, newThing, type GameState, type Thing } from '../src/core/state';
-import { START } from '../src/data/balance';
+import { newAnimal, newThing, type GameState, type Thing } from '../src/core/state';
 import { sv } from '../src/data/sv';
 import { signSpot } from '../src/ui/sign';
+import { settled } from './helpers';
 
-const farm = (more: Partial<GameState> = {}) => Object.assign(newGame(), { time: 300, flags: { sown: true }, made: { wheat: 60 }, ...more });
+const farm = (more: Partial<GameState> = {}) => Object.assign(settled(), { time: 300, flags: { sown: true }, made: { wheat: 60 }, ...more });
 const at = (g: GameState, kind: string) => g.things.find((t) => t.kind === kind)!;
 const short = (all: Action[]) => all.map((a) => [a.id, a.good, a.no].filter(Boolean).join(' '));
 const hens = (g: GameState, n: number) => { for (let i = 0; i < n; i++) g.animals.push(newAnimal(g.nextId++, 'hen', 'white')); };
@@ -21,7 +21,7 @@ describe('a field', () => {
     expect(suggested(all, 'flower')?.good).toBe('wheat');
   });
   it('can always be sown on a new farm', () => {
-    const g = newGame();
+    const g = settled();
     expect(short(actionsAt(g, at(g, 'plot')))).toEqual(['sow wheat']);
   });
   it('offers water while it grows, and says why it can not be harvested', () => {
@@ -124,7 +124,7 @@ it('the mill offers its flour and to grind more, and says why not', () => {
 });
 
 it('everything a girl can be sent to has a sign, and every reason has a text', () => {
-  const kinds = START.things.map((t) => t.kind).filter((kind) => hasSign(newThing(1, kind, 0, 0)));
+  const kinds = settled().things.map((t) => t.kind).filter((kind) => hasSign(newThing(1, kind, 0, 0)));
   expect([...new Set(kinds)].sort()).toEqual(['appletree', 'henhouse', 'plot', 'trough']);
   for (const text of Object.values(sv.sign.why)) expect(text.length).toBeLessThan(22);
 });

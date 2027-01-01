@@ -1,13 +1,14 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { newGame, newThing, type GameState, type Thing } from '../src/core/state';
+import { newThing, type GameState, type Thing } from '../src/core/state';
 import { actionsAt, suggested, type Action } from '../src/core/actions';
 import { buy, chooseRecipe, jobAt, ovenCalls, ovenFill, price, recipes, room, shopStatus, tick, workAt, workOven } from '../src/core/rules';
 import { GOODS, MARKETS, OVEN, RECIPES, SALES, SEASON_SECONDS as S } from '../src/data/balance';
 import { sv } from '../src/data/sv';
 import { decode } from '../src/save/store';
+import { settled } from './helpers';
 
-const farm = (time = 5 * S): GameState => Object.assign(newGame(), { time, coins: 5000, flags: { sown: true }, made: { wheat: 999, flour: 100 } });
+const farm = (time = 5 * S): GameState => Object.assign(settled(), { time, coins: 5000, flags: { sown: true }, made: { wheat: 999, flour: 100 } });
 const build = (g: GameState) => { const t = buy(g, 'bakery', { x: 24, y: 17 }) as Thing; g.things.push(newThing(98, 'barn', 5, 15)); return t; };
 const run = (g: GameState, seconds: number) => { for (let i = 0; i < seconds * 4; i++) tick(g, 0.25, () => 0.5); };
 const short = (all: Action[]) => all.map((a) => [a.id, a.good, a.amount, a.no].filter((v) => v !== undefined).join(' '));

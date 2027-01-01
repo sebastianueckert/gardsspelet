@@ -1,14 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { newGame, type GameState } from '../src/core/state';
+import { type GameState } from '../src/core/state';
 import { move, sell, tick, type GameEvent } from '../src/core/rules';
 import { thingAt } from '../src/core/grid';
 import { CART_SECONDS } from '../src/data/balance';
 import { Crew } from '../src/view/farmer';
+import { settled } from './helpers';
 
 const DT = 1 / 30;
 /** The same numbers every time. */
 const dice = (n: number, seed = n * 7654321) => () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-function farm(seed = 1, g = newGame()) {
+function farm(seed = 1, g = settled()) {
   const events: GameEvent[] = [], crew = new Crew(g, () => null, (e) => events.push(...e), () => { throw new Error('no way'); }, dice(seed));
   const run = (seconds: number, each?: () => void, loading = false) => { for (let t = 0; t < seconds; t += DT) { tick(g, DT); crew.update(DT, loading); each?.(); } };
   return { g, crew, events, run, plots: g.things.filter((t) => t.kind === 'plot') };
@@ -62,7 +63,7 @@ describe('the two girls', () => {
     for (const s of ['awalk', 'bwalk', 'aidle', 'bidle', 'apet', 'bpet']) expect([...seen]).toContain(s);
   });
   it('start apart when an old farm has both on one square', () => {
-    const g = newGame(); Object.assign(g.farmers[1], { x: g.farmers[0].x, y: g.farmers[0].y });
+    const g = settled(); Object.assign(g.farmers[1], { x: g.farmers[0].x, y: g.farmers[0].y });
     const { crew, run } = farm(2, g);
     run(8);
     expect(at(crew.girls[0])).not.toEqual(at(crew.girls[1]));
@@ -111,7 +112,7 @@ describe('the driver', () => {
     expect(crew.driver).toBe(near[0]);
   });
   it('sits on the cart at once when the game was closed during the trip', () => {
-    const g = newGame(); sold(g); g.cart!.left = 3;
+    const g = settled(); sold(g); g.cart!.left = 3;
     const { crew, run } = farm(1, g);
     run(DT); expect(crew.aboard).toBe(true);
     run(4); expect(crew.driver).toBeNull();

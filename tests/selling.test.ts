@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { newGame, type Animal, type GameState } from '../src/core/state';
+import { type Animal, type GameState } from '../src/core/state';
 import { animalPrice, buy, hearts, letSit, living, room, sale, sellAnimal, shopStatus, tick, workHome } from '../src/core/rules';
 import { ANIMALS, ANIMAL_PRICES, BROOD, COMPANIONS, MAX_TRUST, SEASON_SECONDS, SHOP, TRUST_PER_HEART, WORLD } from '../src/data/balance';
 import { decode, encode } from '../src/save/store';
-import { calm, care } from './helpers';
+import { calm, care, settled } from './helpers';
 import { Neighbours } from '../src/view/neighbours';
 
 const home = (g: GameState) => g.things.find((t) => t.kind === 'henhouse')!;
 function farm(hens: number, cock = false): GameState {
-  const g = Object.assign(newGame(), { coins: 9999, time: SEASON_SECONDS * 4, made: { wheat: 99, egg: 99 }, stock: { wheat: 40 } });
+  const g = Object.assign(settled(), { coins: 9999, time: SEASON_SECONDS * 4, made: { wheat: 99, egg: 99 }, stock: { wheat: 40 } });
   for (let i = 0; i < hens; i++) buy(g, 'hen');
   if (cock) buy(g, 'cock');
   return g;

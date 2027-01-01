@@ -1,13 +1,14 @@
 import { expect, it } from 'vitest';
-import { newAnimal, newGame, newThing } from '../src/core/state';
+import { newAnimal, newThing } from '../src/core/state';
 import { capacity, chooseGood, grantWish, sell, sellAnimal, stockNote, tick, workAt, type GameEvent } from '../src/core/rules';
 import { GOODS, GOODS_IN_ORDER, GROUPS } from '../src/data/balance';
 import { sv } from '../src/data/sv';
+import { settled } from './helpers';
 
 it('tells the screen about every change of the stock', () => {
   let seed = 7;
   const dice = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  const g = newGame(), seen: Record<string, number> = {}, from = new Set<string>();
+  const g = settled(), seen: Record<string, number> = {}, from = new Set<string>();
   const hear = (ev: GameEvent[] | null) => {
     for (const e of ev ?? []) if (e.type === 'stock') {
       seen[e.good] = (seen[e.good] ?? 0) + e.amount;
@@ -32,7 +33,7 @@ it('tells the screen about every change of the stock', () => {
 });
 
 it('knows when there is hardly any room and when there is too little', () => {
-  const g = newGame(), plots = g.things.filter((t) => t.kind === 'plot');
+  const g = settled(), plots = g.things.filter((t) => t.kind === 'plot');
   for (const p of plots) p.crop = { kind: 'wheat', left: 5, total: 50, watered: false };
   expect(stockNote(g, 'wheat')).toBeNull();
   plots[0].crop = plots[1].crop = null;

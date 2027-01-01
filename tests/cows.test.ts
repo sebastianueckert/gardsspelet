@@ -1,18 +1,18 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { newGame, newThing, type GameState } from '../src/core/state';
+import { newThing, type GameState } from '../src/core/state';
 import { buy, calendar, foldCalls, freePlaces, growth, improve, isShorn, jobAt, mangerNeed, recipes, sellAnimal, shear, shearable, shopStatus, tick, workFold, type GameEvent } from '../src/core/rules';
 import { actionsAt, hasSign } from '../src/core/actions';
 import { growSpot, suggestSpot } from '../src/core/grid';
 import { ANIMALS, BROOD, CALF_COLOURS, CALF_MIX, CALVES, COW_COLOURS, GRAZING, HAND_MILK, HOUSES, MILKER, SEASON_SECONDS as S, SHOP, TRUST_PER_HEART } from '../src/data/balance';
 import { sv } from '../src/data/sv';
 import { decode, encode } from '../src/save/store';
-import { calm, deeds } from './helpers';
+import { calm, deeds, settled } from './helpers';
 
 const { seconds, yield: YIELD, feedAmount } = ANIMALS.cow;
 /** A farm in the given season, counted from the first spring, without hens. */
 function farm(cows: number, { season = 9, level = 1 } = {}): GameState {
-  const g = Object.assign(newGame(), { coins: 99999, time: S * season, made: { wheat: 999, egg: 999, milk: 999 }, stock: { wheat: 60 } });
+  const g = Object.assign(settled(), { coins: 99999, time: S * season, made: { wheat: 999, egg: 999, milk: 999 }, stock: { wheat: 60 } });
   buy(g, 'cowshed', suggestSpot(g, 'cowshed', { x: 24, y: 16 }));
   const t = shed(g);
   for (let n = 2; n <= level; n++) { improve(g, t.id, growSpot(g, t, n) ?? suggestSpot(g, 'cowshed', t, t.id, n)); t.building = null; }
@@ -24,7 +24,7 @@ const herd = (g: GameState) => g.animals.filter((a) => a.kind === 'cow');
 const run = (g: GameState, time: number): GameEvent[] => { const ev: GameEvent[] = []; for (let i = 0; i < time; i++) ev.push(...tick(g, 1, calm)); return ev; };
 
 it('the cowshed comes in the third year, before the cows, and has room for more with every step', () => {
-  const g = Object.assign(newGame(), { coins: 9999, time: S * 7, made: { wheat: 999 } });
+  const g = Object.assign(settled(), { coins: 9999, time: S * 7, made: { wheat: 999 } });
   expect(shopStatus(g, 'cowshed')).toBe('later');
   g.time = S * 8;
   expect(shopStatus(g, 'cow')).toBe('locked');
