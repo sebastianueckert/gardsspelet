@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { type GameState } from '../src/core/state';
-import { move, sell, tick, type GameEvent } from '../src/core/rules';
-import { thingAt } from '../src/core/grid';
-import { CART_SECONDS } from '../src/data/balance';
+import { buy, move, sell, tick, type GameEvent } from '../src/core/rules';
+import { suggestSpot, thingAt } from '../src/core/grid';
+import { CART_SECONDS, CLOCK, CROPS } from '../src/data/balance';
 import { Crew } from '../src/view/farmer';
 import { settled, withPets } from './helpers';
 
@@ -78,6 +78,36 @@ describe('the two girls', () => {
   });
 });
 
+describe('calm movements', () => {
+  it('she walks at a pace one can follow, and every job can be seen', () => {
+    const { crew, plots, run } = farm();
+    const q = (crew.send(plots[0].id), crew.girls.find((g) => g.task)!);
+    let was = { x: q.x, y: q.y }, fastest = 0, worked = 0;
+    const shown: number[] = [];
+    run(8, () => {
+      fastest = Math.max(fastest, Math.hypot(q.x - was.x, q.y - was.y) / DT); was = { x: q.x, y: q.y };
+      if (q.progress !== null) { worked += DT; shown.push(q.progress); }
+    });
+    expect(fastest).toBeLessThan(5);
+    expect(worked).toBeGreaterThan(0.6);
+    // The picture goes from the first to the last one.
+    expect(shown[0]).toBeLessThan(0.1); expect(shown[shown.length - 1]).toBeGreaterThan(0.9);
+    expect(shown).toEqual([...shown].sort((a, b) => a - b));
+  });
+  it('a big farm still keeps up: 28 fields are harvested with one stroke before wheat could be ripe again', () => {
+    const g = settled(); g.coins = 1e6; g.stock.wheat = 50; g.stock.carrot = 0;
+    while (g.things.filter((t) => t.kind === 'plot').length < 28) buy(g, 'plot', suggestSpot(g, 'plot', { x: 22, y: 13 }));
+    const { crew, run, events } = farm(1, g);
+    const stroke = () => { let task = null; for (const p of g.things.filter((t) => t.kind === 'plot').sort((a, b) => a.y - b.y || a.x - b.x)) task = crew.send(p.id, task); };
+    const finish = () => { let n = 0; while (crew.ids.length && n < 200) { run(DT); /* Room for everything. */ g.stock.wheat = Math.min(40, g.stock.wheat ?? 0); n += DT; } return n; };
+    stroke(); finish();
+    for (const p of g.things) if (p.crop) p.crop.left = 0;
+    stroke();
+    expect(finish()).toBeLessThan(CROPS.wheat.seconds / CLOCK);
+    expect(events.filter((e) => e.type === 'gain')).toHaveLength(28);
+  });
+});
+
 describe('the driver', () => {
   const sold = (g: GameState) => { g.stock.wheat = 4; sell(g, { wheat: 4 }); };
   it('is a girl who is free, and the other one goes on working', () => {
@@ -89,8 +119,9 @@ describe('the driver', () => {
       expect(crew.driver).not.toBe(busy);
       run(1); expect(crew.aboard).toBe(true);
       for (const p of plots.slice(1)) crew.send(p.id);
-      run(3.5); expect(crew.driver).not.toBeNull(); expect(plots.every((p) => p.crop)).toBe(true);
+      run(3.5); expect(crew.driver).not.toBeNull();
       run(2); expect(crew.driver).toBeNull(); expect(crew.aboard).toBe(false); expect(g.earned).toBe(8);
+      run(3); expect(plots.every((p) => p.crop)).toBe(true);
     }
   });
   it('leaves her work to the other one when both are busy, and selling takes no longer', () => {
@@ -102,6 +133,7 @@ describe('the driver', () => {
     run(CART_SECONDS - 0.9);
     expect(g.earned).toBe(8);
     expect(crew.driver).toBeNull();
+    run(3);
     expect(plots.every((p) => p.crop)).toBe(true);
   });
   it('waits by the cart while the market is open', () => {
