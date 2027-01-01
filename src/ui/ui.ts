@@ -683,7 +683,7 @@ export class UI {
     const bar = (text: string, part: number) => h('div', { class: 'news' }, h('p', {}, text), h('span', { class: 'bar' }, h('i', { style: `width:${Math.round(part * 100)}%` })));
     if (a.brood) return bar(sv.sitting(a.brood.eggs), 1 - a.brood.left / BROOD.seconds);
     if (a.grow !== null) return bar(young!.growing, 1 - a.grow / BROOD.growing);
-    if (!ANIMALS[a.kind].grazes || shearable(this.g, a)) return null;
+    if (!ANIMALS[a.kind]?.grazes || shearable(this.g, a)) return null;
     return ANIMALS[a.kind].keepsIn === calendar(this.g).season ? h('p', { class: 'dim' }, sv.shear.warm) : bar(a.kind === 'cow' ? sv.milking.wait : sv.shear.wait, 1 - a.left! / ANIMALS[a.kind].seconds);
   }
 

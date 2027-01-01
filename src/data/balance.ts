@@ -158,8 +158,12 @@ export const ANIMALS: Record<string, AnimalKind> = {
   // Milked all together in one visit, also in winter.
   cow: { seconds: 200, good: 'milk', yield: 6, feed: 'wheat', feedAmount: 4, home: 'cowshed', grazes: true },
 };
-/** Animals that make no goods and need no feed, and where they live. They take no place there. */
-export const COMPANIONS: Record<string, { home: string }> = { cock: { home: 'henhouse' }, ram: { home: 'sheepfold' } };
+/**
+ * Animals that make no goods and need no feed, and where they live. They take no place there. A pet has the whole yard for
+ * a home and likes to be stroked. It gives no work: it is never poorly and never asks for anything, see `Pet` in farmer.ts.
+ */
+export const COMPANIONS: Record<string, { home?: string; pet?: true }> = { cock: { home: 'henhouse' }, ram: { home: 'sheepfold' }, cat: { pet: true }, dog: { pet: true } };
+export const isPet = (kind: string) => !!COMPANIONS[kind]?.pet;
 export const homeOf = (kind: string): string | undefined => ANIMALS[kind]?.home ?? COMPANIONS[kind]?.home;
 /**
  * The trough beside the henhouse. The hens eat from it by themselves whenever they start on their next eggs. It holds
@@ -256,7 +260,7 @@ export const SHEAR_CALLS = 0.5;
  * What the neighbour pays for a grown animal, one price for each heart. Always less than a new one costs in SHOP, so
  * buying and selling is no way to earn coins. Animals without hearts have one price.
  */
-export const ANIMAL_PRICES: Record<string, number[]> = { hen: [30, 34, 38, 42, 46], cock: [60], sheep: [76, 83, 90, 97, 104], ram: [100], cow: [190, 205, 220, 235, 250] };
+export const ANIMAL_PRICES: Record<string, number[]> = { hen: [30, 34, 38, 42, 46], cock: [60], sheep: [76, 83, 90, 97, 104], ram: [100], cat: [100], dog: [170], cow: [190, 205, 220, 235, 250] };
 export const MAX_TRUST = 5;
 /** Trust points needed for each heart. One stroke session or one feeding gives points. */
 export const TRUST_PER_HEART = 10;
@@ -507,6 +511,9 @@ export const SHOP: Record<string, ShopItem> = {
   sheepfold: { section: 'houses', cost: 500, fromSeason: 5, needs: { egg: 100 }, gives: { kind: 'building', id: 'sheepfold' }, icon: 'sheepfold' },
   sheep: { section: 'animals', cost: 120, many: true, fromSeason: 5, needs: {}, gives: { kind: 'animal', id: 'sheep' }, icon: 'sheep.white.idle' },
   ram: { section: 'animals', cost: 150, fromSeason: 5, needs: { wool: 8 }, gives: { kind: 'animal', id: 'ram' }, icon: 'ram.idle' },
+  // Only for company. Farms from before 0.36.0 have the cat already.
+  cat: { section: 'animals', cost: 150, fromSeason: 1, needs: {}, gives: { kind: 'animal', id: 'cat' }, icon: 'cat.sit' },
+  dog: { section: 'animals', cost: 250, fromSeason: 2, needs: {}, gives: { kind: 'animal', id: 'dog' }, icon: 'dog.sit' },
   cowshed: { section: 'houses', cost: 1200, fromSeason: 8, needs: { wheat: 300 }, gives: { kind: 'building', id: 'cowshed' }, icon: 'cowshed' },
   cow: { section: 'animals', cost: 300, many: true, fromSeason: 8, needs: {}, gives: { kind: 'animal', id: 'cow' }, icon: 'cow.rust.idle' },
   sprinkler: { section: 'machines', cost: 700, fromSeason: 5, needs: { wheat: 250 }, gives: { kind: 'upgrade' }, icon: 'sprinkler' },

@@ -53,7 +53,7 @@ describe('bought apple trees', () => {
   });
 
   it('from before they gave apples bear them as well', () => {
-    const g = upgrade({ ...rich(), things: [{ id: 1, kind: 'orchardtree', x: 24, y: 17 }] }, 20) as ReturnType<typeof rich>;
+    const g = upgrade({ ...rich(), things: [{ id: 1, kind: 'orchardtree', x: 24, y: 17 }] }, 21) as ReturnType<typeof rich>;
     expect(g.things[0].picked).toBeNull();
     expect(jobAt(g, g.things[0])).toBe('harvest');
   });

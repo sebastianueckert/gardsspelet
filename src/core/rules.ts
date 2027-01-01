@@ -1,6 +1,6 @@
 import {
   ANIMALS, ANIMAL_PRICES, APPLES, bearsApples, BROOD, CALF_MIX, CALVES, CART_SECONDS, CROPS, DECOR, DRY, FEED_PORTION, FEED_ROUNDS, FEEDER, FIELD_JOIN, FIRST_CROP_SECONDS, FIRST_EGGS, FULL_TRUST_BONUS_EVERY, FULL_WINTER_FROM_YEAR, GOODS, GRAZING, GROWTH, HAND_MILK, ILL, MEDICINE, SPRINKLER, FOX, PESTS, STORM, TROUBLE,
-  HARVEST_EXTRA, HARVESTER, homeOf, HOUSES, INDOOR_WORK, isFestive, KEEP_FEED_ROUNDS, LAMB_MIX, LAMBS, LOOKS, MARKETS, MAX_TRUST, MILKER, MILL, MIX, NEARLY_FULL, NEST_ROUNDS, NEW_FLEECE, OVEN, PET_REST, RECIPES, ROUND_JOIN,
+  HARVEST_EXTRA, HARVESTER, homeOf, HOUSES, INDOOR_WORK, isFestive, isPet, KEEP_FEED_ROUNDS, LAMB_MIX, LAMBS, LOOKS, MARKETS, MAX_TRUST, MILKER, MILL, MIX, NEARLY_FULL, NEST_ROUNDS, NEW_FLEECE, OVEN, PET_REST, RECIPES, ROUND_JOIN,
   SALES, SEASONS, SEASON_SECONDS, SEED_DRILL, SEED_KEPT, SHEAR_CALLS, SHOP, STALL_CALLS, STORAGE_BASE, TRUST_FEED, TRUST_PER_HEART, TRUST_PET, WATER_BONUS, WINTER_PET, WISHES,
   type HouseStep, type Sales, type Season,
 } from '../data/balance';
@@ -795,7 +795,7 @@ function births(g: GameState, dt: number, next: GameState['lambs'], after: numbe
 export function pet(g: GameState, id: number): boolean {
   const a = g.animals.find((x) => x.id === id);
   // The cock will not have it, and the ram only plays.
-  if (!a || !ANIMALS[a.kind] || a.petRest > 0) return false;
+  if (!a || !(ANIMALS[a.kind] || isPet(a.kind)) || a.petRest > 0) return false;
   a.trust += TRUST_PET * (calendar(g).season === 'winter' ? WINTER_PET : 1);
   a.petRest = PET_REST;
   if (a.ill?.cared) a.ill.left *= ILL.stroke;
@@ -823,7 +823,7 @@ export function animalPrice(a: Animal): number {
 export function sellAnimal(g: GameState, id: number): GameEvent[] | null {
   const a = g.animals.find((x) => x.id === id);
   if (!a || sale(g, a) !== 'ok') return null;
-  const ev: GameEvent[] = [], coins = animalPrice(a), thing = g.things.find((t) => t.kind === homeOf(a.kind))?.id ?? 0;
+  const ev: GameEvent[] = [], coins = animalPrice(a), thing = g.things.find((t) => t.kind === (homeOf(a.kind) ?? 'house'))?.id ?? 0;
   if (a.waiting > 0) {
     // Her eggs stay on the farm, also when the storage is full.
     const { good } = ANIMALS[a.kind];
@@ -1052,7 +1052,8 @@ export function shopStatus(g: GameState, item: string): ShopStatus {
   // An animal that has been sold can be bought again.
   if (!many && (gives.kind === 'animal' ? g.animals.some((a) => a.kind === gives.id) : has(g, item))) return 'soldout';
   // A house that is being built for the first time has no places yet.
-  if (gives.kind === 'animal' && !places(g, homeOf(gives.id)!)) return seasonIndex(g) < fromSeason ? 'later' : 'locked';
+  const home = gives.kind === 'animal' && homeOf(gives.id);
+  if (home && !places(g, home)) return seasonIndex(g) < fromSeason ? 'later' : 'locked';
   if (gives.kind === 'animal' && ANIMALS[gives.id] && !freePlaces(g, ANIMALS[gives.id].home)) return 'full';
   if (seasonIndex(g) < fromSeason) return 'later';
   if (Object.entries(needs).some(([k, v]) => (g.made[k] ?? 0) < v) || (after && !has(g, after))) return 'locked';

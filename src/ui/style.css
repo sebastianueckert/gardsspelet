@@ -86,7 +86,7 @@ footer { justify-content: flex-end; margin-top: 8px; font-size: 28px; } footer p
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; } .col { display: flex; flex-direction: column; gap: 10px; }
 .stage { position: relative; background: #8fbd5a; border: 4px solid var(--ink); height: 300px; display: grid; place-items: center; touch-action: none; overflow: hidden; }
 .closeup { height: 240px; max-width: 95%; object-fit: contain; transform-origin: 50% 100%; pointer-events: none; }
-.closeup.ill { filter: saturate(.6) brightness(.96); } .closeup.cock { height: 272px; } .closeup.chick { height: 170px; } .closeup.lamb, .closeup.calf { height: 200px; } .closeup.cow { height: 232px; }
+.closeup.ill { filter: saturate(.6) brightness(.96); } .closeup.cock { height: 272px; } .closeup.chick { height: 170px; } .closeup.lamb, .closeup.calf { height: 200px; } .closeup.cow { height: 232px; } .closeup.cat, .closeup.dog { height: 258px; }
 .milkpail { position: absolute; left: 24%; bottom: 8px; width: 92px; pointer-events: none; } .squirt { position: absolute; width: 6px; height: 22px; background: #fffdf4; border: 2px solid #c3d3de; pointer-events: none; animation: squirt .4s ease-in both; }
 @keyframes squirt { to { opacity: .4; transform: translateY(60px); } }
 .stage > .closeup { grid-area: 1 / 1; position: static; } .shears { align-self: flex-start; }
@@ -146,7 +146,7 @@ input { width: 100%; min-width: 0; border: 4px solid var(--ink); background: #ff
   .tabs { gap: 3px; padding: 0 60px 0 4px; } .tab { padding: 4px 6px; font-size: 15px; } .tab .icon { display: none; }
 }
 @media (max-width: 1000px) { .status { font-size: 18px; } .buttons { gap: 6px; } .buttons .box { padding: 8px 10px 12px; font-size: 17px; min-width: 48px; } .top { gap: 8px; } }
-@media (max-height: 560px) { .stage { height: 200px; } .closeup, .closeup.cock { height: 170px; } .closeup.chick, .closeup.lamb, .closeup.calf { height: 120px; } .milkpail { width: 60px; } }
+@media (max-height: 560px) { .stage { height: 200px; } .closeup, .closeup.cock, .closeup.cat, .closeup.dog { height: 170px; } .closeup.chick, .closeup.lamb, .closeup.calf { height: 120px; } .milkpail { width: 60px; } }
 @media (prefers-reduced-motion: reduce) { .toast, .float, .tuft, .squirt { animation-duration: .01s; } }
 /* Every good, seven in a row: the harvest and the animals first, then the mill and the oven. A line stands between two groups. */
 #ui button.stock { display: grid; grid-template-columns: repeat(7, auto); gap: 2px 0; padding: 2px 2px 7px; min-height: 0; }

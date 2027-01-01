@@ -19,7 +19,7 @@ it('has a section for everything, and only shows sections with something in them
     expect(sv.sections[s]).toHaveLength(3);
   }
   expect(sections(all)).toContain('decor');
-  expect(all.filter((e) => e.section === 'animals').map((e) => e.id)).toEqual(['hen', 'cock', 'sheep', 'ram', 'cow', 'medicine']);
+  expect(all.filter((e) => e.section === 'animals').map((e) => e.id)).toEqual(['hen', 'cock', 'sheep', 'ram', 'cat', 'dog', 'cow', 'medicine']);
 });
 
 it('shows the next step in the place of a house that is bought', () => {

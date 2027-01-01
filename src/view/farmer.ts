@@ -1,7 +1,7 @@
-import { CART_SECONDS } from '../data/balance';
+import { CART_SECONDS, isPet, MAX_TRUST } from '../data/balance';
 import { findPath, isOpen, sizeOf, thingAt, workSpots, type Point } from '../core/grid';
-import { hasDrill, jobAt, workAt, type GameEvent } from '../core/rules';
-import type { FarmerState, GameState, Thing } from '../core/state';
+import { hasDrill, hearts, jobAt, workAt, type GameEvent } from '../core/rules';
+import type { Animal, FarmerState, GameState, Thing } from '../core/state';
 
 const SPEED = 7; // squares per second
 const LONGEST_WALK = 1.8; // seconds, so walking never slows the farm down
@@ -48,6 +48,8 @@ class Walker {
 /** One of the two girls: walks to the things of her task in order and does the work there. */
 export class Girl extends Walker {
   task: Task | null = null;
+  /** The cat or the dog, while her action is `pet`. */
+  strokes: Pet | null = null;
   /** Seconds until she finds herself something else to do. */
   rest = 1;
   private working = 0;
@@ -138,31 +140,94 @@ export class Girl extends Walker {
   }
 }
 
-/** Lives on the farm. Sleeps, sits, looks for a new place, and likes to be stroked. */
-export class Cat extends Walker {
+/** What the hearts of a pet lead to. With every heart up to there she also does what came before. */
+export const RESTS_NEAR_FROM = 2, RUNS_FROM = 3, WALKS_ALONG_FROM = 4;
+/** In squares and seconds: how near a girl has to come, how long a pet walks along (the last is for five hearts), and the rest before she greets again. */
+const SEES = 6, ALONG = 20, ALONG_BEST = 60, GREET_REST = 45, GREETS = 2;
+
+/** The cat or the dog. Sleeps, sits, looks for a new place, and likes to be stroked. Where she is is not saved. */
+export class Pet extends Walker {
   private left = 6;
-  stroked = false;
-  constructor(private crew: Crew) {
+  private think = 0;
+  private rest = 8;
+  private mode: 'free' | 'run' | 'greet' | 'along' = 'free';
+  private girl: Girl | null = null;
+  constructor(private crew: Crew, readonly animal: Animal) {
     super(9, 8);
     this.action = 'sleep';
-    if (!crew.free(this)) { const p = crew.place(); this.x = p.x; this.y = p.y; }
+    if (animal.kind !== 'cat' || !crew.free(this)) { const p = crew.place(); this.x = p.x; this.y = p.y; this.action = 'sit'; }
   }
+  get kind() { return this.animal.kind; }
+  get stroked() { return this.crew.girls.some((q) => q.action === 'pet' && q.strokes === this); }
+
   update(dt: number): void {
+    this.rest -= dt; this.left -= dt; this.think -= dt;
+    const built = !this.path.length && !this.crew.free(this);
+    if (this.stroked && !built) { this.mode = 'free'; this.left = Math.max(this.left, 4); return; }
+    if (this.mode !== 'free' && !built) return this.company(dt);
     if (this.path.length) { if (this.walk(dt)) this.settle(); return; }
-    this.left -= dt;
-    const built = !this.crew.free(this);
-    if (this.stroked && !built) { this.left = Math.max(this.left, 4); return; }
+    if (!built && this.meet()) return;
     if (this.left > 0 && !built) return;
-    const way = this.crew.dice() < 0.4 && !built ? null : findPath(this.crew.g.things, this, [this.crew.place()]);
-    if (way?.length) { this.path = way; this.speed = 1.6; this.action = 'walk'; } else if (built) { const p = this.crew.place(); this.x = p.x; this.y = p.y; } else this.settle();
+    const near = hearts(this.animal) >= RESTS_NEAR_FROM && this.crew.dice() < 0.6 ? this.crew.girls[this.crew.dice() < 0.5 ? 0 : 1].end : undefined;
+    const way = this.crew.dice() < 0.4 && !built ? null : findPath(this.crew.g.things, this, [this.crew.place(near, near && 3.5)]);
+    this.mode = 'free';
+    if (way?.length) this.follow(way, 1.6); else if (built) { const p = this.crew.place(); this.x = p.x; this.y = p.y; } else this.settle();
   }
+  /** The farm changed under her feet. */
+  rethink(): void { if (this.path.length) { this.path = []; this.x = Math.round(this.x); this.y = Math.round(this.y); this.end(); } }
+
+  private follow(way: Point[], speed: number) { this.path = way; this.speed = speed; this.action = speed > 2 && this.kind === 'dog' ? 'run' : 'walk'; }
   private settle() { this.action = this.crew.dice() < 0.5 ? 'sleep' : 'sit'; this.left = 12 + this.crew.dice() * 20; }
+  private end() { this.mode = 'free'; this.girl = null; this.action = 'sit'; this.left = 5 + this.crew.dice() * 8; }
+
+  /** A girl she knows well is near: she runs to her. One pet at a time. */
+  private meet(): boolean {
+    if (this.rest > 0 || hearts(this.animal) < RUNS_FROM || this.crew.pets.some((q) => q.mode !== 'free')) return false;
+    const girl = this.crew.girls.filter((q) => !this.crew.rides(q) && far(q, this) < SEES).sort((a, b) => far(a, this) - far(b, this))[0];
+    if (!girl || !this.goTo(girl, 2.6)) return false;
+    this.girl = girl; this.mode = 'run'; this.left = 7; this.rest = GREET_REST;
+    return true;
+  }
+  /** To a free square beside her. */
+  private goTo(girl: Girl, speed: number): boolean {
+    const x = Math.round(girl.x), y = Math.round(girl.y), goals: Point[] = [];
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+      const p = { x: x + dx, y: y + dy };
+      if ((dx || dy) && this.crew.free(p) && !this.crew.pets.some((q) => q !== this && far(q, p) < 1)) goals.push(p);
+    }
+    const way = goals.length ? findPath(this.crew.g.things, { x: Math.round(this.x), y: Math.round(this.y) }, goals) : null;
+    if (!way) return false;
+    if (way.length) this.follow(way, speed); else this.path = [];
+    return true;
+  }
+  private company(dt: number): void {
+    const girl = this.girl!;
+    if (this.mode === 'greet') {
+      if (this.left > 0) return;
+      if (hearts(this.animal) < WALKS_ALONG_FROM) return this.end();
+      this.mode = 'along'; this.left = hearts(this.animal) === MAX_TRUST ? ALONG_BEST : ALONG;
+    }
+    // She stops on a square of her own, not in the middle of a field.
+    if (this.left <= 0 || this.crew.rides(girl) || far(girl, this) > 12) { if (!this.path.length || this.walk(dt)) this.end(); return; }
+    const aim = this.path[this.path.length - 1] ?? this;
+    if (this.think <= 0 && far(aim, girl) > 2) { this.think = 0.4; this.goTo(girl, this.mode === 'run' || far(girl, this) > 3 ? 2.6 : 1.8); }
+    const there = this.path.length > 0 && this.walk(dt);
+    if (this.path.length || (!there && this.mode === 'along')) return;
+    this.action = 'sit';
+    if (Math.abs(girl.x - this.x) > 0.2) this.facing = girl.x < this.x ? 'left' : 'right';
+    if (this.mode !== 'run' || far(girl, this) > 2.2) return;
+    this.mode = 'greet'; this.left = GREETS;
+    this.crew.greeted(this.animal.id);
+  }
 }
 
 /** The two girls together: who does what. Chance decides between those who are free. */
 export class Crew {
   readonly girls: Girl[];
-  readonly cat: Cat;
+  /** The cat and the dog, if the girls have them. */
+  pets: Pet[] = [];
+  /** A pet has run up to a girl. */
+  greeted: (id: number) => void = () => {};
   private waiting: Task[] = [];
   /** The girl who takes the cart to the village, from "send" until it is back. */
   driver: Girl | null = null;
@@ -172,7 +237,7 @@ export class Crew {
 
   constructor(readonly g: GameState, private seed: (job: Job) => string | null, private emit: (e: GameEvent[]) => void, readonly noWay: () => void, readonly dice: () => number = Math.random) {
     this.girls = g.farmers.map((f) => new Girl(this, f));
-    this.cat = new Cat(this);
+    this.keepPets();
   }
 
   thing(id: number) { return this.g.things.find((t) => t.id === id); }
@@ -226,7 +291,7 @@ export class Crew {
     }
   }
   /** The farm changed under their feet: find the way again. */
-  rethink(): void { for (const q of this.girls) if (q !== this.driver) q.rethink(); }
+  rethink(): void { for (const q of this.girls) if (q !== this.driver) q.rethink(); for (const q of this.pets) q.rethink(); }
 
   /** `loading` means that the market is open and there is something to send. */
   update(dt: number, loading: boolean): void {
@@ -237,9 +302,17 @@ export class Crew {
       q.update(dt);
       if (this.idle(q) && q !== this.helper && !q.path.length && (q.rest -= dt) < 0) this.stroll(q);
     }
-    this.cat.stroked = this.girls.some((q) => q.action === 'pet');
-    this.cat.update(dt);
+    this.keepPets();
+    for (const q of this.pets) q.update(dt);
   }
+  /** One for each pet on the farm, also when one has just been bought or sold. */
+  private keepPets(): void {
+    const all = this.g.animals.filter((a) => isPet(a.kind));
+    this.pets = this.pets.filter((q) => all.includes(q.animal));
+    for (const a of all) if (!this.pets.some((q) => q.animal === a)) this.pets.push(new Pet(this, a));
+  }
+  /** She sits on the cart. */
+  rides(q: Girl) { return q === this.driver && this.aboard; }
 
   private drive(loading: boolean): void {
     const cart = this.g.things.find((t) => t.kind === 'cart');
@@ -281,30 +354,30 @@ export class Crew {
   /** Nothing stands or grows there. */
   free(p: Point) { return isOpen(this.g.things, p) && !thingAt(this.g, Math.round(p.x), Math.round(p.y)); }
   /** Somewhere in the yard, not where the other one is. */
-  place(near?: Point): Point {
+  place(near?: Point, within = 7): Point {
     let best: Point | null = null;
     for (let n = 0; n < 30; n++) {
       const p = { x: YARD.x0 + Math.floor(this.dice() * (YARD.x1 - YARD.x0)), y: YARD.y0 + Math.floor(this.dice() * (YARD.y1 - YARD.y0)) };
-      if (!this.free(p) || [...this.girls, this.cat].some((q) => q && far(q, p) < 1.5)) continue;
-      if (!near || far(near, p) < 7) return p;
+      if (!this.free(p) || [...this.girls, ...this.pets].some((q) => far(q, p) < 1.5)) continue;
+      if (!near || far(near, p) < within) return p;
       best ??= p;
     }
     return best ?? { x: this.g.farmers[0].x, y: this.g.farmers[0].y };
   }
 
-  /** Free time: she strokes the cat, watches the hens or just walks about. */
+  /** Free time: she strokes the cat or the dog, watches the hens or just walks about. */
   private stroll(q: Girl): void {
     const what = this.dice(), slow = (goals: Point[], then: () => void) => q.go(goals, then, Infinity, STROLL);
     q.action = 'idle'; q.rest = 2;
-    const { cat } = this, other = this.girls.find((o) => o !== q)!;
-    if (what < 0.35 && !cat.path.length && !cat.stroked) {
-      const beside = [{ x: cat.x - 1, y: cat.y }, { x: cat.x + 1, y: cat.y }].filter((p) => this.free(p) && far(p, other.end) > 0.5);
+    const pet = this.pick(this.pets), other = this.girls.find((o) => o !== q)!;
+    if (pet && what < 0.35 && !pet.path.length && !pet.stroked) {
+      const beside = [{ x: pet.x - 1, y: pet.y }, { x: pet.x + 1, y: pet.y }].filter((p) => this.free(p) && far(p, other.end) > 0.5);
       if (beside.length && slow(beside, () => {
         // It may have walked away in the meantime.
-        if (cat.path.length || Math.abs(q.at.x - cat.x) !== 1 || q.at.y !== cat.y) return;
-        q.facing = q.at.x < cat.x ? 'right' : 'left';
-        q.x = cat.x + (q.at.x < cat.x ? -0.75 : 0.75);
-        q.action = 'pet'; q.rest = 4 + this.dice() * 3;
+        if (!this.pets.includes(pet) || pet.path.length || Math.abs(q.at.x - pet.x) !== 1 || q.at.y !== pet.y) return;
+        q.facing = q.at.x < pet.x ? 'right' : 'left';
+        q.x = pet.x + (q.at.x < pet.x ? -1 : 1) * (pet.kind === 'dog' ? 0.9 : 0.75);
+        q.action = 'pet'; q.strokes = pet; q.rest = 4 + this.dice() * 3;
       })) return;
     }
     // She sits on the swing for a while. `at` stays in front of it, where she goes on from.
