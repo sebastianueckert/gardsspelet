@@ -408,13 +408,14 @@ export interface Sales {
   pays: number;
 }
 /**
- * The stall sells slowly and well, the cart sells everything at once. One filling lasts for several minutes and the
+ * The stall sells slowly and well, a thing or two at a time, so that the girls can watch the shelves empty little by
+ * little. The cart sells everything at once. One filling lasts for several minutes and the
  * box is never full, so the stall never needs to be looked after in a hurry. tests/pace.test.ts checks this.
  */
 export const SALES: Sales[] = [
-  { kinds: 2, every: 20, takes: [3, 5], pays: 1.5 },
-  { kinds: 3, every: 16, takes: [3, 5], pays: 1.6 },
-  { kinds: 12, every: 12, takes: [4, 6], pays: 1.75 },
+  { kinds: 2, every: 15, takes: [1, 2], pays: 1.5 },
+  { kinds: 3, every: 12, takes: [1, 2], pays: 1.6 },
+  { kinds: 12, every: 8, takes: [1, 2], pays: 1.75 },
 ];
 /** Seconds until the first neighbour comes to a new stall. */
 export const FIRST_NEIGHBOUR = 15;
@@ -423,7 +424,7 @@ export const FIRST_NEIGHBOUR = 15;
  * `chance` is for each neighbour who comes, `pays` a multiple of what the village pays.
  */
 export const WISHES = {
-  chance: 0.08, goods: ['carrot', 'flower', 'egg', 'apple', 'flour', 'bread', 'carrotcake', 'applecake', 'wool', 'milk', 'cinnamonbun'], amount: [6, 10] as [number, number], pays: 2.5,
+  chance: 0.055, goods: ['carrot', 'flower', 'egg', 'apple', 'flour', 'bread', 'carrotcake', 'applecake', 'wool', 'milk', 'cinnamonbun'], amount: [6, 10] as [number, number], pays: 2.5,
   /** Fewer of what is worth much. */
   few: { bread: [3, 6], carrotcake: [2, 3], applecake: [2, 3], cinnamonbun: [3, 5] } as Record<string, [number, number]>,
 };
