@@ -1,6 +1,6 @@
 import { Application, Container, Graphics, Sprite, Texture } from 'pixi.js';
 import { ANIMALS, APPLES, DECOR, GOODS, GRAZING, MILL, OVEN, SPRINKLER, WORLD, homeOf, isWild, onPath } from '../data/balance';
-import { applesReady, foxAt, calendar, has, nibbled, storming, thirsty, withered, foldCalls, grazerOf, hasDrill, hasFeeder, hasMilker, hearts, homeCalls, houseStep, isShorn, mealsLeft, millCalls, oneRound, ovenCalls, roundsLeft, specialDays, stallCalls, troughCalls, troughOf, wishReady } from '../core/rules';
+import { applesReady, foxAt, calendar, has, nibbled, storming, thirsty, withered, foldCalls, grazerOf, hasDrill, hasFeeder, hasMilker, hearts, homeCalls, houseStep, isShorn, mealsLeft, millCalls, oneRound, ovenCalls, roundsLeft, sownNext, specialDays, stallCalls, troughCalls, troughOf, wishReady } from '../core/rules';
 import { inYard, placeProblem, sizeOf, thingAt, type Point } from '../core/grid';
 import type { Animal, GameState, Thing } from '../core/state';
 import { ageOf, animalPicture, decorPicture, pictureOf, shadowOf, type Anim, type Art, type Pic } from './art';
@@ -1002,7 +1002,7 @@ export class Scene {
     if (this.picked !== null) { corners(this.picked); this.marks.fill(0xffd34d); }
     // So one can see what a finger that swipes over the fields is sowing, and what is chosen for after the harvest.
     const chosen = this.g.things.flatMap((t) => (t.crop && t.next && !ids.includes(t.id) && t.id !== this.g.harvester.field ? [{ id: t.id, seed: t.next }] : []));
-    const sown = tasks.flatMap((q) => (q.seed && (q.job === 'sow' || (q.job === 'harvest' && hasDrill(this.g))) ? q.ids.map((id) => ({ id, seed: q.seed })) : [])).concat(chosen);
+    const sown = tasks.flatMap((q) => (q.job === 'sow' || (q.seed && q.job === 'harvest' && hasDrill(this.g)) ? q.ids.map((id) => ({ id, seed: q.seed ?? sownNext(this.crew.thing(id)!) ?? 'wheat' })) : [])).concat(chosen);
     while (this.seedPics.length < sown.length) { const s = new Sprite(); s.anchor.set(0.5); this.world.addChildAt(s, this.world.getChildIndex(this.overlay)); this.seedPics.push(s); }
     this.seedPics.forEach((s, i) => {
       s.visible = i < sown.length;

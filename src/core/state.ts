@@ -16,7 +16,7 @@ export interface Thing {
   } | null;
   /** Only plots: watered in the dry spell that is going on, so what is sown next is not thirsty either. */
   wet?: true;
-  /** Only plots, with the harvester: what the seed drill sows after the next harvest. Missing = the same again. */
+  /** Only plots: what is sown next. On a bare one that is what grew there before, or what a girl is on her way to sow. While something grows, missing = the same again. */
   next?: string;
   /** Only apple trees: the time when they were last picked, null = never. */
   picked?: number | null;
