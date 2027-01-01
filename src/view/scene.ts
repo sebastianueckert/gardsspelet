@@ -35,7 +35,7 @@ const foldIcon = (g: GameState, t: Thing) => { const call = foldCalls(g, t), k =
 const onMeadow = (kind: string) => kind === 'ram' || !!ANIMALS[kind]?.grazes;
 /** The names of the small ones in BODY. */
 const SMALL: Record<string, string> = { hen: 'chick', sheep: 'lamb', cow: 'calf' };
-const WORDS: Record<string, string> = { hen: 'cluck', cow: 'moo', cat: 'meow', dog: 'woof' };
+const WORDS: Record<string, string> = { hen: 'cluck', cow: 'moo', cat: 'meow', dog: 'woof', horse: 'neigh' };
 /** How long the cows jump for joy when they come out in spring, in seconds. */
 const JOY = 9;
 /** Where a finger finds an animal: the middle of its body above its feet, and how far around it. Its head is so high up. */
@@ -125,6 +125,11 @@ export class Scene {
     this.shadows.addChild(this.decor.shadow);
     this.things.addChild(this.decor.body);
     this.outfit = new Outfit(g);
+    this.outfit.greets = (close, left) => {
+      const { x, y } = this.outfit.horse;
+      this.speak({ kind: 'horse', x, y, left }, 4, 46);
+      if (close) this.burst('icon.heart', 1, x, y - 46);
+    };
     this.neighbours = new Neighbours(g);
     this.reynard = new Fox(g);
     this.harvester = new Harvester(g);
@@ -186,7 +191,14 @@ export class Scene {
       const q = Math.min(Math.hypot(h.x - p.x, h.y - up), this.bond.busy(a.id) || isPet(a.kind) ? Math.hypot(h.was.x - p.x, h.was.y - up) : Infinity) / reach;
       if (q < d) { d = q; best = a; }
     }
-    return best;
+    return best ?? (this.onHorse(p) ? this.g.horse : undefined);
+  }
+  /** The horse is large, so what has a job comes first: the cart, a field behind her and the speech bubbles. */
+  private onHorse(p: Point): boolean {
+    const { mode, horse: h } = this.outfit;
+    if ((mode !== 'free' && mode !== 'coming') || ((h.x - p.x) / 36) ** 2 + ((h.y - 24 - p.y) / 30) ** 2 > 1) return false;
+    const t = this.thingAt(p);
+    return !t || (!!DECOR[t.kind] && (t.y + sizeOf(t.kind, t.level).h) * TILE < h.y);
   }
   /** The trough itself or the speech bubble over it. */
   troughAt(p: Point): boolean {
@@ -691,6 +703,7 @@ export class Scene {
     const cart = this.g.things.find((t) => t.kind === 'cart');
     if (!cart || !this.art.has('horse.stand.4')) return;
     const o = this.outfit, { body, shadow, hay, driver, reins } = this.horse;
+    o.girls = this.crew.girls.filter((q) => !this.crew.rides(q)).map((q) => ({ x: (q.x + 0.5) * TILE, y: (q.y + 0.8) * TILE }));
     o.update(dt, parkSpot(cart), this.g.cart?.left ?? null, this.loading, this.crew.aboard);
     const p = o.horse, worn = o.mode === 'ready' || o.mode === 'drive' ? 'horse.pull' : 'horse', h = this.heading(p.a);
     const graze = o.mode === 'free' && o.grazing;
@@ -1100,8 +1113,10 @@ export class Scene {
   /** A small speech bubble at her beak. */
   private says(id: number) {
     const h = this.hens.get(id);
-    if (!h) return;
-    const word = this.art.pic(WORDS[h.kind] ?? 'bleat'), s = new Sprite(word.tex), long = h.kind === 'hen' ? 1 : h.kind === 'cow' ? 3 : h.kind === 'cat' ? 1 : 2, up = this.bodyOf(h).head + 4;
+    if (h) this.speak(h, h.kind === 'hen' ? 1 : h.kind === 'cow' ? 3 : h.kind === 'cat' ? 1 : 2, this.bodyOf(h).head + 4);
+  }
+  private speak(h: { kind: string; x: number; y: number; left: boolean }, long: number, up: number) {
+    const word = this.art.pic(WORDS[h.kind] ?? 'bleat'), s = new Sprite(word.tex);
     // The tip of the bubble is at its left end, so it is moved over when she looks to the left.
     s.pivot.set(word.ax, word.ay);
     this.fly(s, Math.round(h.x + (h.left ? -8 : 7) * long), Math.round(h.y - up), 1.6, 3);

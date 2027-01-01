@@ -88,6 +88,8 @@ export interface GameState {
   nextId: number;
   things: Thing[];
   animals: Animal[];
+  /** The horse that pulls the cart. It has always been there and is never sold, so it is not one of `animals`. */
+  horse: Animal;
   stock: Record<string, number>;
   /** Everything ever produced. Unlocks look at this. */
   made: Record<string, number>;
@@ -133,6 +135,9 @@ export function newAnimal(id: number, kind: string, colour: string): Animal {
   };
 }
 
+/** Things and animals count from 1, so this id is free on every farm. */
+export const HORSE_ID = 0;
+
 export function newGame(): GameState {
   let nextId = 1;
   return {
@@ -140,6 +145,7 @@ export function newGame(): GameState {
     coins: START.coins,
     things: START.things.map((t) => newThing(nextId++, t.kind, t.x, t.y)),
     animals: [],
+    horse: newAnimal(HORSE_ID, 'horse', 'horse'),
     stock: {}, made: {}, bought: {}, earned: 0, seen: [], savingFor: null,
     cart: null,
     farmers: START.farmers.map((f) => ({ ...f })),

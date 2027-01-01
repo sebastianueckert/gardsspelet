@@ -9,7 +9,7 @@ import type { PlayOptions } from './player';
 
 const TILE = 24;
 /** What the larger animals say. */
-const CALLS: Record<string, SoundName> = { sheep: 'baa', cow: 'moo', cat: 'meow', dog: 'woof' };
+const CALLS: Record<string, SoundName> = { sheep: 'baa', cow: 'moo', cat: 'meow', dog: 'woof', horse: 'snort' };
 /** What the sounds need to know about the picture. Places are art pixels. */
 export interface Stage {
   readonly outfit: Outfit;
@@ -44,8 +44,8 @@ export class FarmSounds {
   }
   /** No two cows sound the same, and calves have a lighter voice. */
   private voice(kind: string, young: boolean) { return kind === 'cow' ? (young ? 1.4 : 0.92 + this.dice() * 0.14) : young ? 1.35 : 1; }
-  /** A hen, a sheep or a cow says hello. */
-  cluck(kind: string, x: number, y: number): void { const name = CALLS[kind]; this.at(name ?? 'cluck', x, y, name && { rate: this.voice(kind, false) }); }
+  /** A hen, a sheep, a cow or the horse says hello. */
+  cluck(kind: string, x: number, y: number): void { const name = kind === 'horse' ? 'neigh' : CALLS[kind]; this.at(name ?? 'cluck', x, y, name && { rate: this.voice(kind, false) }); }
   /** The animal that is being stroked, close by. */
   stroked(kind: string, young: boolean): void { const name = CALLS[kind]; if (name) this.out.play(name, { rate: this.voice(kind, young) }); else this.out.play(young ? 'peep' : 'cluck'); }
   /** The horse is asked to go. */

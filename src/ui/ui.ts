@@ -1,5 +1,5 @@
 import { ANIMALS, BROOD, COMPANIONS, DECOR, DRY, GOODS, GOODS_IN_ORDER, GROUPS, homeOf, HOUSES, ILL, isFestive, MARKETS, RARE, SHOP, SEASONS, MAX_TRUST } from '../data/balance';
-import { sv, type AnimalWords } from '../data/sv';
+import { sv, type TameWords } from '../data/sv';
 import { canWish, entries, isNew, isSecret, news, savingFor, sections, type Entry } from '../core/catalogue';
 import { animalPrice, calendar, capacity, clutch, feedNeeded, feedRounds, fieldsRest, hearts, houseStatus, houseStep, kept, lambRoom, living, loadValue, nextColour, places, price, room, sale, salesOf, seedReserve, shearable, specialDays, stallPrice, stockNote, winterFeed, winterRests, wishReady } from '../core/rules';
 import type { Animal, GameState, Thing } from '../core/state';
@@ -479,7 +479,7 @@ export class UI {
   private savingKey = '';
   private wasSaving: Entry | null = null;
 
-  private words(a: Animal): AnimalWords { return sv.animals[a.kind]; }
+  private words(a: Animal): TameWords { return a === this.g.horse ? sv.horse : sv.animals[a.kind]; }
 
   /** An animal from near. The cock and the ram are too proud to be stroked. */
   animal(a: Animal, naming = false) {
@@ -491,7 +491,7 @@ export class UI {
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter') input.blur(); });
     const suggest = h('button', {
       class: 'box', onclick: () => {
-        const used = this.g.animals.map((x) => x.name), free = names.filter((n) => !used.includes(n));
+        const used = [...this.g.animals, this.g.horse].map((x) => x.name), free = names.filter((n) => !used.includes(n));
         input.value = free[Math.floor(Math.random() * free.length)] ?? names[0];
         store();
       },
@@ -582,7 +582,7 @@ export class UI {
     this.open('animal', naming ? words.naming : a.name || noName, h('div', { class: 'two' }, stage,
       h('div', { class: 'col' }, h('div', { class: 'naming' }, input, suggest), heartRow, !ill && does, say, care, cut, ill ? nursing : this.familyNews(a), h('div', { class: 'ends' },
         !(a.broody && clutch(this.g)) && h('button', { class: `box ${ill ? '' : 'green'}`, onclick: () => this.close() }, sv.done),
-        !naming && !ill && a.grow === null && h('button', { class: 'box', onclick: () => this.sellAnimal(a) }, sv.sale.open)))));
+        !naming && !ill && a.grow === null && a !== this.g.horse && h('button', { class: 'box', onclick: () => this.sellAnimal(a) }, sv.sale.open)))));
   }
   private closeClass(a: Animal) { return `closeup ${ageOf(a) === 'chick' ? ({ hen: 'chick', sheep: 'lamb', cow: 'calf' }[a.kind] ?? '') : a.kind}`; }
 
@@ -648,7 +648,7 @@ export class UI {
 
   /** Asks before an animal is sold. A quick tap is not enough for yes, because it can not be undone. */
   private sellAnimal(a: Animal) {
-    const words = sv.sale, own = this.words(a).sale, can = sale(this.g, a), title = words.ask(a.name || own.ask);
+    const words = sv.sale, own = sv.animals[a.kind].sale, can = sale(this.g, a), title = words.ask(a.name || own.ask);
     const pic = this.icon(`${animalPicture(a, true)}.close`, this.closeClass(a));
     const ask = (...body: Child[]) => this.open('sale', title, h('div', { class: 'two' }, h('div', { class: 'stage' }, pic), h('div', { class: 'col' }, ...body)));
     if (can !== 'ok') return ask(h('p', {}, can === 'ill' ? sv.ill.stays : a.brood ? words.eggs : own.family), h('button', { class: 'box green', onclick: () => this.close() }, sv.done));

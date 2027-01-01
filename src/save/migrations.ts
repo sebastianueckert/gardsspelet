@@ -7,7 +7,7 @@ import { newGame, type GameState } from '../core/state';
  *  2. Put a real save of the old version in tests/saves/. Those files are never deleted.
  *  3. Never change a step that has been released.
  */
-export const SAVE_VERSION = 22;
+export const SAVE_VERSION = 23;
 
 type Raw = Record<string, any>;
 export const MIGRATIONS: Record<number, (state: Raw) => Raw> = {
@@ -72,6 +72,11 @@ export const MIGRATIONS: Record<number, (state: Raw) => Raw> = {
   }),
   // The apple trees from the catalogue give apples too, and remember when they were picked.
   21: (s) => ({ ...s, things: s.things.map((t: Raw) => (t.kind === 'orchardtree' ? { ...t, picked: null } : t)) }),
+  // The horse can have a name and hearts. It has pulled the cart all along.
+  22: (s) => ({
+    ...s,
+    horse: { id: 0, kind: 'horse', colour: 'horse', name: '', trust: 0, petRest: 0, left: null, waiting: 0, collected: 0, broody: false, brood: null, hatched: 0, grow: null, mother: null, ill: null },
+  }),
 };
 
 export function upgrade(state: Raw, from: number, to = SAVE_VERSION, steps = MIGRATIONS): Raw {

@@ -175,7 +175,8 @@ def cat_close(k, eye=1.0, tip=0, nod=(0, 0), breath=0.0, lean=0.0):
 LETTERS = {
     "m": ("", "", "xxxx.", "x.x.x", "x.x.x", "x.x.x", "x.x.x", ""), "j": ("..x", "", "..x", "..x", "..x", "..x", "x.x", ".x."), "a": ("", "", ".xx.", "...x", ".xxx", "x..x", ".xxx", ""),
     "u": ("", "", "x..x", "x..x", "x..x", "x..x", ".xxx", ""), "v": ("", "", "x...x", "x...x", ".x.x.", ".x.x.", "..x..", ""), "o": ("", "", ".xx.", "x..x", "x..x", "x..x", ".xx.", ""),
-    "f": (".xx", "x..", "xxx", "x..", "x..", "x..", "x..", ""), "!": ("x", "x", "x", "x", "x", "", "x", ""),
+    "f": (".xx", "x..", "xxx", "x..", "x..", "x..", "x..", ""), "n": ("", "", "xxx.", "x..x", "x..x", "x..x", "x..x", ""), "g": ("", "", ".xxx", "x..x", "x..x", ".xxx", "...x", ".xx."), "ä": ("x..x", "", ".xx.", "...x", ".xxx", "x..x", ".xxx", ""),
+    "!": ("x", "x", "x", "x", "x", "", "x", ""),
 }
 
 
@@ -225,6 +226,7 @@ def build():
     add("cat.close.happy", [large(eye=0, nod=(0, -0.3)), large(eye=0, lean=0.7, nod=(0, 0.2), breath=1), large(eye=0, lean=1.2, nod=(0, 0.6), breath=1, tip=1), large(eye=0, lean=0.7, nod=(0, 0.2))], foot, 280, None, False)
     at.add("woof", bubble("voff!"), 3, 14)
     at.add("meow", bubble("mjau!"), 3, 14)
+    at.add("neigh", bubble("gnägg!"), 3, 14)
     at.save()
 
 

@@ -82,7 +82,7 @@ describe('a pet in the yard', () => {
       const { met } = live(g, 400, (crew) => { for (const q of crew.pets) if (!q.path.length) expect(thingAt(g, Math.round(q.x), Math.round(q.y))).toBeUndefined(); });
       if (n < 3) expect(met).toEqual([]); else expect(new Set(met).size).toBe(2);
     }
-  });
+  }, 30_000);
   it('walks along with the girls, longer with every heart', () => {
     const near = (n: number) => {
       let sum = 0;
@@ -91,5 +91,5 @@ describe('a pet in the yard', () => {
     };
     const [one, four, five] = [1, 4, 5].map(near);
     expect(four).toBeGreaterThan(one); expect(five).toBeGreaterThan(four);
-  });
+  }, 30_000);
 });

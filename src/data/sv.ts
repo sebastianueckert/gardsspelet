@@ -1,5 +1,5 @@
 /** What the girls read about one kind of animal. `hen` is also the pattern for the next one. */
-export interface AnimalWords {
+export interface TameWords {
   /** Asked when a new one has come, and shown until she has a name. */
   naming: string; noName: string; names: string[];
   /** When a finger may stroke her, when she likes it, and when she has had enough. */
@@ -10,6 +10,9 @@ export interface AnimalWords {
   hearts?: Record<number, string>;
   /** Only for the proud ones: what happens instead of stroking, and what he is good for. */
   no?: string[]; helps?: string; waits?: string;
+}
+/** And about those that can move to the neighbour. */
+export interface AnimalWords extends TameWords {
   sale: { ask: string; The: string; home: string; keep: string; family?: string };
 }
 
@@ -316,6 +319,12 @@ export const sv = {
       sale: { ask: 'hunden', The: 'Hunden', home: 'Hon flyttar till grannens gård och får det bra där. Hon kommer inte tillbaka.', keep: 'Nej, hon stannar' },
     },
   } as Record<string, AnimalWords>,
+  /** She pulls the cart and always stays on the farm. */
+  horse: {
+    naming: 'Vad ska hästen heta?', noName: 'Häst utan namn', names: ['Bläsa', 'Kastanj', 'Hasselnöt', 'Silvermane', 'Havregull', 'Trava', 'Vilda', 'Brunöga', 'Ljungeld', 'Pepparkaka', 'Mysan', 'Vinda'],
+    hint: 'Stryk hästen med fingret.', happy: 'Hon blundar och frustar mjukt.', rest: 'Hon är nöjd just nu.',
+    hearts: { 2: 'Hon tittar upp och gnäggar när vi kommer.', 3: 'Hon kommer fram och hälsar på oss.', 4: 'Hon betar gärna nära oss.', 5: 'Hon hälsar på oss ofta. Vi är bästa vänner!' },
+  } as TameWords,
   aHen: 'En höna',
   /** Selling an animal to the neighbour. */
   sale: {
@@ -349,6 +358,7 @@ export const sv = {
     shear: 'Fåren har tjock ull! Tryck på fårhuset, eller på ett får och klipp själv.',
     milk: 'Korna har mjölk! Tryck på kostallet, eller på en ko och mjölka själv.',
     cat: 'Katten på gården har inget namn. Tryck på henne!', dog: 'Hunden på gården har inget namn. Tryck på henne!',
+    horse: 'Hästen på gården har inget namn. Tryck på henne!',
     cowManger: 'Snart är det vinter. Tryck på kostallet och lägg fram vete till korna.',
     manger: 'Snart är det vinter. Tryck på fårhuset och lägg fram vete till fåren.',
   },

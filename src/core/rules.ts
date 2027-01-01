@@ -226,6 +226,7 @@ export function tick(g: GameState, dt: number, dice: () => number = Math.random)
     } else if (a.left !== null && a.left > 0 && works(a) && !(a.left = Math.max(0, a.left - laying))) a.waiting++;
     if (a.petRest > 0) a.petRest = Math.max(0, a.petRest - dt);
   }
+  g.horse.petRest = Math.max(0, g.horse.petRest - dt);
   ev.push(...trouble(g, dt, dice), ...family(g, dt), ...lambing(g, dt), ...calving(g, dt), ...eat(g), ...feeder(g), ...reap(g, dt));
   for (const t of g.things) if (t.building) {
     t.building = Math.max(0, t.building - dt) || null;
@@ -822,10 +823,13 @@ function births(g: GameState, dt: number, next: GameState['lambs'], after: numbe
   return mothers.map((m, i) => { m.hatched++; return youngOf(g, m, i, mix).id; });
 }
 
+/** One of the animals, or the horse. */
+export const animalOf = (g: GameState, id: number): Animal | undefined => (id === g.horse.id ? g.horse : g.animals.find((a) => a.id === id));
+
 export function pet(g: GameState, id: number): boolean {
-  const a = g.animals.find((x) => x.id === id);
+  const a = animalOf(g, id);
   // The cock will not have it, and the ram only plays.
-  if (!a || !(ANIMALS[a.kind] || isPet(a.kind)) || a.petRest > 0) return false;
+  if (!a || !(ANIMALS[a.kind] || isPet(a.kind) || a === g.horse) || a.petRest > 0) return false;
   a.trust += TRUST_PET * (calendar(g).season === 'winter' ? WINTER_PET : 1);
   a.petRest = PET_REST;
   if (a.ill?.cared) a.ill.left *= ILL.stroke;
@@ -833,7 +837,7 @@ export function pet(g: GameState, id: number): boolean {
 }
 
 export function rename(g: GameState, id: number, name: string): void {
-  const a = g.animals.find((x) => x.id === id);
+  const a = animalOf(g, id);
   if (a) a.name = name.trim().slice(0, 16);
 }
 
