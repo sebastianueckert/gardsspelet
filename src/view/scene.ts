@@ -1,7 +1,7 @@
 import { Application, Container, Graphics, Sprite, Texture } from 'pixi.js';
-import { ANIMALS, APPLES, DECOR, GOODS, GRAZING, MILL, OVEN, SPRINKLER, WORLD, homeOf, isWild, onPath } from '../data/balance';
-import { applesReady, foxAt, calendar, has, nibbled, storming, thirsty, withered, foldCalls, grazerOf, hasDrill, hasFeeder, hasMilker, hearts, homeCalls, houseStep, isShorn, mealsLeft, millCalls, oneRound, ovenCalls, roundsLeft, sownNext, specialDays, stallCalls, troughCalls, troughOf, wishReady } from '../core/rules';
-import { inYard, placeProblem, sizeOf, thingAt, type Point } from '../core/grid';
+import { ANIMALS, APPLES, bearsApples, DECOR, GOODS, GRAZING, MILL, OVEN, SPRINKLER, WORLD, homeOf, isWild, onPath } from '../data/balance';
+import { applesReady, foxAt, calendar, has, nibbled, storming, thirsty, withered, foldCalls, grazerOf, hasDrill, hasFeeder, hasMilker, hearts, homeCalls, houseStep, isShorn, mealsLeft, millCalls, oneRound, ovenCalls, room, roundsLeft, sownNext, specialDays, stallCalls, troughCalls, troughOf, wishReady } from '../core/rules';
+import { cutOff, inYard, placeProblem, sizeOf, thingAt, type Point } from '../core/grid';
 import type { Animal, GameState, Thing } from '../core/state';
 import { ageOf, animalPicture, decorPicture, pictureOf, shadowOf, type Anim, type Art, type Pic } from './art';
 import { Birds } from './birds';
@@ -367,7 +367,8 @@ export class Scene {
     if (!DECOR[t.kind].joins) {
       // Trees sway while they have their summer leaves.
       const moving = this.art.has(`${name}.twinkle`) ? `${name}.twinkle` : season === 'summer' && this.art.has(`${name}.wind`) ? `${name}.wind` : '';
-      put(l.body, moving ? this.frame(this.art.anim(moving), this.clock + t.x) : this.art.pic(t.kind === 'swing' ? 'swing.frame' : name, season));
+      const bare = bearsApples(t.kind) && season === APPLES.season && !applesReady(this.g, t);
+      put(l.body, moving ? this.frame(this.art.anim(moving), this.clock + t.x) : this.art.pic(t.kind === 'swing' ? 'swing.frame' : bare ? `${name}.picked` : name, season));
       const shadow = [`${name}.${season}.shadow`, `${name}.shadow`, `${name}.frame.shadow`].find((s) => this.art.has(s));
       if (shadow) put(l.shadow, this.art.pic(shadow)); else l.shadow.visible = false;
       if (t.kind === 'swing') this.drawSwing(l, t);
@@ -958,11 +959,26 @@ export class Scene {
     b.position.set(x, y + Math.round(Math.sin(this.clock * 3) * 1.5));
   }
 
+  /** The bought apple tree that gets the bubble: one that a girl can get to, while there is room for its apples. */
+  private ripeTree(): Thing | undefined {
+    const ready = this.g.things.filter((t) => DECOR[t.kind]?.fruit && applesReady(this.g, t) && !this.crew.ids.includes(t.id));
+    if (!ready.length || room(this.g, APPLES.good) < APPLES.yield) return undefined;
+    // Looking for the way takes a while, so once a second is enough.
+    const second = Math.floor(this.clock);
+    if (second !== this.lookedAt) { this.lookedAt = second; this.hidden = new Set(cutOff(this.g.things, this.g.farmers[0]).map((t) => t.id)); }
+    return ready.find((t) => !this.hidden.has(t.id));
+  }
+  private lookedAt = -1;
+  private hidden = new Set<number>();
+
   private syncBubbles() {
     // One bubble is enough for all the fields with aphids, and for all the thirsty ones.
     const bugs = this.g.things.find((t) => t.crop && t.crop.left > 0 && t.crop.pests !== undefined && !this.crew.ids.includes(t.id));
     const dry = this.g.things.find((t) => t.crop && t.crop.left > 0 && (t.crop.dry ?? 0) > DROOPS && thirsty(this.g, t.crop) && !this.crew.ids.includes(t.id));
+    // And one for all the apple trees that were bought, so that an orchard stays calm. The apples on the others can be seen.
+    const ripe = this.ripeTree();
     for (const t of this.g.things) {
+      if (DECOR[t.kind]?.fruit) { this.bubble(t.id, t === ripe ? 'icon.apple' : null, (t.x + 0.5) * TILE, (t.y + 1) * TILE - 44); continue; }
       if (t.kind === 'plot') { this.bubble(t.id, t === dry ? 'icon.water' : t === bugs ? 'icon.ladybird' : null, (t.x + 1) * TILE, t.y * TILE + 22); continue; }
       if (t.kind === 'appletree') { this.bubble(t.id, applesReady(this.g, t) ? 'icon.apple' : null, (t.x + 0.5) * TILE, (t.y + 1) * TILE - 52); continue; }
       if (t.damaged || t.loose) {

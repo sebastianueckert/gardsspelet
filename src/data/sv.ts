@@ -56,7 +56,7 @@ export const sv = {
     christmastree: ['Julgran', 'Kommer fram varje jul och glittrar'],
     strawgoat: ['Julbock', 'Kommer fram varje jul'],
     snowman: ['Snögubbe', 'Kommer fram varje vinter'],
-    orchardtree: ['Äppelträd', 'Bara fint att titta på. Blommar på våren'],
+    orchardtree: ['Äppelträd', 'Blommar på våren och ger äpplen på hösten'],
     birch: ['Björk', 'Ljusgrön på våren, gul på hösten'],
     flowerbed: ['Blomrabatt', 'Nya blommor varje årstid'],
     stonewall: ['Stenmur', 'En bit i taget. Bitarna sitter ihop'],
@@ -69,7 +69,7 @@ export const sv = {
   /** The catalogue: the name and a line for each section, and what stands on the empty places. */
   sections: {
     news: ['Nyheter', '', ''],
-    fields: ['Odling', 'Åkrar, frön och nya grödor', 'Fler grödor kommer'],
+    fields: ['Odling', 'Åkrar, frön och äppelträd', 'Fler grödor kommer'],
     animals: ['Djur', 'Nya vänner till gården', 'Fler djur kommer'],
     houses: ['Byggnader', 'Bygg nytt och bygg ut', 'Fler hus kommer'],
     machines: ['Maskiner', 'Hjälp med det tunga arbetet', 'Fler maskiner kommer'],

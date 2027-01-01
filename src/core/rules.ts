@@ -1,5 +1,5 @@
 import {
-  ANIMALS, ANIMAL_PRICES, APPLES, BROOD, CALF_MIX, CALVES, CART_SECONDS, CROPS, DECOR, DRY, FEED_PORTION, FEED_ROUNDS, FEEDER, FIELD_JOIN, FIRST_CROP_SECONDS, FIRST_EGGS, FULL_TRUST_BONUS_EVERY, FULL_WINTER_FROM_YEAR, GOODS, GRAZING, GROWTH, HAND_MILK, ILL, MEDICINE, SPRINKLER, FOX, PESTS, STORM, TROUBLE,
+  ANIMALS, ANIMAL_PRICES, APPLES, bearsApples, BROOD, CALF_MIX, CALVES, CART_SECONDS, CROPS, DECOR, DRY, FEED_PORTION, FEED_ROUNDS, FEEDER, FIELD_JOIN, FIRST_CROP_SECONDS, FIRST_EGGS, FULL_TRUST_BONUS_EVERY, FULL_WINTER_FROM_YEAR, GOODS, GRAZING, GROWTH, HAND_MILK, ILL, MEDICINE, SPRINKLER, FOX, PESTS, STORM, TROUBLE,
   HARVEST_EXTRA, HARVESTER, homeOf, HOUSES, INDOOR_WORK, isFestive, KEEP_FEED_ROUNDS, LAMB_MIX, LAMBS, LOOKS, MARKETS, MAX_TRUST, MILKER, MILL, MIX, NEARLY_FULL, NEST_ROUNDS, NEW_FLEECE, OVEN, PET_REST, RECIPES, ROUND_JOIN,
   SALES, SEASONS, SEASON_SECONDS, SEED_DRILL, SEED_KEPT, SHEAR_CALLS, SHOP, STALL_CALLS, STORAGE_BASE, TRUST_FEED, TRUST_PER_HEART, TRUST_PET, WATER_BONUS, WINTER_PET, WISHES,
   type HouseStep, type Sales, type Season,
@@ -533,7 +533,7 @@ export const applesReady = (g: GameState, tree: Thing) =>
   calendar(g).season === APPLES.season && (tree.picked == null || g.time - tree.picked >= APPLES.seconds);
 
 export function pickApples(g: GameState, id: number): GameEvent[] {
-  const tree = g.things.find((t) => t.id === id && t.kind === 'appletree');
+  const tree = g.things.find((t) => t.id === id && bearsApples(t.kind));
   if (!tree || !applesReady(g, tree)) return [];
   if (room(g, APPLES.good) < APPLES.yield) return [{ type: 'full', good: APPLES.good }];
   add(g.made, APPLES.good, APPLES.yield);
@@ -545,7 +545,7 @@ export function pickApples(g: GameState, id: number): GameEvent[] {
 export function jobAt(g: GameState, t: Thing): 'sow' | 'water' | 'harvest' | 'collect' | 'feed' | 'shear' | 'milk' | 'stock' | 'ladybirds' | 'mend' | null {
   if (t.damaged || t.loose) return 'mend';
   if (t.kind === 'plot') return plotJob(g, t);
-  if (t.kind === 'appletree') return applesReady(g, t) ? 'harvest' : null;
+  if (bearsApples(t.kind)) return applesReady(g, t) ? 'harvest' : null;
   if (t.shop) return stallJob(g, t) ? 'stock' : null;
   if (t.mill) return millJob(g, t) ? 'stock' : null;
   if (t.oven) return ovenJob(g, t) ? 'stock' : null;
@@ -567,7 +567,7 @@ export function workAt(g: GameState, t: Thing, seed: string | null, most = Infin
   if (t.oven) return workOven(g, t.id, most);
   if (t.kind === 'trough') return fillTrough(g, most);
   if (t.manger) return workFold(g, t.id, most);
-  return t.kind === 'appletree' ? pickApples(g, t.id) : workHome(g, t.id, most);
+  return bearsApples(t.kind) ? pickApples(g, t.id) : workHome(g, t.id, most);
 }
 
 /**
