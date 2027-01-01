@@ -1,4 +1,4 @@
-import { BUILDINGS, DECOR, DECOR_LAND, HOUSES, KEEP_FREE, TROUGH_NEAR, WORLD, isFestive, isWild, onPath, onRoad } from '../data/balance';
+import { bearsApples, BUILDINGS, DECOR, DECOR_LAND, HOUSES, KEEP_FREE, TROUGH_NEAR, WORLD, isFestive, isWild, onPath, onRoad } from '../data/balance';
 import type { Building } from '../data/balance';
 import type { GameState, Thing } from './state';
 
@@ -90,6 +90,14 @@ function reachable(things: Thing[], from: Point): Set<number> {
   return seen;
 }
 
+/** The bought apple trees that no girl can get to from there, for example behind a fence. */
+export function cutOff(things: Thing[], from: Point): Thing[] {
+  const trees = things.filter((t) => DECOR[t.kind] && bearsApples(t.kind));
+  if (!trees.length) return trees;
+  const reach = reachable(things, from);
+  return trees.filter((t) => !workSpots(t).some((p) => reach.has(p.y * WORLD.w + p.x)));
+}
+
 const levelOf = (g: GameState, id?: number) => g.things.find((t) => t.id === id)?.level ?? 1;
 
 /**
@@ -135,7 +143,14 @@ export function placeProblem(g: GameState, kind: string, x: number, y: number, i
   }
   // Everything must stay reachable, so nobody gets stuck. A girl who stands in the way steps aside.
   const after = [...others, { id: ignore ?? -1, kind, x, y, level }];
-  if (!g.farmers.every((f) => standing(after, f))) return 'stuck';
+  const at = g.farmers.map((f) => standing(after, f));
+  if (at.some((p) => !p)) return 'stuck';
+  // The same goes for bought apple trees. Those that were out of reach already, from when they were only for looks, do not count.
+  const lost = cutOff(after, at[0]!);
+  if (lost.length) {
+    const before = cutOff(g.things, g.farmers[0]);
+    if (lost.some((t) => t.id === (ignore ?? -1) || !before.some((q) => q.id === t.id))) return 'stuck';
+  }
   return kind === 'trough' && !anywhere && !inYard(g, x, y) ? 'yard' : null;
 }
 

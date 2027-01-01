@@ -2,7 +2,7 @@ import '@fontsource/pixelify-sans/latin-500.css';
 import '@fontsource/pixelify-sans/latin-600.css';
 import './ui/style.css';
 import { Application } from 'pixi.js';
-import { ANIMALS, APPLES, BUILDINGS, CLOCK, CROPS, DECOR, GOODS, HENHOUSE_AT, isFestive, isPet, MILL, RECIPES, SHOP, SPRINKLER } from './data/balance';
+import { ANIMALS, APPLES, bearsApples, BUILDINGS, CLOCK, CROPS, DECOR, GOODS, HENHOUSE_AT, isFestive, isPet, MILL, RECIPES, SHOP, SPRINKLER } from './data/balance';
 import { sv } from './data/sv';
 import { actionsAt, hasSign, suggested, type Action } from './core/actions';
 import { buy, chooseGood, chooseNext, chooseRecipe, grantWish, grazerOf, has, hasHarvester, nurse, nextStep, houseStep, improve, kept, freePlaces, improvements, letSit, move, pet, mangerFill, mangerNeed, plotJob, rename, seedFrom, sell, sellAnimal, shear, shopStatus, sownNext, stallJob, tick, toFetch, troughCalls, winterRests, type GameEvent } from './core/rules';
@@ -382,7 +382,7 @@ async function start() {
     if (t?.mill) return MILL.to;
     if (t?.manger) return grazerOf(t).good;
     if (t?.oven) return t.oven.kind;
-    return t?.crop?.kind ?? (t?.kind === 'appletree' ? APPLES.good : ANIMALS.hen.good);
+    return t?.crop?.kind ?? (t && bearsApples(t.kind) ? APPLES.good : ANIMALS.hen.good);
   }
   const moveGhost = (sx: number, sy: number) => {
     const p = scene.toWorld(sx, sy), q = scene.ghost!;
@@ -496,7 +496,7 @@ async function start() {
       sinceLook = 0;
       ui!.setHint(hint());
       ui!.look();
-      for (const i in SHOP) if (!announced.has(i) && ['ready', 'poor'].includes(shopStatus(g, i))) { announced.add(i); if (!DECOR[i] || isFestive(i)) ui!.toast(sv.newInShop(sv.shop[i][0])); }
+      for (const i in SHOP) if (!announced.has(i) && ['ready', 'poor'].includes(shopStatus(g, i))) { announced.add(i); if (SHOP[i].section !== 'decor' || isFestive(i)) ui!.toast(sv.newInShop(sv.shop[i][0])); }
       for (const q of improvements(g)) if (q.open && !announced.has(q.id)) { announced.add(q.id); ui!.toast(sv.newInShop(sv.houses[q.thing.kind].steps[q.thing.level ?? 1])); }
     }
     if ((sinceSave += dt) > 5) { sinceSave = 0; save(); }

@@ -25,8 +25,10 @@ const place = (g: GameState, item: string, near = FAR) => buy(g, item, suggestSp
 
 describe('decorations', () => {
   it('has a name, a size, a price and a card for each', () => {
-    const own = Object.keys(SHOP).filter((i) => SHOP[i].section === 'decor');
+    const own = Object.keys(SHOP).filter((i) => DECOR[i]);
     expect(own.sort()).toEqual(Object.keys(DECOR).sort());
+    // The apple tree gives something, so it is with the fields.
+    for (const i of own) expect(SHOP[i].section, i).toBe(DECOR[i].fruit ? 'fields' : 'decor');
     for (const i of own) {
       expect(SHOP[i].gives).toEqual({ kind: 'building', id: i });
       expect(BUILDINGS[i], i).toBeDefined();
@@ -41,7 +43,7 @@ describe('decorations', () => {
     for (const i in DECOR) expect(place(g, i), i).toBeTruthy();
     for (const time of [0, 100, 300, MIDSUMMER, 700, CHRISTMAS, 1100]) {
       until(g, 2 * YEAR + time);
-      for (const t of g.things) if (DECOR[t.kind]) {
+      for (const t of g.things) if (DECOR[t.kind] && !DECOR[t.kind].fruit) {
         expect(jobAt(g, t)).toBeNull();
         expect(hasSign(t)).toBe(false);
         expect(actionsAt(g, t, () => [], () => 0)).toEqual([]);
@@ -90,7 +92,7 @@ describe('decorations', () => {
     const g = rich(YEAR);
     g.coins = 0;
     g.seen = entries(g).map((e) => e.id);
-    expect(news(g, entries(g)).some((e) => DECOR[e.id])).toBe(false);
+    expect(news(g, entries(g)).some((e) => e.section === 'decor')).toBe(false);
   });
 });
 

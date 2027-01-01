@@ -19,14 +19,14 @@ ASTER = ["#a06cc8", "#d8703a", "#f0c858", "#c8485a"]
 ZINC = ramp("#2f5550", "#457670", "#5d958e", "#7fb0a8", "#a8d0c6")
 
 
-# ---- apple trees: smaller and rounder than the two old ones that are picked ----
+# ---- apple trees: smaller and rounder than the two old ones ----
 ORCHARD = ((46, 7), (42, 12))
 
 
-def orchard_tree(h, season, seed):
+def orchard_tree(h, season, seed, picked=False):
     if season == "winter":
         return bare_apple_tree(h, 1 if seed == 7 else 3, apples=False)
-    im = tree(h, trees.APPLE[season], 24 if season == "autumn" else 0, seed)
+    im = tree(h, trees.APPLE[season], 24 if season == "autumn" and not picked else 0, seed)
     return im if season == "summer" else speckled(im, trees.APPLE[season], 340, seed)
 
 
@@ -166,6 +166,9 @@ def build():
         for v, (h, seed) in enumerate(ORCHARD):
             name, im = f"orchard.{v}", orchard_tree(h, season, seed)
             at.add(name + e, im, im.width // 2, im.height - 2, shadow=season in ("summer", "winter"))
+            if season == "autumn":
+                im = orchard_tree(h, season, seed, picked=True)
+                at.add(f"{name}.picked{e}", im, im.width // 2, im.height - 2)
             if season == "summer":
                 wide = Image.new("RGBA", (im.width + 4, im.height))
                 wide.paste(im, (2, 0))
