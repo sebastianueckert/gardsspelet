@@ -49,6 +49,21 @@ describe('a field', () => {
     workAt(g, t, 'carrot');
     expect(t.crop?.kind).toBe('carrot');
   });
+  it('can change to another crop at any time, also without the seed drill', () => {
+    const g = farm({ bought: { carrots: 1, flowers: 1 }, coins: 50 }), t = at(g, 'plot');
+    crop(t, 20);
+    expect(short(actionsAt(g, t))).toEqual(['water', 'harvest unripe', 'swap carrot', 'swap flower']);
+    expect(suggested(actionsAt(g, t), 'carrot')?.id).toBe('water');
+    // The girl is on her way with carrots, and they can still change their minds.
+    t.next = 'carrot';
+    expect(short(actionsAt(g, t, () => ['sow']))).toEqual(['water busy', 'harvest unripe', 'swap wheat', 'swap flower']);
+    delete t.next; t.crop!.pests = 1;
+    expect(short(actionsAt(g, t))).toEqual(['ladybirds', 'harvest unripe', 'swap carrot', 'swap flower']);
+    crop(t, 0);
+    expect(short(actionsAt(g, t))).toEqual(['harvest', 'swap carrot', 'swap flower']);
+    t.crop = null; t.next = 'carrot';
+    expect(short(actionsAt(g, t, () => ['sow']))).toEqual(['sow carrot busy', 'swap wheat', 'swap flower']);
+  });
   it('can be sown while the girl is on her way to harvest it, and otherwise waits for her', () => {
     const g = farm(), t = at(g, 'plot');
     crop(t, 0);

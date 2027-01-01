@@ -5,7 +5,7 @@ import { Application } from 'pixi.js';
 import { ANIMALS, APPLES, bearsApples, BUILDINGS, CLOCK, CROPS, DECOR, GOODS, HENHOUSE_AT, isFestive, isPet, MILL, RECIPES, SHOP, SPRINKLER } from './data/balance';
 import { sv } from './data/sv';
 import { actionsAt, hasSign, suggested, type Action } from './core/actions';
-import { buy, chooseGood, chooseNext, chooseRecipe, grantWish, grazerOf, has, hasHarvester, nurse, nextStep, houseStep, improve, kept, freePlaces, improvements, letSit, move, pet, mangerFill, mangerNeed, plotJob, rename, seedFrom, sell, sellAnimal, shear, shopStatus, sownNext, stallJob, tick, toFetch, troughCalls, winterRests, type GameEvent } from './core/rules';
+import { buy, chooseGood, chooseNext, chooseRecipe, grantWish, grazerOf, has, nurse, nextStep, houseStep, improve, kept, freePlaces, improvements, letSit, move, pet, mangerFill, mangerNeed, rename, seedFrom, sell, sellAnimal, shear, shopStatus, sownNext, stallJob, tick, toFetch, troughCalls, winterRests, type GameEvent } from './core/rules';
 import { toggleSaving } from './core/catalogue';
 import { growSpot, placeProblem, sizeOf, suggestSpot } from './core/grid';
 import { newGame, type Animal, type GameState, type Thing } from './core/state';
@@ -87,18 +87,12 @@ async function start() {
   /** The seed for fields where nothing has grown yet: the one that was chosen last. All others get the same again. */
   let sowing = 'wheat';
   const usualSeed = (t: Thing) => sownNext(t) ?? sowing;
-  /** Another crop than before. It counts for the next strokes too, and after a while every field gets the same again. `bare` was chosen at a bare field, so it does not change what the seed drill does. */
+  /** Another crop than before. It counts for the next strokes too, and after a while every field gets the same again. `bare` was chosen at a bare field, so it does not change what the seed drill sows. */
   let swap: { seed: string; until: number; bare: boolean } | null = null;
   const SWAP_MS = 15_000;
-  function seedFor(job: Job): string | null {
-    if (job !== 'harvest' && job !== 'sow') return null;
-    const now = performance.now();
-    if (!swap || now > swap.until) return swap = null;
-    if (job === 'harvest' && swap.bare) return null;
-    swap.until = now + SWAP_MS;
-    return swap.seed;
-  }
-  const crew = new Crew(g, seedFor, onEvents, () => ui!.toast(sv.noWay));
+  const chosenSeed = () => { if (swap && performance.now() > swap.until) swap = null; return swap; };
+  // What the girls sow is noted at each field, see chooseNext().
+  const crew = new Crew(g, () => null, onEvents, () => ui!.toast(sv.noWay));
   const scene = new Scene(app, art, g, crew);
   crew.greeted = (id) => scene.greeting(id);
   const player = new Player(localStorage), sounds = new FarmSounds(player, g, scene, crew), music = new Music(player, localStorage);
@@ -310,16 +304,19 @@ async function start() {
   function sendToPlot(sx: number, sy: number) {
     const t = plotAt(sx, sy);
     if (!t) return;
+    const other = chosenSeed(), poor = (seed: string) => ui!.toast(sv.seedPoor(sv.seeds[seed], CROPS[seed].seedCost));
     const job = crew.wish(t);
     // One swipe does one kind of work, so harvesting does not water the neighbours. Watering only starts where the finger lands.
     if (!job || (swipeJob ? job !== swipeJob : job === 'water')) return;
     if (job === 'sow') {
-      const seed = (task ? task.seed : seedFor(job)) ?? usualSeed(t);
-      if (!seedFrom(g, seed)) return ui!.toast(sv.seedPoor(sv.seeds[seed], CROPS[seed].seedCost));
+      const seed = other?.seed ?? usualSeed(t);
+      if (!seedFrom(g, seed)) return poor(seed);
       chooseNext(t, seed);
+      if (other) other.until = performance.now() + SWAP_MS;
     }
     swipeJob = job;
-    if (job === 'harvest' && hasHarvester(g)) { const seed = seedFor(job); if (seed) chooseNext(t, seed); }
+    // Only what is ripe. A stroke never takes away what still grows.
+    if (job === 'harvest' && other && !other.bare && seedFrom(g, other.seed)) { chooseNext(t, other.seed); other.until = performance.now() + SWAP_MS; }
     task = crew.send(t.id, task);
   }
   /** The sign with everything that can be done at a thing. */
@@ -345,13 +342,12 @@ async function start() {
     ui!.sign.close();
     if (a.id === 'choose') return ui!.stall(t);
     if (a.id === 'grant') { onEvents(grantWish(g, t.id)); save(); return; }
-    if (a.id === 'swap' && hasHarvester(g)) {
-      // Also when the girl is on her way: the harvester may be faster than she is.
-      chooseNext(t, a.good!); save();
-      if (plotJob(g, t) !== 'harvest') { ui!.toast(sv.sownNext(sv.goods[a.good!])); return; }
-    }
     if (a.id === 'sow' || a.id === 'swap') sowing = a.good!;
-    if (a.id === 'swap') swap = { seed: a.good!, until: performance.now() + SWAP_MS, bare: false };
+    if (a.id === 'swap') {
+      swap = { seed: a.good!, until: performance.now() + SWAP_MS, bare: !t.crop };
+      chooseNext(t, a.good!); save();
+      return crew.replace(a.target);
+    }
     else if (a.id === 'sow') {
       swap = a.good === usualSeed(t) ? null : { seed: a.good!, until: performance.now() + SWAP_MS, bare: true };
       chooseNext(t, a.good!);

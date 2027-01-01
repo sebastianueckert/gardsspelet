@@ -1,6 +1,6 @@
 import { CART_SECONDS, isPet, MAX_TRUST } from '../data/balance';
 import { findPath, isOpen, sizeOf, thingAt, workSpots, type Point } from '../core/grid';
-import { hasDrill, hearts, jobAt, workAt, type GameEvent } from '../core/rules';
+import { hasDrill, hearts, jobAt, replaceCrop, toReplace, workAt, type GameEvent } from '../core/rules';
 import type { Animal, FarmerState, GameState, Thing } from '../core/state';
 
 const SPEED = 7; // squares per second
@@ -15,7 +15,7 @@ const YARD = { x0: 7, y0: 8, x1: 25, y1: 14 };
 export type Facing = 'down' | 'up' | 'left' | 'right';
 export type Job = NonNullable<ReturnType<typeof jobAt>>;
 /** One tap, or everything under one stroke of the finger: one kind of work, and the same girl does all of it. */
-export interface Task { ids: number[]; job: Job; who?: Girl; /** The seed that was chosen when the finger landed. */ seed: string | null; /** The most she puts in there, if a button has said so. */ most?: number }
+export interface Task { ids: number[]; job: Job; who?: Girl; /** The seed that was chosen when the finger landed. */ seed: string | null; /** Only for sowing: what still grows there makes room for the crop that was chosen. */ replace?: true; /** The most she puts in there, if a button has said so. */ most?: number }
 
 const far = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 
@@ -242,11 +242,12 @@ export class Crew {
 
   thing(id: number) { return this.g.things.find((t) => t.id === id); }
   /** What there is to do at a thing for this task. A stroke that harvests does not sow or water behind the other girl. */
-  job(t: Thing, { job }: Task): Job | null {
+  job(t: Thing, { job, replace }: Task): Job | null {
+    if (replace && toReplace(t)) return 'sow';
     const now = jobAt(this.g, t);
     return now === job || (now === 'harvest' && (job === 'sow' || job === 'water')) ? now : null;
   }
-  done(t: Thing, task: Task) { this.emit(workAt(this.g, t, task.seed, task.most)); }
+  done(t: Thing, task: Task) { this.emit(task.replace && toReplace(t) ? replaceCrop(this.g, t) : workAt(this.g, t, task.seed, task.most)); }
   /** What a finger on a thing asks for. A field that waits for the harvest can already be sown: that is done right after it. */
   wish(t: Thing): Job | null {
     const all = this.queued(t.id);
@@ -271,6 +272,12 @@ export class Crew {
     if (!this.waiting.includes(task) && !this.girls.some((q) => q.task === task)) this.waiting.push(task);
     this.share();
     return task;
+  }
+  /** Another crop has been chosen for a field, see chooseNext(). A ripe one is harvested first. A girl who is on her way to harvest or sow it does that already. */
+  replace(id: number): void {
+    if (this.queued(id).some((job) => job === 'harvest' || job === 'sow')) return;
+    this.waiting.push({ ids: [id], job: 'sow', seed: null, replace: true });
+    this.share();
   }
   /** How much the girls carry to a thing, see `most`. */
   ordered(id: number): number { return this.tasks.reduce((n, q) => n + (q.ids.includes(id) ? q.most ?? 0 : 0), 0); }
