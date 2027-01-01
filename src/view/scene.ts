@@ -930,7 +930,9 @@ export class Scene {
       const names = [`${me}.${act}.${f.facing}`, ...(side ? [`${me}.${act}.right`] : []), `${me}.${act}`, `${me}.idle.${f.facing}`, `${me}.idle.right`, `${me}.idle.down`];
       const name = names.find((n) => this.art.has(n, this.season)) ?? `${me}.idle.down`;
       // They do not breathe and blink in step.
-      put(body, this.frame(this.art.anim(name, this.season), this.clock + i * 0.7));
+      const anim = this.art.anim(name, this.season), length = (anim.pics.length * anim.ms) / 1000, done = f.progress;
+      // Work is shown from its first picture to its last, once or a few times, so that no movement is cut off.
+      put(body, this.frame(anim, done === null ? this.clock + i * 0.7 : done * length * Math.max(1, Math.floor(f.seconds / length))));
       body.scale.x = f.facing === 'left' && !name.endsWith('.left') ? -1 : 1;
       const x = (f.x + 0.5) * TILE, y = (f.y + 0.8) * TILE;
       body.position.set(Math.round(x), Math.round(y));

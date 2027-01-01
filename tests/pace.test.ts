@@ -5,6 +5,8 @@ import { growSpot, suggestSpot } from '../src/core/grid';
 import { CLOCK, DECOR, SHOP } from '../src/data/balance';
 
 const YEAR = 1200;
+/** Seconds for one field of a stroke. A girl needs about 1.4, but there are two of them. Before 0.40.1 it was 0.5. */
+const FIELD = 0.9;
 
 /**
  * A player on the real rules, who does everything soon after it is ready and always buys the cheapest thing.
@@ -46,7 +48,7 @@ function play(years: number, fields: number, water: boolean, chicks: boolean, ru
       const eaten = g.things.filter((t) => t.crop && t.crop.left > 0 && t.crop.pests !== undefined);
       if (eaten.length) { for (const t of eaten) workPlot(g, t.id, null); troubles++; return 3; }
       const thirst = g.things.filter((t) => t.crop && t.crop.left > 0 && (t.crop.dry ?? 0) > 5 && thirsty(g, t.crop));
-      if (thirst.length) { for (const t of thirst) workPlot(g, t.id, null); troubles++; return 1.5 + thirst.length / 2; }
+      if (thirst.length) { for (const t of thirst) workPlot(g, t.id, null); troubles++; return 1.5 + thirst.length * FIELD; }
       const broody = g.animals.find((a) => a.broody);
       if (broody && letSit(g, broody.id, true)) return 3;
       if (homeCalls(g, 'henhouse') && workHome(g, g.things.find((t) => t.kind === 'henhouse')!.id).some((e) => e.type === 'gain')) { henTaps++; return 2; }
@@ -59,10 +61,10 @@ function play(years: number, fields: number, water: boolean, chicks: boolean, ru
         // Harvesting is one stroke. Sowing by hand is another one for every kind of seed.
         const ready = ripe.filter((p) => p.crop && !g.bought.harvester), bare = ripe.filter((p) => !p.crop);
         const done = ready.filter((p) => workPlot(g, p.id, seed(p)).some((e) => e.type === 'gain')).length;
-        if (done) return 1.5 + done / 2;
+        if (done) return 1.5 + done * FIELD;
         for (const kind of ['wheat', 'carrot', 'flower']) {
           const n = bare.filter((p) => seed(p) === kind && workPlot(g, p.id, kind)[0].type === 'sown').length;
-          if (n) return 1.5 + n / 2;
+          if (n) return 1.5 + n * FIELD;
         }
       }
       for (const fold of g.things) if (fold.manger && (foldCalls(g, fold) || (!fold.manger!.feed && mangerFill(g, fold) > 0)) && workFold(g, fold.id).some((e) => e.type === 'gain' || e.type === 'fed')) { if (fold.kind === 'cowshed') cowTaps++; else foldTaps++; return 2; }
@@ -82,7 +84,7 @@ function play(years: number, fields: number, water: boolean, chicks: boolean, ru
       }
       const dry = water && !fieldsRest(g) ? all.filter((p) => p.crop && p.crop.left > 10 && !p.crop.watered) : [];
       for (const p of dry) workPlot(g, p.id, null);
-      if (dry.length) return 1.5 + dry.length / 2;
+      if (dry.length) return 1.5 + dry.length * FIELD;
       const feed = feedNeeded(g, 'wheat', fieldsRest(g) ? feedRounds(g) : 2);
       // With a mill, wheat is only sold when there is hardly any room left.
       const grain = mill && room(g, 'wheat') >= 12 ? 0 : Math.max(0, (g.stock.wheat ?? 0) - Math.max(8, feed) - seedReserve(g) - winterFeed(g, 'wheat'));
@@ -97,7 +99,7 @@ function play(years: number, fields: number, water: boolean, chicks: boolean, ru
     let seconds = 1;
     if (wish && wish.cost <= g.coins && wish.get()) { bought.push([g.time, wish.name]); seconds = 5; }
     else { const t = work(); if (t) { seconds = t; jobs[year] = (jobs[year] ?? 0) + 1; } }
-    // The girls work as fast as ever while the clock of the farm goes slower.
+    // The girls work in real seconds, the farm follows its own clock.
     tick(g, seconds * CLOCK, dice);
     earned[year] = (earned[year] ?? 0) + g.earned - before;
   }

@@ -141,8 +141,8 @@ export const FEEDER = 'feeder';
 export const SEED_KEPT = 0.25;
 /** The very first sowing ripens faster, so the game starts moving at once. */
 export const FIRST_CROP_SECONDS = 8;
-/** A field that would be ready this many seconds before or after another one is ready together with it, for fewer rounds. */
-export const FIELD_JOIN = 15;
+/** A field that would be ready this many seconds before or after another one is ready together with it, for fewer rounds. Long enough for a stroke over about twenty fields. */
+export const FIELD_JOIN = 25;
 /** Watering takes away this share of the time that is left. */
 export const WATER_BONUS = 0.25;
 
