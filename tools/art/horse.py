@@ -335,6 +335,72 @@ def hay():
     return m
 
 
+# ---- the horse from near ----
+def horse_close(k, eye=1.0, nod=(0.0, 0.0), ear=0.0, chew=0.0):
+    """Head, neck and chest, for the page where it is stroked. It looks to the right, and the page cuts it off below."""
+    s = Sp(36, 37, k)
+    nx, ny = nod
+    hx, hy, mx, my = 18.4 + nx * 0.7, 11.2 + ny * 0.7, 28.2 + nx, 21.6 + ny
+    dx, dy = mx - hx, my - hy
+
+    def face(t, out=0.0):
+        """A place on the face: t from the forehead to the nose, out towards the bridge of it."""
+        return hx + dx * t + out * 0.73, hy + dy * t - out * 0.68
+
+    s.cap([(10.4, 41, -1, 9.2), (10.6, 30, -0.6, 8.2), (13.4, 19.6, 0, 6.6), (hx - 1.2, hy + 2, 1, 5)], COAT, g=1)
+    s.cap([(14, 42, -0.4, 8.6), (13, 33, -0.6, 7.4)], COAT, g=1)
+    s.cap([(hx, hy, 3, 5), (*face(0.3), 3.6, 4.7), (*face(0.62), 4, 3.7), (*face(0.86), 4, 3.2)], COAT, g=2)
+    s.e(hx - 0.2, hy + 4.2, 4.4, 4, 4, 2.4, COAT, g=2)
+    s.cap([(*face(0.97), 4.3, 3.0), (*face(1.06), 4.3, 2.7)], NOSE, g=2)
+    s.e(mx - 1.8 + chew * 0.5, my + 2.9 + chew * 0.35, 3.8, 2.1, 1.5, 1.8, NOSE, g=3)
+    for t in np.linspace(0.12, 0.74, 12):  # a white blaze
+        s.e(*face(t, 3.1 - t * 0.7), 6.6, 1.15, 1.1, 1, MANE[2:], g=2)
+    # the far ear, then the near one with its pink inside
+    for ex, z, tilt in ((3.0, 1, 0.5), (-1.4, 5, 0.1 - ear)):
+        for i in range(9):
+            w = 1.7 * (1 - (i / 8.4) ** 1.5)
+            s.cap([(hx + ex + tilt * i * 0.3 - w * 0.6, hy - 4 - i * 0.62, z, 0.62 - i * 0.04), (hx + ex + tilt * i * 0.3 + w * 0.6, hy - 4 - i * 0.62, z, 0.62 - i * 0.04)], COAT, g=500 + int(z))
+        if z > 2:
+            for i in range(5):
+                s.e(hx + ex + 0.3 + tilt * i * 0.3, hy - 4.6 - i * 0.62, z + 1.6, 0.75 * (1 - i / 6), 0.5, 0.3, NOSE[:3], g=510)
+    # the mane falls to this side of the neck, lock by lock
+    for i in range(11):
+        t = i / 10
+        x, y = hx - 3.0 - 12.4 * t ** 0.95, hy - 2.2 + 21.5 * t ** 1.25
+        long = 7.5 + 2.2 * sin(i * 2.1) + 3 * t
+        s.cap([(x, y, 5.6 - t, 1.9), (x + 1.7, y + long * 0.45, 7 - t, 1.85), (x + 1.4 + sin(i * 1.7) * 0.5, y + long, 6.4 - t, 0.7)], MANE, g=600 + i, lift=-0.02 - 0.16 * (i % 2))
+    for i, (x1, y1) in enumerate(((-0.4, 4.0), (1.5, 4.8), (3.1, 3.7))):  # the forelock
+        s.cap([(hx - 0.6 + i * 0.7, hy - 4.5, 7.6, 1.25), (hx + x1 + 0.9, hy - 4.5 + y1 * 0.5, 8.4, 1.2), (hx + x1 + 1, hy - 4.5 + y1, 8.2, 0.5)], MANE, g=620 + i, lift=-0.02 - 0.14 * (i % 2))
+    x, y = face(0.3, 0.4)
+    if eye > 0.5:
+        s.e(x, y, 9, 1.35, 1.3, 0.5, ramp("#24120f", "#3a1d16", "#54301f", "#6d4228"), g=700).e(x + 0.15, y, 9.4, 0.75, 0.85, 0.3, ramp("#0d0809", "#140d0e", "#1a1113"), g=701)
+        s.px(x - 0.5, y - 0.75, "#ffffff", 0.5, 0.5).px(x + 0.45, y + 0.45, "#b08468", 0.3, 0.3)
+        for i, q in enumerate((0.75, 0.25, 0, 0, 0.25, 0.7, 1.3)):
+            s.px(x - 1.6 + i * 0.5, y - 1.65 + q, "#2c1414", 0.52, 0.32)
+    else:
+        for i, q in enumerate((0, 0.3, 0.55, 0.6, 0.6, 0.45, 0.15, -0.15)):
+            s.px(x - 1.7 + i * 0.42, y + 0.1 + q, "#2c1414", 0.45, 0.55)
+        for i, q in ((1, 0.9), (3, 1.15), (5, 1.0)):
+            s.px(x - 1.8 + i * 0.42, y + 0.1 + q, "#2c1414", 0.28, 0.5)
+    s.e(mx + 0.9, my - 0.2, 8, 0.8, 0.6, 0.3, ramp("#2e1a1c", "#3c2424"), g=710, rot=40)
+    for i in range(8):
+        s.px(mx - 2.6 + i * 0.5, my + 2.35 - (0.3, 0.1, 0, 0, 0.05, 0.1, 0.25, 0.5)[i] + chew * 0.15, "#4a2a2a", 0.52, 0.3)
+    return s
+
+
+def close(at):
+    k = 3.5
+    large = lambda **p: horse_close(k, **p).out()
+    at.add("horse.close", large(), 60, 126, trim=False)
+    for name, frames, order, ms in (
+        ("idle", [large(), large(eye=0), large(ear=0.9), large(nod=(0.5, 0.7)), large(chew=1)], (0, 0, 0, 0, 1, 0, 0, 2, 0, 2, 0, 0, 4, 0, 4, 0, 4, 0, 3, 3, 3, 3), 190),
+        ("happy", [large(eye=0, nod=(0.2, 0.5)), large(eye=0, nod=(0.5, 1.2), ear=0.4), large(eye=0, nod=(0.7, 1.7), ear=0.6), large(eye=0, nod=(0.5, 1.2), ear=0.4)], (0, 1, 2, 3), 260),
+    ):
+        for i, im in enumerate(frames):
+            at.add(f"horse.close.{name}.{i}", im, 60, 126, trim=False)
+        at.anim(f"horse.close.{name}", [f"horse.close.{name}.{i}" for i in order], ms)
+
+
 def main():
     at = Atlas("horse", width=2048)
     turn = 2 * pi / SPOKES / TURNS
@@ -364,6 +430,7 @@ def main():
     at.add("horse.graze.5.shadow", *horse(graze=0).shadow(5))
     at.add("horse.graze.11.shadow", *horse(graze=0).shadow(11))
     at.add("horse.graze.12.shadow", *horse(graze=0).shadow(12))
+    close(at)
     at.save()
 
 

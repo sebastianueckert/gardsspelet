@@ -9,6 +9,7 @@ One farm square is 24 x 24 art pixels. `sprites.py` and `kit.py` hold the shapes
 building parts of the approved Småland midsummer look.
 
 `horse.py` models the horse and the cart in three dimensions, to show them from 16 directions.
+`horse_close` in it is the head for the page where she is stroked, cut off at the lower edge of the picture.
 Its measures are repeated at the top of `src/view/outfit.ts`.
 
 Improved houses are called `henhouse.2`, `henhouse.3` and so on, with `.build` for the picture while they are

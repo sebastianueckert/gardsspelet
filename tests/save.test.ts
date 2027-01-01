@@ -186,6 +186,9 @@ describe('upgrades', () => {
     const cat = JSON.parse(text).version < 21 ? [['', 0]] : [];
     if (cat.length) expect(state.animals.at(-1)).toMatchObject({ kind: 'cat', name: '', trust: 0 });
     expect(state.animals.map((a) => [a.name, a.trust])).toEqual([...old.animals.map((a: any) => [a.name, a.trust]), ...cat]);
+    // Everybody has a horse, and her name stays.
+    expect(state.horse).toMatchObject(old.horse ?? { kind: 'horse', name: '', trust: 0 });
+    expect([...state.things, ...state.animals].some((q) => q.id === state.horse.id)).toBe(false);
     // Nothing that was placed has moved or is covered. Older farms have got a trough, full for the hens there are.
     for (const t of old.things) expect(state.things.find((q) => q.id === t.id)).toMatchObject({ kind: t.kind, x: t.x, y: t.y });
     // Whoever has seen the maypole or the Christmas tree before they were for sale has got them.

@@ -1,4 +1,5 @@
-import { CART_SECONDS, WORLD, isWild } from '../data/balance';
+import { CART_SECONDS, MAX_TRUST, WORLD, isWild } from '../data/balance';
+import { hearts } from '../core/rules';
 import { findPath, sizeOf, thingAt, type Point } from '../core/grid';
 import type { GameState, Thing } from '../core/state';
 
@@ -151,6 +152,10 @@ function wayOut(g: GameState, park: Point): Point[] {
 }
 
 const MEADOW: Point = { x: 318, y: 392 };
+/** What the hearts of the horse lead to. With every heart up to there she also does what came before. */
+export const LOOKS_UP_FROM = 2, COMES_FROM = 3, GRAZES_NEAR_FROM = 4;
+/** In art pixels and seconds: how near a girl has to come, how far from the meadow the horse goes, how long she stays, and the rest before she greets again (the last is for five hearts). */
+const SEES = 170, ROAMS = 150, STAYS = 3, GREET_REST = 60, GREET_REST_BEST = 25;
 
 export class Outfit {
   mode: 'free' | 'coming' | 'ready' | 'drive' = 'free';
@@ -170,6 +175,15 @@ export class Outfit {
   private look = 1;
   private pace = 70;
   private new = true;
+  /** Where the girls on foot are, in art pixels. */
+  girls: Point[] = [];
+  /** She says hello to a girl. `close` means that she has walked up to her, `left` that the girl is to her left. */
+  greets: (close: boolean, left: boolean) => void = () => {};
+  /** The girl she walks up to or looks at, and seconds until she goes on grazing. */
+  private girl: Point | null = null;
+  private stay = 0;
+  private shy = 5;
+  private cartAt: Point = MEADOW;
 
   constructor(private g: GameState, private dice: () => number = Math.random) {
     const p = this.spot(true);
@@ -194,6 +208,32 @@ export class Outfit {
     return best;
   }
 
+  /** Nothing stands between two places. */
+  private clear(a: Point, b: Point) {
+    const n = Math.ceil(far(a, b) / 10);
+    for (let i = 0; i <= n; i++) if (taken(this.g, a.x + ((b.x - a.x) * i) / (n || 1), a.y + ((b.y - a.y) * i) / (n || 1), 14)) return false;
+    return true;
+  }
+  /** A free place beside a girl, from where the horse also finds straight back to the cart. */
+  private beside(girl: Point, out: number): Point | undefined {
+    const side = this.horse.x < girl.x ? -1 : 1;
+    return [side, -side].flatMap((q) => [0, 14, -14].map((dy) => ({ x: girl.x + q * out, y: girl.y + dy })))
+      .find((p) => far(p, MEADOW) < ROAMS && this.free(p) && this.clear(this.horse, p) && this.clear(p, { x: this.cartAt.x - 4, y: this.cartAt.y - 20 }));
+  }
+  /** A girl is near, and the horse knows her well. */
+  private meet(): boolean {
+    const n = hearts(this.g.horse);
+    if (this.shy > 0 || n < LOOKS_UP_FROM) return false;
+    const girl = this.girls.filter((q) => far(q, this.horse) < SEES).sort((a, b) => far(a, this.horse) - far(b, this.horse))[0];
+    if (!girl) return false;
+    this.shy = n === MAX_TRUST ? GREET_REST_BEST : GREET_REST;
+    this.girl = girl;
+    const to = n >= COMES_FROM && this.beside(girl, 38);
+    if (to) this.walkTo([to], 60); else this.greet(false);
+    return true;
+  }
+  private greet(close: boolean) { this.grazing = false; this.speed = 0; this.stay = STAYS; this.greets(close, this.girl!.x < this.horse.x); }
+
   private walkTo(points: Point[], pace: number) { this.way = smooth([this.horse, ...points]); this.pace = pace; this.grazing = false; }
   private step(dt: number) {
     if (!this.way.length) { this.speed = 0; return; }
@@ -214,7 +254,7 @@ export class Outfit {
 
   /** `left` is what remains of a trip, or null. `wanted` means the girls are loading the cart, `aboard` that the driver sits on it. */
   update(dt: number, park: Point, left: number | null, wanted: boolean, aboard = true): void {
-    const spot = harnessSpot(park);
+    const spot = this.cartAt = harnessSpot(park);
     const stand = () => { this.mode = 'ready'; this.way = []; this.speed = 0; this.grazing = false; this.horse = { ...spot, a: LEFT }; };
     if (left !== null) {
       const t = CART_SECONDS - left;
@@ -253,17 +293,38 @@ export class Outfit {
   }
 
   private fetch(spot: Point) {
-    this.mode = 'coming';
+    this.mode = 'coming'; this.girl = null;
     this.walkTo([{ x: spot.x - 4, y: spot.y - 20 }, { x: spot.x + 14, y: spot.y - 19 }, { x: spot.x + 20, y: spot.y - 9 }, { x: spot.x + 14, y: spot.y }, spot], 95);
   }
 
   private wander(dt: number) {
-    if (this.way.length) { this.step(dt); if (this.way.length) return; this.speed = 0; this.grazing = true; this.rest = 9 + this.dice() * 10; }
+    this.shy -= dt;
+    if (this.way.length) {
+      this.step(dt);
+      if (this.way.length) return;
+      this.speed = 0;
+      // The girl may have walked on in the meantime.
+      const near = this.girl && this.girls.find((q) => far(q, this.horse) < 70);
+      if (near) { this.girl = near; this.greet(true); } else { this.girl = null; this.graze(); }
+    }
+    if (this.girl) {
+      const a = ground(this.horse), b = ground(this.girl), off = turnTo(this.horse.a, Math.atan2(b.y - a.y, b.x - a.x));
+      this.horse.a += Math.max(-4 * dt, Math.min(4 * dt, off));
+      if ((this.stay -= dt) < 0) { this.girl = null; this.graze(); }
+      return;
+    }
+    if (this.meet()) return;
     // Somebody may have built on the meadow.
     if ((this.look -= dt) < 0) { this.look = 1; if (!this.free(this.horse)) this.rest = 0; }
     if ((this.rest -= dt) < 0) {
       if (this.grazing && this.dice() < 0.5) { this.grazing = false; this.rest = 2.5; } // looks up
-      else this.walkTo([this.spot()], 45);
+      else this.walkTo([this.nearGirl() ?? this.spot()], 45);
     }
+  }
+  private graze() { this.grazing = true; this.rest = 9 + this.dice() * 10; }
+  /** With many hearts she likes to graze where the girls are. */
+  private nearGirl(): Point | undefined {
+    const girl = hearts(this.g.horse) >= GRAZES_NEAR_FROM && this.dice() < 0.6 && this.girls[this.dice() < 0.5 ? 0 : this.girls.length - 1];
+    return girl ? this.beside(girl, 60) : undefined;
   }
 }

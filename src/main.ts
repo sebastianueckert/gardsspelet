@@ -5,7 +5,7 @@ import { Application } from 'pixi.js';
 import { ANIMALS, APPLES, bearsApples, BUILDINGS, CLOCK, CROPS, DECOR, GOODS, HENHOUSE_AT, isFestive, isPet, MILL, RECIPES, SHOP, SPRINKLER } from './data/balance';
 import { sv } from './data/sv';
 import { actionsAt, hasSign, suggested, type Action } from './core/actions';
-import { buy, chooseGood, chooseNext, chooseRecipe, grantWish, grazerOf, has, hasHarvester, nurse, nextStep, houseStep, improve, kept, freePlaces, improvements, letSit, move, pet, mangerFill, mangerNeed, plotJob, rename, seedFrom, sell, sellAnimal, shear, shopStatus, sownNext, stallJob, tick, toFetch, troughCalls, winterRests, type GameEvent } from './core/rules';
+import { animalOf, buy, chooseGood, chooseNext, chooseRecipe, grantWish, grazerOf, has, hasHarvester, nurse, nextStep, houseStep, improve, kept, freePlaces, improvements, letSit, move, pet, mangerFill, mangerNeed, plotJob, rename, seedFrom, sell, sellAnimal, shear, shopStatus, sownNext, stallJob, tick, toFetch, troughCalls, winterRests, type GameEvent } from './core/rules';
 import { toggleSaving } from './core/catalogue';
 import { growSpot, placeProblem, sizeOf, suggestSpot } from './core/grid';
 import { newGame, type Animal, type GameState, type Thing } from './core/state';
@@ -232,7 +232,7 @@ async function start() {
       ui!.redraw(); save();
     },
     grant(id) { const got = grantWish(g, id); if (got.length) onEvents(got); },
-    pet(id) { const ok = pet(g, id); if (ok) { const a = g.animals.find((q) => q.id === id)!; sounds.stroked(a.kind, a.grow !== null); save(); } return ok; },
+    pet(id) { const ok = pet(g, id); if (ok) { const a = animalOf(g, id)!; sounds.stroked(a.kind, a.grow !== null); save(); } return ok; },
     shear(id) { const got = shear(g, id); onEvents(got); if (got.length) save(); return got.some((e) => e.type === 'gain'); },
     nurse(id) { const ok = nurse(g, id); if (ok) { sounds.stroked(g.animals.find((q) => q.id === id)!.kind, false); save(); } return ok; },
     letSit(id, yes) { if (letSit(g, id, yes)) { if (yes) ui!.toast(sv.sits); save(); } },
@@ -468,6 +468,7 @@ async function start() {
     // The cat of an older farm, until they have named or stroked her.
     const nameless = g.animals.find((a) => isPet(a.kind) && !a.name && !a.trust);
     if (nameless) return nameless.kind === 'dog' ? sv.hints.dog : sv.hints.cat;
+    if (!g.horse.name && !g.horse.trust) return sv.hints.horse;
     return null;
   }
 
