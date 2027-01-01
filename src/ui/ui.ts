@@ -287,7 +287,7 @@ export class UI {
     const { wish } = s;
     this.open('stall', name,
       wish && h('div', { class: 'row wish' }, this.icon(GOODS[wish.good].icon, 'big'),
-        h('span', { class: 'grow' }, sv.stall.wish(wish.amount, sv.goods[wish.good], sv.stall.uses[wish.good] ?? ''), h('small', {}, sv.stall.have(Math.min(wish.amount, this.g.stock[wish.good] ?? 0), wish.amount))),
+        h('span', { class: 'grow' }, sv.stall.wish(wish.amount, sv.goods[wish.good], sv.stall.uses[wish.good] ?? ''), h('small', {}, wish.packed ? sv.stall.coming : sv.stall.have(Math.min(wish.amount, this.g.stock[wish.good] ?? 0), wish.amount))),
         h('button', { class: `box ${wishReady(this.g, t) ? 'green' : ''}`, disabled: !wishReady(this.g, t), onclick: () => this.act.grant(t.id) }, `${sv.stall.give} `, this.icon('icon.coin'), ` ${num(wish.coins)}`)),
       goods.length ? this.grouped(goods, (k) => {
         const on = s.shelves.includes(k), n = s.goods[k] ?? 0, no = !on && s.shelves.length >= kinds;

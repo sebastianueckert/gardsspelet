@@ -21,6 +21,8 @@ and `HATCH_COLOURS`. Chicks have one of four kinds of down (`DOWN`); a young hen
 `neighbours.py` draws the people who buy at the stall, with the rig from `people.py`, and their bicycles. The game puts
 `ware.<good>.<1-3>` and `honesty.<0-3>` on `stall.empty`, `stall.2.empty` and `stall.3.empty`, at the places in `WARES`.
 
+`hold.right` (the girls and the neighbours) is standing with the basket, for when a wish is handed over.
+
 `mill.body` stands still. The game puts `mill.sails.<0-11>` on it at `mill.hub`, and `mill.wheat.<1-3>` and `mill.flour.<1-3>`
 at `mill.sacks`. The plain `mill` has all of it and is used in the menus.
 

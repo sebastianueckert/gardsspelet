@@ -9,11 +9,13 @@ import { Bond, type Friend } from './bond';
 import type { Crew } from './farmer';
 import { Fox } from './fox';
 import { BALES, Harvester } from './harvester';
-import { Neighbours } from './neighbours';
+import { Neighbours, type Visitor } from './neighbours';
 import { Outfit, parkSpot, type Pose } from './outfit';
 
 export const TILE = 24;
 const MAX_ZOOM = 10;
+/** When a wish is handed over: the part of the work in which it goes from one basket to the other. */
+const HANDS = [0.3, 0.6];
 /** Pictures of the trough, by the rounds of food that are left. */
 const TROUGH = ['trough', 'trough.1', 'trough.2', 'trough.3', 'trough.full'], WITH_FEEDER = TROUGH.map((n) => n.replace('trough', 'feeder'));
 /** Seconds that a hen stands at the trough. */
@@ -90,6 +92,8 @@ export class Scene {
   private bits: { body: Sprite; x: number; y: number; vx: number; vy: number; t: number; kind: string }[] = [];
   readonly outfit: Outfit;
   readonly neighbours: Neighbours;
+  /** What goes from one basket to the other when a wish is handed over. */
+  private gift = new Sprite();
   readonly bond: Bond;
   /** Called once each time a hen clucks at a girl, with her place in the world. */
   cluck: ((kind: string, x: number, y: number) => void) | null = null;
@@ -131,6 +135,13 @@ export class Scene {
       if (close) this.burst('icon.heart', 1, x, y - 46);
     };
     this.neighbours = new Neighbours(g);
+    crew.host = {
+      meet: (t) => { const v = this.neighbours.invite(t); return v && { at: v.beside, facing: v.way[0].x > v.beside.x ? 'right' : 'left' }; },
+      arrived: (id) => this.neighbours.arrived(id),
+      thank: (id) => { const v = this.neighbours.thank(id); if (v) this.burst('icon.heart', 2, (v.x + 0.5) * TILE, (v.y + 0.8) * TILE - 46); },
+    };
+    this.gift.anchor.set(0.5);
+    this.bubbles.addChild(this.gift);
     this.reynard = new Fox(g);
     this.harvester = new Harvester(g);
     this.bond = new Bond(g, (p) => !this.thingAt({ x: (p.x + 0.5) * TILE, y: (p.y + 0.5) * TILE }), (id) => this.says(id), (id) => { const h = this.hens.get(id)!; this.burst('icon.heart', 1, h.x, h.y - this.bodyOf(h).head); });
@@ -612,7 +623,8 @@ export class Scene {
   private syncNeighbours(dt: number) {
     if (!this.art.has('neighbour.farmor.idle.down')) return;
     this.neighbours.update(dt);
-    const all = [...this.neighbours.all, ...this.neighbours.moves.map((m) => m.who)];
+    const { guests } = this.neighbours, all: Visitor[] = [...this.neighbours.all, ...this.neighbours.moves.map((m) => m.who), ...guests];
+    const giver = this.crew.girls.find((f) => f.action === 'give'), given = giver?.progress ?? 0;
     while (this.visitors.length < all.length) {
       const q = { body: new Sprite(), shadow: new Sprite(), bike: new Sprite(), bikeShadow: new Sprite() };
       this.shadows.addChild(q.shadow, q.bikeShadow); this.things.addChild(q.body, q.bike);
@@ -624,7 +636,9 @@ export class Scene {
       q.bike.visible = q.bikeShadow.visible = !!v?.bike && !riding;
       if (!v) return;
       const x = Math.round((v.x + 0.5) * TILE), y = Math.round((v.y + 0.8) * TILE), view = v.facing === 'left' ? 'right' : v.facing;
-      const act = riding ? `ride.${view}` : v.stage !== 'there' ? `${v.basket ? 'carry' : 'walk'}.${view}` : v.basket ? 'idle.up' : v.t < 0.7 ? 'idle.down' : 'wave';
+      // A guest looks at the girl, and has the basket from the middle of the work on.
+      const meets = v.stage === 'there' && guests.some((w) => w === v), has = v.basket || given > HANDS[1];
+      const act = meets ? `${has ? 'hold' : 'idle'}.right` : riding ? `ride.${view}` : v.stage !== 'there' ? `${v.basket ? 'carry' : 'walk'}.${view}` : v.basket ? 'idle.up' : v.t < 0.7 ? 'idle.down' : 'wave';
       const name = `neighbour.${v.who}.${act}`;
       put(q.body, this.frame(this.art.anim(this.season === 'winter' ? `${name}.winter` : name), this.clock));
       q.body.scale.x = v.facing === 'left' ? -1 : 1;
@@ -637,6 +651,17 @@ export class Scene {
         q.bikeShadow.position.copyFrom(q.bike.position);
       }
     });
+  }
+
+  /** What was wished for goes from the girl to the neighbour in a small curve. */
+  private syncGift() {
+    const giver = this.crew.girls.find((f) => f.action === 'give' && f.task), id = giver?.task!.ids[0];
+    const good = this.crew.thing(id ?? -1)?.shop?.wish?.good, guest = this.neighbours.guests.find((v) => v.stall === id && v.stage === 'there');
+    const k = ((giver?.progress ?? 0) - HANDS[0]) / (HANDS[1] - HANDS[0]);
+    this.gift.visible = !!good && !!guest && k > 0 && k < 1;
+    if (!this.gift.visible) return;
+    this.gift.texture = this.art.pic(GOODS[good!].icon).tex;
+    this.gift.position.set(Math.round((giver!.x + 0.5 + (guest!.x - giver!.x) * k) * TILE), Math.round((giver!.y + 0.8) * TILE - 18 - Math.sin(k * Math.PI) * 14));
   }
 
   /** Wood chips fly where somebody is building. */
@@ -923,7 +948,7 @@ export class Scene {
 
   private syncGirls() {
     for (const [i, f] of this.crew.girls.entries()) {
-      const { body, shadow } = this.girls[i], me = `farmer.${f.look}`, act = f.action === 'ladybirds' ? 'sow' : f.action === 'shear' || f.action === 'milk' || f.action === 'mend' ? 'collect' : f.action;
+      const { body, shadow } = this.girls[i], me = `farmer.${f.look}`, act = f.action === 'wait' ? 'hold' : f.action === 'give' ? ((f.progress ?? 0) < HANDS[0] ? 'hold' : 'idle') : f.action === 'ladybirds' ? 'sow' : f.action === 'shear' || f.action === 'milk' || f.action === 'mend' ? 'collect' : f.action;
       body.visible = shadow.visible = !(f === this.crew.driver && this.riding) && f.action !== 'swing';
       if (!body.visible) continue;
       const side = f.facing === 'left' || f.facing === 'right';
@@ -932,7 +957,7 @@ export class Scene {
       // They do not breathe and blink in step.
       const anim = this.art.anim(name, this.season), length = (anim.pics.length * anim.ms) / 1000, done = f.progress;
       // Work is shown from its first picture to its last, once or a few times, so that no movement is cut off.
-      put(body, this.frame(anim, done === null ? this.clock + i * 0.7 : done * length * Math.max(1, Math.floor(f.seconds / length))));
+      put(body, this.frame(anim, done === null || f.action === 'give' ? this.clock + i * 0.7 : done * length * Math.max(1, Math.floor(f.seconds / length))));
       body.scale.x = f.facing === 'left' && !name.endsWith('.left') ? -1 : 1;
       const x = (f.x + 0.5) * TILE, y = (f.y + 0.8) * TILE;
       body.position.set(Math.round(x), Math.round(y));
@@ -1169,6 +1194,7 @@ export class Scene {
     this.syncFox(dt);
     this.syncHarvester(dt);
     this.syncNeighbours(dt);
+    this.syncGift();
     this.syncLeaving(dt);
     this.syncBubbles();
     this.drawMarks();

@@ -1,5 +1,5 @@
 import { WORLD } from '../data/balance';
-import { findPath, sizeOf, workSpots, type Point } from '../core/grid';
+import { findPath, isOpen, sizeOf, thingAt, workSpots, type Point } from '../core/grid';
 import { salesOf } from '../core/rules';
 import type { GameState, Thing } from '../core/state';
 import type { Facing } from './farmer';
@@ -34,6 +34,11 @@ export interface Visitor {
   far: number;
 }
 
+/** A neighbour who comes to fetch what they wished for, and the square beside them where the girl hands it over. */
+export interface Guest extends Visitor { beside: Point }
+/** The longest time the walk to the stall may take, in seconds, and how long they stay after they got it. */
+const LONGEST = 5, THANKS = 1;
+
 /** A neighbour who fetches an animal that has been sold. */
 export interface Move {
   id: number;
@@ -49,6 +54,7 @@ export interface Move {
 export class Neighbours {
   readonly all: Visitor[] = [];
   readonly moves: Move[] = [];
+  readonly guests: Guest[] = [];
   constructor(private g: GameState, private dice: () => number = Math.random) {}
 
   /** The way from the stall to the road, or null when it is blocked. */
@@ -90,7 +96,56 @@ export class Neighbours {
     v.facing = basket ? 'up' : 'down';
   }
 
-  private get free() { return WHO.filter((w) => !this.all.some((v) => v.who === w) && !this.moves.some((m) => m.who.who === w)); }
+  private get free() { return WHO.filter((w) => !this.all.some((v) => v.who === w) && !this.moves.some((m) => m.who.who === w) && !this.guests.some((v) => v.who === w)); }
+
+  /** Two free squares side by side in front of the stall, beside those who buy something, and the way home from there. */
+  private meeting(t: Thing): { beside: Point; way: Point[] } | null {
+    const s = sizeOf(t.kind, t.level), mid = t.x + Math.floor(s.w / 2), y = t.y + s.h;
+    const free = (p: Point) => isOpen(this.g.things, p) && !thingAt(this.g, p.x, p.y);
+    for (const [girl, guest, row] of [[1, 2, 0], [-2, -3, 0], [1, 2, 1], [0, -1, 1], [0, 1, 1]]) {
+      const beside = { x: mid + girl, y: y + row }, spot = { x: mid + guest, y: y + row };
+      const way = free(beside) && free(spot) && this.way(t, spot);
+      if (way) return { beside, way };
+    }
+    return null;
+  }
+  private guest(stall: number) { return this.guests.find((v) => v.stall === stall && v.stage !== 'go'); }
+  /** Somebody sets out to fetch their wish, if nobody has yet. Null when there is no place to meet. */
+  invite(t: Thing): Guest | null {
+    const old = this.guest(t.id), meet = this.meeting(t);
+    if (old && meet && old.way[0].x === meet.way[0].x && old.way[0].y === meet.way[0].y) { old.way = meet.way; return old; }
+    // The stall has moved, or something stands there now.
+    if (old) this.guests.splice(this.guests.indexOf(old), 1);
+    if (!meet) return null;
+    const from = this.free.length ? this.free : WHO, far = this.length(meet.way);
+    const v: Guest = { stall: t.id, who: old?.who ?? from[Math.min(from.length - 1, Math.floor(this.dice() * from.length))], bike: false, x: 0, y: 0, facing: 'up', stage: 'come', t: 0, basket: false, inside: false, speed: Math.max(RUSH, far / LONGEST), ...meet, far };
+    this.place(v, false, far);
+    this.guests.push(v);
+    return v;
+  }
+  /** Nobody is still on the way to fetch a wish there. */
+  arrived(stall: number): boolean { return this.guest(stall)?.stage !== 'come'; }
+  /** They have got it. */
+  thank(stall: number): Guest | undefined {
+    const v = this.guest(stall);
+    if (v) { v.basket = true; v.t = 0; }
+    return v;
+  }
+  private fetchWishes(dt: number): void {
+    for (const v of [...this.guests]) {
+      if (v.stage === 'come') {
+        v.far = Math.max(0, v.far - v.speed * dt);
+        this.place(v, false, v.far);
+        if (!v.far) { v.stage = 'there'; v.facing = v.beside.x < v.x ? 'left' : 'right'; }
+      } else if (v.stage === 'there') {
+        if (v.basket && (v.t += dt) > THANKS) { v.stage = 'go'; v.speed = WALK; }
+      } else {
+        v.far += v.speed * dt;
+        this.place(v, true, v.far);
+        if (v.y >= OUTSIDE - 0.1) this.guests.splice(this.guests.indexOf(v), 1);
+      }
+    }
+  }
 
   /** Somebody comes to fetch an animal. False when nobody can come, then it is just gone. */
   fetch(id: number, from: Point): boolean {
@@ -127,6 +182,12 @@ export class Neighbours {
 
   /** Something was built or moved: find the way again. */
   rethink(): void {
+    for (const v of [...this.guests]) {
+      const t = this.g.things.find((q) => q.id === v.stall);
+      if (t && v.stage !== 'go' && !v.basket) { this.invite(t); continue; }
+      const way = t && this.way(t, { x: Math.round(v.x), y: Math.min(WORLD.h - 2, Math.round(v.y)) });
+      if (way) { v.way = way; v.far = 0; } else this.guests.splice(this.guests.indexOf(v), 1);
+    }
     for (const v of [...this.all]) {
       const t = this.g.things.find((q) => q.id === v.stall);
       const way = t && this.way(t, v.stage === 'go' ? { x: Math.round(v.x), y: Math.min(WORLD.h - 2, Math.round(v.y)) } : undefined);
@@ -138,6 +199,7 @@ export class Neighbours {
 
   update(dt: number): void {
     this.lead(dt);
+    this.fetchWishes(dt);
     for (const t of this.g.things) if (t.shop && !this.all.some((v) => v.stall === t.id && v.stage === 'come')) {
       // Nobody sets out before it is time, so the way is only looked for now and then.
       if (t.shop.next > 14 || Math.floor((t.shop.next + dt) * 2) === Math.floor(t.shop.next * 2)) continue;

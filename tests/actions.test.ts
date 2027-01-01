@@ -128,7 +128,7 @@ it('the stall is filled, emptied of coins, and grants wishes', () => {
   expect(short(actionsAt(g, t))).toEqual(['coins', 'choose']);
   s.box = 0; s.goods.egg = 30;
   expect(short(actionsAt(g, t))).toEqual(['stock counterFull', 'choose']);
-  s.wish = { good: 'egg', amount: 6, coins: 90 };
+  s.wish = { good: 'egg', amount: 6, coins: 90, packed: false };
   expect(short(actionsAt(g, t))[2]).toBe('grant egg wishFew');
   g.stock.egg = 6;
   expect(suggested(actionsAt(g, t), 'wheat')?.id).toBe('grant');

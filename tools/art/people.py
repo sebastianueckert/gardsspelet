@@ -390,6 +390,13 @@ def idle(view, n):
     return Pose(view, (0, 0), (0, d), (0, d), feet, hands, hair=(0, 0.3, 0.8, 0.4)[n], face="blink" if n == 2 else "calm")
 
 
+def hold(n):
+    """Stands still with the basket, seen from the side."""
+    pose, d = idle("right", n), (0.6 if n in (2, 3) else 0)
+    pose.hands, pose.props = ((19, 24 + d, 0), (18.4, 24.4 + d, 11)), [basket(19.8, 23 + d, 5, 3)]
+    return pose
+
+
 SEED, CORN_, DROP, FOAM = "#fbe6a6", "#f6cf5e", "#a8dcf0", "#e6f8fc"
 
 
@@ -499,7 +506,7 @@ for v in VIEWS:
     ANIMS["drive." + v] = (lambda n, v=v: drive(v, n), 2, 160)
     ANIMS["carry." + v] = (lambda n, v=v: walk(v, n, True), 6, 110)
 ANIMS |= {"sow": (sow, 6, 130), "harvest": (harvest, 6, 140), "water": (water, 6, 140), "feed": (feed, 6, 130),
-          "collect": (collect, 4, 200), "pet": (pet, 4, 220), "cheer": (cheer, 4, 130), "swing": (swing, 3, 300)}
+          "collect": (collect, 4, 200), "pet": (pet, 4, 220), "cheer": (cheer, 4, 130), "swing": (swing, 3, 300), "hold.right": (hold, 4, 400)}
 
 
 def portrait(who, winter=False):

@@ -143,7 +143,7 @@ export const sv = {
     putOut: 'Ställ fram', takeIn: 'Ta in', noRoom: 'Fullt',
     wish: (n: number, good: string, use: string) => `En granne vill gärna ha ${n} ${good.toLowerCase()} ${use}.`,
     uses: { carrot: 'till en soppa', flower: 'till ett kalas', egg: 'till en tårta', apple: 'till en paj', flour: 'till pannkakor', bread: 'till frukosten', carrotcake: 'till en fika', applecake: 'till söndagsfikat', wool: 'till en tröja', milk: 'till gröten', cinnamonbun: 'till ett kafferep' } as Record<string, string>,
-    have: (n: number, of: number) => `Du har ${n} av ${of}. Det är ingen brådska.`, give: 'Ge',
+    have: (n: number, of: number) => `Du har ${n} av ${of}. Det är ingen brådska.`, coming: 'Vi är på väg med korgen.', give: 'Ge',
     soldOut: 'Varorna du har valt är slut hemma. Tryck på ”Välj varor” om du vill sälja något annat.',
   },
   building: 'Nu bygger vi!', improve: 'Bygg ut', improving: 'Bygger …', haveIt: 'Klart', laterStep: 'Sedan',

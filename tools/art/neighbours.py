@@ -12,7 +12,7 @@ from PIL import Image
 import people
 from atlas import Atlas, Sheet, ground_shadow
 from kit import Cv
-from people import DARK_BLOND, Pose, anchor, idle, walk
+from people import DARK_BLOND, Pose, anchor, hold, idle, walk
 from sprites import BLU, BRN, GOLD, GRN2, HAIRA, OR, PINK, RED, SKIN, TAN, TEAL, WHITE, WOOL, ramp
 
 GREY = ramp("#6a6672", "#928e98", "#b8b4b8", "#d8d4d2", "#f2eee8")
@@ -133,6 +133,9 @@ def main():
                 acts["carry." + v] = (lambda n, v=v: walk(v, n, True), 6, 120)
             acts["idle.down"] = (lambda n: idle("down", n), 4, 400)
             acts["idle.up"] = (lambda n: idle("up", n), 4, 400)
+            # When a girl hands over what they wished for.
+            acts["idle.right"] = (lambda n: idle("right", n), 4, 400)
+            acts["hold.right"] = (hold, 4, 400)
             for name, (pose, count, ms) in acts.items():
                 full = f"neighbour.{who}.{name}{season}"
                 for n in range(count):

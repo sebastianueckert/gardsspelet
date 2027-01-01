@@ -50,8 +50,8 @@ export interface Shop {
   box: number;
   /** Seconds until the next neighbour comes. */
   next: number;
-  /** Something special a neighbour would like to have. It waits as long as it takes. */
-  wish: { good: string; amount: number; coins: number } | null;
+  /** Something special a neighbour would like to have. It waits as long as it takes. `packed`: a girl has it in her basket, and it is no longer in the storage. */
+  wish: { good: string; amount: number; coins: number; packed: boolean } | null;
 }
 export interface Animal {
   id: number;
