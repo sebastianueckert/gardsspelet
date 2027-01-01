@@ -1,6 +1,6 @@
 import { CART_SECONDS, isPet, MAX_TRUST } from '../data/balance';
 import { findPath, isOpen, sizeOf, thingAt, workSpots, type Point } from '../core/grid';
-import { hasDrill, hearts, jobAt, replaceCrop, toReplace, workAt, type GameEvent } from '../core/rules';
+import { grantWish, hasDrill, hearts, jobAt, packWish, replaceCrop, toReplace, workAt, type GameEvent } from '../core/rules';
 import type { Animal, FarmerState, GameState, Thing } from '../core/state';
 
 // Calm enough to watch. New taps wait in line meanwhile, and a big farm still keeps up: see "a big farm" in tests/girls.test.ts.
@@ -9,14 +9,23 @@ const LONGEST_WALK = 4; // seconds, so that she only hurries when it is far
 /** To the cart while the market is open. She should be there before the girls have chosen what to sell. */
 const TO_CART = 1.8;
 const STROLL = 1.7; // squares per second when there is nothing to do
-const WORK_SECONDS: Record<string, number> = { sow: 0.7, water: 0.7, harvest: 0.9, collect: 1.2, feed: 1.4, shear: 2.8, milk: 2.8, stock: 1.8, ladybirds: 1, mend: 4 };
+const WORK_SECONDS: Record<string, number> = { sow: 0.7, water: 0.7, harvest: 0.9, collect: 1.2, feed: 1.4, shear: 2.8, milk: 2.8, stock: 1.8, ladybirds: 1, mend: 4, give: 2.4 };
 /** Seconds after "send" when the driver has to sit on the cart. */
 const ON_BOARD = 0.9;
 /** Where they stroll: between the house and the road, out of the way of the horse and the cart. */
 const YARD = { x0: 7, y0: 8, x1: 25, y1: 14 };
 
 export type Facing = 'down' | 'up' | 'left' | 'right';
-export type Job = NonNullable<ReturnType<typeof jobAt>>;
+/** `give`: hands over what a neighbour has wished for. */
+export type Job = NonNullable<ReturnType<typeof jobAt>> | 'give';
+/** The neighbours, for a girl who brings one of them a wish. See neighbours.ts. */
+export interface Host {
+  /** Somebody sets out to fetch the wish, if nobody has yet. Where the girl stands then and looks, or null when there is no place to meet. */
+  meet(stall: Thing): { at: Point; facing: Facing } | null;
+  /** Nobody is still on the way. */
+  arrived(stall: number): boolean;
+  thank(stall: number): void;
+}
 /** One tap, or everything under one stroke of the finger: one kind of work, and the same girl does all of it. */
 export interface Task { ids: number[]; job: Job; who?: Girl; /** The seed that was chosen when the finger landed. */ seed: string | null; /** Only for sowing: what still grows there makes room for the crop that was chosen. */ replace?: true; /** The most she puts in there, if a button has said so. */ most?: number }
 
@@ -95,6 +104,13 @@ export class Girl extends Walker {
         // The stall, the mill, the oven and the manger are filled from the front, where one can see it.
         const front = all.slice(0, sizeOf(t.kind, t.level).w), spots = (t.damaged || t.loose || t.shop || t.mill || t.oven || t.manger) && findPath(this.crew.g.things, this.at, front) ? front : all;
         const work = () => this.work();
+        if (this.task.job === 'give') {
+          // The wish is hers to bring, so if there is no way or no place to meet, it is handed over from where she is.
+          const meet = this.crew.host?.meet(t);
+          if (!(meet && this.go([meet.at], work)) && !this.go(spots, work)) this.work();
+          if (this.path.length) this.action = 'carry';
+          return;
+        }
         if (this.go(spots.filter((p) => far(p, other) > 0.5), work) || this.go(spots, work)) {
           // Goods for the stall, wheat for the mill and flour for the oven are carried in a basket.
           if ((t.shop || t.mill || t.oven) && this.path.length) this.action = 'carry';
@@ -126,6 +142,11 @@ export class Girl extends Walker {
     const t = this.crew.thing(this.task!.ids[0]), job = t && this.crew.job(t, this.task!);
     if (!t || !job) return this.start();
     this.lookAt(t);
+    if (job === 'give') {
+      const { host } = this.crew, meet = host?.meet(t);
+      if (meet && far(meet.at, this.at) < 0.5) this.facing = meet.facing;
+      if (host && !host.arrived(t.id)) { this.action = 'wait'; return; }
+    }
     this.action = job;
     this.working = WORK_SECONDS[job];
   }
@@ -141,6 +162,8 @@ export class Girl extends Walker {
       this.start();
       return;
     }
+    // With the basket, until the neighbour is there.
+    if (this.action === 'wait') { if (this.crew.host?.arrived(this.task!.ids[0]) !== false) this.work(); return; }
     // Something was built where she stood: the rules have already given her another square.
     if (!this.path.length && far(this, this.at) > 0.5) { this.path = [{ x: this.at.x, y: this.at.y }]; this.speed = SPEED; this.action = 'walk'; }
     if (this.walk(dt, (p) => { this.at.x = Math.round(p.x); this.at.y = Math.round(p.y); })) this.arrive();
@@ -235,6 +258,8 @@ export class Crew {
   pets: Pet[] = [];
   /** A pet has run up to a girl. */
   greeted: (id: number) => void = () => {};
+  /** Who comes to fetch a wish. Without it a wish is handed over at once. */
+  host: Host | null = null;
   private waiting: Task[] = [];
   /** The girl who takes the cart to the village, from "send" until it is back. */
   driver: Girl | null = null;
@@ -250,14 +275,18 @@ export class Crew {
   thing(id: number) { return this.g.things.find((t) => t.id === id); }
   /** What there is to do at a thing for this task. A stroke that harvests does not sow or water behind the other girl. */
   job(t: Thing, { job, replace }: Task): Job | null {
+    if (job === 'give') return t.shop?.wish?.packed ? 'give' : null;
     if (replace && toReplace(t)) return 'sow';
     const now = jobAt(this.g, t);
     return now === job || (now === 'harvest' && (job === 'sow' || job === 'water')) ? now : null;
   }
-  done(t: Thing, task: Task) { this.emit(task.replace && toReplace(t) ? replaceCrop(this.g, t) : workAt(this.g, t, task.seed, task.most)); }
+  done(t: Thing, task: Task) {
+    if (task.job === 'give') { this.emit(grantWish(this.g, t.id)); this.host?.thank(t.id); return; }
+    this.emit(task.replace && toReplace(t) ? replaceCrop(this.g, t) : workAt(this.g, t, task.seed, task.most));
+  }
   /** What a finger on a thing asks for. A field that waits for the harvest can already be sown: that is done right after it. */
   wish(t: Thing): Job | null {
-    const all = this.queued(t.id);
+    const all = this.queued(t.id).filter((job) => job !== 'give');
     if (!all.length) return jobAt(this.g, t);
     return t.kind === 'plot' && all.every((job) => job === 'harvest') && !hasDrill(this.g) ? 'sow' : null;
   }
@@ -279,6 +308,22 @@ export class Crew {
     if (!this.waiting.includes(task) && !this.girls.some((q) => q.task === task)) this.waiting.push(task);
     this.share();
     return task;
+  }
+  /** Packs what a neighbour has wished for, and a girl brings it to them. False when it is not all at home. */
+  give(id: number): boolean {
+    const packed = packWish(this.g, id);
+    if (!packed.length) return false;
+    this.emit(packed);
+    this.bring();
+    return true;
+  }
+  /** Every packed wish has a girl, also when the game was closed while she was on her way. It goes before other work, because somebody is waiting. */
+  private bring(): void {
+    for (const t of this.g.things) if (t.shop?.wish?.packed && !this.queued(t.id).includes('give')) {
+      this.waiting.unshift({ ids: [t.id], job: 'give', seed: null });
+      this.host?.meet(t);
+      this.share();
+    }
   }
   /** Another crop has been chosen for a field, see chooseNext(). A ripe one is harvested first. A girl who is on her way to harvest or sow it does that already. */
   replace(id: number): void {
@@ -310,6 +355,7 @@ export class Crew {
   /** `loading` means that the market is open and there is something to send. */
   update(dt: number, loading: boolean): void {
     this.drive(loading);
+    this.bring();
     this.share();
     for (const q of this.girls) {
       if (q === this.driver && this.aboard) continue;

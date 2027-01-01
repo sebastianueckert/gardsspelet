@@ -91,7 +91,7 @@ describe('baking', () => {
     const g = farm(), t = build(g), stall = newThing(97, 'stall', 30, 9);
     g.things.push(stall);
     g.stock.flour = 10;
-    stall.shop!.wish = { good: 'flour', amount: 9, coins: 100 };
+    stall.shop!.wish = { good: 'flour', amount: 9, coins: 100, packed: false };
     expect(ovenFill(g, t)).toBe(0);
     expect(short(actionsAt(g, t))).toEqual(['bake bread forWish']);
     g.stock.flour = 15;

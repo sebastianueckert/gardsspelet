@@ -83,7 +83,9 @@ function treeAction(g: GameState, t: Thing, queued: string[]): Action {
   return { id: 'pick', target: t.id, ...(no && { no }) };
 }
 
-function stallActions(g: GameState, t: Thing, queued: string[]): Action[] {
+function stallActions(g: GameState, t: Thing, all: string[]): Action[] {
+  // While one girl hands over a wish, the other one can fill the counter.
+  const queued = all.filter((q) => q !== 'give');
   const s = t.shop!, out: Action[] = [], coins = s.box ? { coins: s.box } : {}, goods = stallRefill(g, t);
   const saved = s.shelves.find((k) => (s.goods[k] ?? 0) < houseStep(t)!.room && (g.stock[k] ?? 0) > 0);
   // One visit does both: fetches the coins and fills the counter.
@@ -91,7 +93,7 @@ function stallActions(g: GameState, t: Thing, queued: string[]): Action[] {
   else if (saved) out.push({ id: 'stock', target: t.id, ...keeps(g, saved) });
   else out.push({ id: 'stock', target: t.id, no: !s.shelves.length ? 'noShelves' : s.shelves.every((k) => (s.goods[k] ?? 0) >= houseStep(t)!.room) ? 'counterFull' : 'noGoods' });
   out.push({ id: 'choose', target: t.id });
-  if (s.wish && GOODS[s.wish.good]) out.push({ id: 'grant', target: t.id, good: s.wish.good, amount: s.wish.amount, coins: s.wish.coins, ...(wishReady(g, t) ? {} : { no: 'wishFew' as const }) });
+  if (s.wish && GOODS[s.wish.good]) out.push({ id: 'grant', target: t.id, good: s.wish.good, amount: s.wish.amount, coins: s.wish.coins, ...(s.wish.packed ? { no: 'busy' as const } : wishReady(g, t) ? {} : { no: 'wishFew' as const }) });
   return out;
 }
 

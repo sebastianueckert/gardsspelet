@@ -997,7 +997,7 @@ export function workMill(g: GameState, id: number, most = Infinity): GameEvent[]
 export const recipes = (g: GameState) => Object.keys(RECIPES).filter((k) => Object.entries(RECIPES[k].needs).every(([good, n]) => (g.made[good] ?? 0) >= n));
 /** How much of a good may go into the oven. What a neighbour has wished for stays at home. */
 export const forBaking = (g: GameState, good: string) =>
-  Math.max(0, spare(g, good) - g.things.reduce((n, t) => n + (t.shop?.wish?.good === good ? t.shop.wish.amount : 0), 0));
+  Math.max(0, spare(g, good) - g.things.reduce((n, t) => n + (t.shop?.wish?.good === good && !t.shop.wish.packed ? t.shop.wish.amount : 0), 0));
 /** How many of a kind there is room for in the oven. Different kinds are never in it together. */
 export const ovenRoom = (t: Thing, good: string) => OVEN.holds - (!t.oven!.dough ? 0 : t.oven!.kind === good ? t.oven!.dough : OVEN.holds);
 /** How many of a kind could be put in now. */
@@ -1061,22 +1061,32 @@ function neighbour(g: GameState, t: Thing, dice: () => number): GameEvent[] {
     const can = WISHES.goods.filter((k) => (g.made[k] ?? 0) > 0 && (!apples(k) || calendar(g).season === APPLES.season));
     if (can.length) {
       const good = can[Math.min(can.length - 1, Math.floor(dice() * can.length))], amount = between(WISHES.few[good] ?? WISHES.amount, dice);
-      s.wish = { good, amount, coins: Math.round(amount * GOODS[good].price * WISHES.pays) };
+      s.wish = { good, amount, coins: Math.round(amount * GOODS[good].price * WISHES.pays), packed: false };
       ev.push({ type: 'wish', thing: t.id, good, amount });
     }
   }
   return ev;
 }
 
-export const wishReady = (g: GameState, t: Thing) => !!t.shop?.wish && (g.stock[t.shop.wish.good] ?? 0) >= t.shop.wish.amount;
-/** Gives the neighbour what they wished for, out of the storage. */
-export function grantWish(g: GameState, id: number): GameEvent[] {
+/** Is everything at home that a neighbour wishes for? Not any more once a girl is on her way with it. */
+export const wishReady = (g: GameState, t: Thing) => !!t.shop?.wish && !t.shop.wish.packed && (g.stock[t.shop.wish.good] ?? 0) >= t.shop.wish.amount;
+/** A girl puts what was wished for into her basket, so that nothing else can use it before she is there. */
+export function packWish(g: GameState, id: number): GameEvent[] {
   const t = g.things.find((q) => q.id === id), wish = t?.shop?.wish;
   if (!t || !wish || !wishReady(g, t)) return [];
+  wish.packed = true;
+  return [store(g, wish.good, -wish.amount, id)];
+}
+/** Gives the neighbour what they wished for, out of the basket, or straight from the storage. */
+export function grantWish(g: GameState, id: number): GameEvent[] {
+  const t = g.things.find((q) => q.id === id), wish = t?.shop?.wish;
+  if (!t || !wish) return [];
+  const ev = packWish(g, id);
+  if (!wish.packed) return [];
   g.coins += wish.coins;
   g.earned += wish.coins;
   t.shop!.wish = null;
-  return [store(g, wish.good, -wish.amount, id), { type: 'coins', amount: wish.coins, thing: id }];
+  return [...ev, { type: 'coins', amount: wish.coins, thing: id }];
 }
 
 /** 'full' means that there is no room for another one: no place in the house, or no free land. */
