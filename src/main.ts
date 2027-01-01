@@ -2,7 +2,7 @@ import '@fontsource/pixelify-sans/latin-500.css';
 import '@fontsource/pixelify-sans/latin-600.css';
 import './ui/style.css';
 import { Application } from 'pixi.js';
-import { ANIMALS, APPLES, BUILDINGS, CLOCK, CROPS, DECOR, GOODS, HENHOUSE_AT, isFestive, MILL, RECIPES, SHOP, SPRINKLER } from './data/balance';
+import { ANIMALS, APPLES, BUILDINGS, CLOCK, CROPS, DECOR, GOODS, HENHOUSE_AT, isFestive, isPet, MILL, RECIPES, SHOP, SPRINKLER } from './data/balance';
 import { sv } from './data/sv';
 import { actionsAt, hasSign, suggested, type Action } from './core/actions';
 import { buy, chooseGood, chooseNext, chooseRecipe, grantWish, grazerOf, has, hasHarvester, nurse, nextStep, houseStep, improve, kept, freePlaces, improvements, letSit, move, pet, mangerFill, mangerNeed, plotJob, rename, seedFrom, sell, sellAnimal, shear, shopStatus, stallJob, tick, toFetch, troughCalls, winterRests, type GameEvent } from './core/rules';
@@ -98,6 +98,7 @@ async function start() {
   }
   const crew = new Crew(g, seedFor, onEvents, () => ui!.toast(sv.noWay));
   const scene = new Scene(app, art, g, crew);
+  crew.greeted = (id) => scene.greeting(id);
   const player = new Player(localStorage), sounds = new FarmSounds(player, g, scene, crew), music = new Music(player, localStorage);
   scene.cluck = (kind, x, y) => sounds.cluck(kind, x, y);
 
@@ -454,6 +455,9 @@ async function start() {
     if (!g.made.milk && toFetch(g, 'cowshed')) return sv.hints.milk;
     const empty = !g.flags.mangerFilled && g.things.find((t) => t.manger && mangerFill(g, t) > 0);
     if (empty) return empty.kind === 'cowshed' ? sv.hints.cowManger : sv.hints.manger;
+    // The cat of an older farm, until they have named or stroked her.
+    const nameless = g.animals.find((a) => isPet(a.kind) && !a.name && !a.trust);
+    if (nameless) return nameless.kind === 'dog' ? sv.hints.dog : sv.hints.cat;
     return null;
   }
 

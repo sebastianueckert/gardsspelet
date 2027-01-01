@@ -41,6 +41,9 @@ CLIPS = {
     'hoof.4': (HORSE / 'mstep111.ogg', 0.44, 0.14, 80),
     'meow.1': (OGA / 'cat-1.mp3', 0.05, 0.85, 200),
     'meow.2': (OGA / 'cat-2.mp3', 0, 0.95, 200),
+    'woof.1': (OGA / 'dog-1.mp3', 0, 0.3, 100),
+    'woof.2': (OGA / 'dog-2.mp3', 0, 0.35, 100),
+    'woof.3': (OGA / 'dog-5.mp3', 0, 0.28, 100),
     'sow.1': (OGA / 'sprinkle-1.mp3', 0.55, 0.5, 300),
     'sow.2': (OGA / 'sprinkle-1.mp3', 1.7, 0.5, 300),
     'water.1': (OGA / 'water_flow-1.mp3', 0.5, 0.9, 300),
@@ -65,7 +68,7 @@ CLIPS = {
     **{f'grass.{i + 1}': (STEP / f'footstep_grass_00{i}.mp3', 0, 0.3, 60) for i in range(5)},
     **{f'snow.{i + 1}': (STEP / f'footstep_snow_00{i}.mp3', 0, 0.45, 60) for i in range(5)},
 }
-SHARP = ('hoof', 'grass', 'snow', 'hammer', 'bell', 'coin')  # begin at once, without a fade
+SHARP = ('hoof', 'woof', 'grass', 'snow', 'hammer', 'bell', 'coin')  # begin at once, without a fade
 LEVEL, PEAK = 10 ** (-20 / 20), 10 ** (-2 / 20)
 
 

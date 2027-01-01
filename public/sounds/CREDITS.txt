@@ -18,7 +18,7 @@ The sounds and the music of "Liv på ängen"
      by Kenney (https://kenney.nl):
        grass.1-5  snow.1-5  coin.1  coin.2  creak.1-3  sack.1  sack.2
      by authors on OpenGameArt (https://opengameart.org):
-       bird.1-7  neigh.1  meow.1  meow.2  sow.1  sow.2  water.1  water.2
+       bird.1-7  neigh.1  meow.1  meow.2  woof.1-3  sow.1  sow.2  water.1  water.2
        cut.1  cut.2  hammer.1  bell.1  baa.1-3  moo.1
      by authors on Freesound (https://freesound.org):
        cluck.4  cackle.1  crow.1  crow.2  crow.3

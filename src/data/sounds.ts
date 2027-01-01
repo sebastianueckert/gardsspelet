@@ -10,6 +10,7 @@ export const SOUNDS = {
   snort: { count: 2, loud: 0.3 },
   hoof: { count: 4, loud: 0.3 },
   meow: { count: 2, loud: 0.25 },
+  woof: { count: 3, loud: 0.24 },
   grass: { count: 5, loud: 0.22 },
   snow: { count: 5, loud: 0.13 },
   sow: { count: 2, loud: 0.3 },

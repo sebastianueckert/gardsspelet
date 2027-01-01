@@ -2,7 +2,7 @@
 
 Every picture in the game is drawn by the Python in this folder (Python 3, numpy, Pillow).
 
-    python3 tools/art/ground.py     # and things.py, people.py, neighbours.py, animals.py, horse.py, sheep.py, cows.py, fox.py, icons.py, decor.py
+    python3 tools/art/ground.py     # and things.py, people.py, neighbours.py, animals.py, horse.py, sheep.py, cows.py, fox.py, icons.py, decor.py, pets.py
 
 Each script writes `public/art/<name>.png` and `.json`. The format is described in `atlas.py`.
 One farm square is 24 x 24 art pixels. `sprites.py` and `kit.py` hold the shapes, colours and
@@ -34,6 +34,8 @@ at `bakery.wares`. The smoke comes from `bakery.smoke`. The plain `bakery` has a
 
 `decor.py` draws the later decorations. The game puts `swing.seat.<0-8>` (from the farthest back to the nearest) on `swing.frame`, and a
 girl with `farmer.<a|b>.swing.<0-2>` at `swing.seat`. The plain `swing` has a seat and is used in the menus.
+
+`pets.py` draws the dog, and the cat and the dog from near. The small cat is in `animals.py`. Both need `.sit`, `.sleep`, `.walk`, and `.close` with `.idle` and `.happy`.
 
 `scene.py` puts sprites from all sheets on the meadow, to check a change by eye.
 
