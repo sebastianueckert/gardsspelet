@@ -627,8 +627,19 @@ function feeder(g: GameState): GameEvent[] {
   return ev;
 }
 
-/** How much lies ready from an animal in the next round, with the extra one for five hearts. */
-const laid = (a: Animal) => ANIMALS[a.kind].yield + (hearts(a) === MAX_TRUST && (ANIMALS[a.kind].grazes || (a.collected + 1) % FULL_TRUST_BONUS_EVERY === 0) ? 1 : 0);
+/** How much lies ready from an animal in the next round, or `later` rounds after it, with the extra one for five hearts. */
+const laid = (a: Animal, later = 0) => ANIMALS[a.kind].yield + (hearts(a) === MAX_TRUST && (ANIMALS[a.kind].grazes || (a.collected + later + 1) % FULL_TRUST_BONUS_EVERY === 0) ? 1 : 0);
+
+/** How many eggs `workHome()` brings home now: all that lie in the straw, as far as there is room. */
+export function eggsToFetch(g: GameState): number {
+  const { good, yield: n, home } = ANIMALS.hen;
+  let left = room(g, good), eggs = 0;
+  for (const a of g.animals) if (ANIMALS[a.kind]?.home === home) for (let i = 0; i < a.waiting && left >= n; i++) {
+    const got = Math.min(left, laid(a, i));
+    eggs += got; left -= got;
+  }
+  return eggs;
+}
 
 /** Fetches everything that the animals of the house have ready, and fills the trough if it is empty. */
 export function workHome(g: GameState, id: number, most = Infinity): GameEvent[] {
