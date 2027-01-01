@@ -44,7 +44,7 @@ export const sv = {
     dog: ['Hund', 'En glad vän som viftar på svansen'],
     cowshed: ['Kostall', 'Här kan kor och kalvar bo'],
     cow: ['Ko', 'Betar på ängen och ger mjölk'],
-    sprinkler: ['Vattenspridare', 'Vattnar åkrarna åt dig när det är torrt'],
+    sprinkler: ['Vattenspridare', 'Vattnar åkrarna åt dig, så att allt växer fortare'],
     medicine: ['Medicinskåp', 'Djur som mår dåligt blir friska fortare'],
     milkmachine: ['Mjölkmaskin', 'Mjölkar korna åt dig och samlar mjölken i en tank'],
     feeder: ['Foderautomat', 'Fyller hönornas tråg med vete åt dig'],
@@ -183,7 +183,7 @@ export const sv = {
   seedGift: 'Grannen ger dig vete att så.',
   seedBought: (n: number) => `Ditt vete är slut. Nya vetefrön kostar ${n} mynt per åker.`,
   seedPoor: (seed: string, n: number) => `${seed} kostar ${n} mynt per åker. Sälj något först, eller så vete.`,
-  bought: { sprinkler: 'Nu vattnas åkrarna av sig själva när det är torrt!', medicine: 'Nu blir djuren friska dubbelt så fort!', seeddrill: 'Nu sår maskinen åt dig när du har skördat!', carrots: 'Nu kan du så morötter! Tryck på en tom eller mogen åker.', flowers: 'Nu kan du så blommor! Tryck på en tom eller mogen åker.', milkmachine: 'Nu mjölkar maskinen korna! Hämta mjölken när bubblan syns.', feeder: 'Nu får hönorna mat av sig själva så länge det finns vete!', harvester: 'Nu skördar maskinen åt dig! Tryck på en åker om du vill byta gröda.' } as Record<string, string>,
+  bought: { sprinkler: 'Nu vattnas åkrarna av sig själva, och allt växer fortare!', medicine: 'Nu blir djuren friska dubbelt så fort!', seeddrill: 'Nu sår maskinen åt dig när du har skördat!', carrots: 'Nu kan du så morötter! Tryck på en tom eller mogen åker.', flowers: 'Nu kan du så blommor! Tryck på en tom eller mogen åker.', milkmachine: 'Nu mjölkar maskinen korna! Hämta mjölken när bubblan syns.', feeder: 'Nu får hönorna mat av sig själva så länge det finns vete!', harvester: 'Nu skördar maskinen åt dig! Tryck på en åker om du vill byta gröda.' } as Record<string, string>,
   full: (good: string) => `Förrådet är fullt: ${good.toLowerCase()}. Dags att sälja!`,
   mill: {
     ready: 'Kvarnen är på plats! Tryck på den och mal ditt vete.', first: 'Nu mal kvarnen av sig själv! Kom tillbaka när bubblan syns.',
