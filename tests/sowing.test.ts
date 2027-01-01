@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { type GameState } from '../src/core/state';
-import { buy, seedFrom, seedReserve, tick, workPlot, type GameEvent } from '../src/core/rules';
+import { buy, chooseNext, seedFrom, seedReserve, sownNext, tick, workPlot, type GameEvent } from '../src/core/rules';
 import { CROPS, FIELD_JOIN, GOODS, SHOP, STORAGE_BASE } from '../src/data/balance';
 import { decode } from '../src/save/store';
 import { Crew } from '../src/view/farmer';
@@ -62,6 +62,27 @@ describe('fields', () => {
     // Two rounds of wheat take as long as one of carrots, and there is nothing close to it now.
     workPlot(g, d.id, 'carrot');
     expect(d.crop!.left).toBe(CROPS.carrot.seconds);
+  });
+});
+
+describe('the same again', () => {
+  it('is sown by hand on every field, each with what grew there before', () => {
+    const g = farm({ stock: { wheat: 9 }, coins: 99 }), [a, b] = plots(g);
+    expect(sownNext(a)).toBeUndefined();
+    for (const [p, crop] of [[a, 'carrot'], [b, 'wheat']] as const) { workPlot(g, p.id, crop); p.crop!.left = 0; workPlot(g, p.id, null); }
+    expect([a.crop, b.crop, sownNext(a), sownNext(b)]).toEqual([null, null, 'carrot', 'wheat']);
+    for (const p of [a, b]) workPlot(g, p.id, null);
+    expect([a.crop!.kind, b.crop!.kind, a.next, b.next]).toEqual(['carrot', 'wheat', undefined, undefined]);
+  });
+  it('is remembered when the seed is too expensive, and something else can be chosen', () => {
+    const g = farm({ stock: { wheat: 9 }, coins: 99 }), [a] = plots(g);
+    workPlot(g, a.id, 'carrot'); a.crop!.left = 0; workPlot(g, a.id, null);
+    g.coins = 0;
+    expect(workPlot(g, a.id, null)).toEqual([{ type: 'noseed', crop: 'carrot' }]);
+    expect(sownNext(a)).toBe('carrot');
+    chooseNext(a, 'wheat');
+    workPlot(g, a.id, null);
+    expect(a.crop!.kind).toBe('wheat');
   });
 });
 
