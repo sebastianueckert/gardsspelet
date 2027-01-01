@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { type GameState, type Thing } from '../src/core/state';
 import { buy, chooseGood, grantWish, houseStatus, improve, jobAt, loadValue, price, stallCalls, stallJob, stallPrice, tick, wishReady, workAt } from '../src/core/rules';
 import { findPath, growSpot, workSpots } from '../src/core/grid';
-import { GOODS, HOUSES, SALES, STALL_CALLS, WISHES } from '../src/data/balance';
+import { CLOCK, GOODS, HOUSES, SALES, STALL_CALLS, WISHES } from '../src/data/balance';
 import { decode } from '../src/save/store';
 import { sv } from '../src/data/sv';
 import { Neighbours } from '../src/view/neighbours';
@@ -34,8 +34,11 @@ describe('the steps', () => {
     // The last one has room for everything that the farm makes now.
     expect(SALES[2].kinds).toBeGreaterThanOrEqual(Object.keys(GOODS).length);
   });
-  it('hold enough for four minutes at least', () => {
-    SALES.forEach((s, i) => expect((s.kinds * HOUSES.stall[i].room) / s.takes[1] * s.every).toBeGreaterThanOrEqual(240));
+  it('hold enough for seven minutes at least, and sell only a thing or two at a time', () => {
+    SALES.forEach((s, i) => {
+      expect((s.kinds * HOUSES.stall[i].room) / s.takes[1] * s.every).toBeGreaterThanOrEqual(420);
+      expect(s.takes).toEqual([1, 2]);
+    });
   });
   it('have a place for all goods and the box, and pictures of them', () => {
     const { frames, spots } = JSON.parse(readFileSync('public/art/things.json', 'utf8'));
@@ -195,6 +198,18 @@ it('the neighbours arrive just when they buy, and go home again', () => {
     expect(n.all.length).toBeLessThan(4);
   }
   expect(served).toBeGreaterThan(5);
+});
+it('in the farm shop, where they come most often, there is a neighbour to see for every sale', () => {
+  const g = rich(8), t = open(g, 'egg', 'flower'), n = new Neighbours(g, () => 0.9);
+  t.level = 3;
+  let sales = 0, seen = 0;
+  for (let i = 0; i < 6000; i++) {
+    for (const e of tick(g, 0.05 * CLOCK, calm)) if (e.type === 'bought') { sales++; if (n.all.some((v) => v.stage === 'come')) seen++; n.served(t.id, true); }
+    n.update(0.05);
+    expect(n.all.length).toBeLessThan(4);
+  }
+  expect(sales).toBeGreaterThan(25);
+  expect(seen).toBeGreaterThanOrEqual(sales - 1);
 });
 it('neighbours find the way on every farm where the girls do', () => {
   const g = rich(), t = open(g, 'egg');
