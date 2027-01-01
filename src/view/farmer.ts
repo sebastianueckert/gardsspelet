@@ -3,10 +3,13 @@ import { findPath, isOpen, sizeOf, thingAt, workSpots, type Point } from '../cor
 import { hasDrill, hearts, jobAt, replaceCrop, toReplace, workAt, type GameEvent } from '../core/rules';
 import type { Animal, FarmerState, GameState, Thing } from '../core/state';
 
-const SPEED = 7; // squares per second
-const LONGEST_WALK = 1.8; // seconds, so walking never slows the farm down
+// Calm enough to watch. New taps wait in line meanwhile, and a big farm still keeps up: see "a big farm" in tests/girls.test.ts.
+const SPEED = 4.7; // squares per second
+const LONGEST_WALK = 4; // seconds, so that she only hurries when it is far
+/** To the cart while the market is open. She should be there before the girls have chosen what to sell. */
+const TO_CART = 1.8;
 const STROLL = 1.7; // squares per second when there is nothing to do
-const WORK_SECONDS: Record<string, number> = { sow: 0.35, water: 0.35, harvest: 0.45, collect: 0.6, feed: 0.7, shear: 1.4, milk: 1.4, stock: 0.9, ladybirds: 0.5, mend: 2 };
+const WORK_SECONDS: Record<string, number> = { sow: 0.7, water: 0.7, harvest: 0.9, collect: 1.2, feed: 1.4, shear: 2.8, milk: 2.8, stock: 1.8, ladybirds: 1, mend: 4 };
 /** Seconds after "send" when the driver has to sit on the cart. */
 const ON_BOARD = 0.9;
 /** Where they stroll: between the house and the road, out of the way of the horse and the cart. */
@@ -59,6 +62,10 @@ export class Girl extends Walker {
   constructor(private crew: Crew, readonly at: FarmerState) { super(at.x, at.y); }
 
   get look() { return this.at.look; }
+  /** How much of the work at this thing is done, from 0 to 1, or null when she is not working. */
+  get progress(): number | null { return this.working > 0 ? 1 - this.working / WORK_SECONDS[this.action] : null; }
+  /** How long the work takes that she is doing. */
+  get seconds(): number { return WORK_SECONDS[this.action] ?? 0; }
   /** The square where she stands or is going to stand. */
   get end(): Point { return this.path[this.path.length - 1] ?? this.at; }
 
@@ -334,7 +341,7 @@ export class Crew {
       if (!loading) { if (this.helper) this.helper.rest = 1; this.helper = null; }
       else if (!this.helper) {
         const q = this.helper = this.pick(this.girls.filter((q) => this.idle(q))) ?? null;
-        q?.go(workSpots(cart), () => q.lookAt(cart));
+        q?.go(workSpots(cart), () => q.lookAt(cart), TO_CART);
       }
       return;
     }

@@ -136,7 +136,7 @@ describe('the girls', () => {
     const { events, stroke, run, count, crew } = work(g);
     stroke(); stroke(); stroke();
     expect(crew.ids).toHaveLength(8);
-    run(8);
+    run(14);
     expect([count('gain'), count('sown'), count('watered')]).toEqual([4, 4, 0]);
     expect(events.every((e) => e.type !== 'sown' || e.seed === 'own')).toBe(true);
     expect(g.stock.wheat).toBe(4 * (CROPS.wheat.yield - 1));
