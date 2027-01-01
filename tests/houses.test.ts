@@ -1,13 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { newGame, type GameState, type Thing } from '../src/core/state';
+import { type GameState, type Thing } from '../src/core/state';
 import { buy, capacity, houseStatus, freePlaces, houseStep, improve, improvements, living, move, places, shopStatus, tick, workHome } from '../src/core/rules';
 import { findPath, growSpot, placeProblem, sizeOf, thingAt, workSpots } from '../src/core/grid';
 import { BUILDINGS, HOUSES, SHOP } from '../src/data/balance';
 import { sv } from '../src/data/sv';
-import { care } from './helpers';
+import { care, settled } from './helpers';
 
-const rich = (): GameState => Object.assign(newGame(), { coins: 99999, time: 900, made: { wheat: 999, egg: 999, carrot: 999 }, stock: { wheat: 40 } });
+const rich = (): GameState => Object.assign(settled(), { coins: 99999, time: 900, made: { wheat: 999, egg: 999, carrot: 999 }, stock: { wheat: 40 } });
 const home = (g: GameState) => g.things.find((t) => t.kind === 'henhouse')!;
 const grow = (g: GameState, t: Thing) => improve(g, t.id, growSpot(g, t, t.level! + 1)!);
 const finish = (g: GameState, t: Thing) => tick(g, t.building!);
@@ -72,7 +72,7 @@ describe('the henhouse', () => {
     expect(workHome(g, t.id)[0]).toMatchObject({ type: 'gain', good: 'egg' });
   });
   it('waits for eggs and coins', () => {
-    const g = newGame(), t = home(g);
+    const g = settled(), t = home(g);
     expect(houseStatus(g, t)).toBe('locked');
     g.made.egg = 10;
     expect(houseStatus(g, t)).toBe('poor');
@@ -131,7 +131,7 @@ it('the barn holds more with every step, never less while building', () => {
 });
 
 it('the catalogue offers the next step of every house, until there is none', () => {
-  const g = newGame(), t = home(g), list = () => improvements(g).map((q) => [q.id, q.open]);
+  const g = settled(), t = home(g), list = () => improvements(g).map((q) => [q.id, q.open]);
   expect(list()).toEqual([['henhouse.2', false]]);
   Object.assign(g, { coins: 9999, made: { egg: 60 } });
   expect(list()).toEqual([['henhouse.2', true]]);

@@ -1,6 +1,6 @@
 import { findPath, thingAt, type Point } from '../core/grid';
 import { hasHarvester } from '../core/rules';
-import { isWild, onPath } from '../data/balance';
+import { CLOCK, isWild, onPath } from '../data/balance';
 import type { GameState, Thing } from '../core/state';
 
 const TILE = 24;
@@ -70,7 +70,7 @@ export class Harvester {
   update(dt: number): void {
     if (!hasHarvester(this.g)) { this.here = this.drives = false; return; }
     if (!this.here) { this.here = true; Object.assign(this, this.parked); }
-    const { field, left } = this.g.harvester, t = this.g.things.find((q) => q.id === field);
+    const { field } = this.g.harvester, left = this.g.harvester.left / CLOCK, t = this.g.things.find((q) => q.id === field);
     if (field !== this.field) {
       this.field = field;
       this.rest = LINGERS;

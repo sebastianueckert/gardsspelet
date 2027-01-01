@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { newGame, type GameState } from '../src/core/state';
+import { type GameState } from '../src/core/state';
 import { applesReady, buy, fieldsRest, growth, jobAt, pet, pickApples, plotJob, price, sell, specialDays, tick, workPlot, type GameEvent } from '../src/core/rules';
 import { APPLES, MARKETS, STORAGE_BASE, SEASON_SECONDS as S } from '../src/data/balance';
 import { sv } from '../src/data/sv';
+import { settled } from './helpers';
 
 const SPRING = 0, SUMMER = S, AUTUMN = 2 * S, WINTER = 3 * S, YEAR = 4 * S;
-const at = (time: number): GameState => Object.assign(newGame(), { time, flags: { sown: true }, made: { wheat: 99 } });
+const at = (time: number): GameState => Object.assign(settled(), { time, flags: { sown: true }, made: { wheat: 99 } });
 const plot = (g: GameState) => g.things.find((t) => t.kind === 'plot')!;
 const sown = (g: GameState, kind = 'wheat', left = 20) => { const p = plot(g); p.crop = { kind, left, total: left, watered: false }; return p; };
 

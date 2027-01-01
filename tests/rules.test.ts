@@ -1,42 +1,42 @@
 import { describe, expect, it } from 'vitest';
-import { newGame, type GameState } from '../src/core/state';
+import { type GameState } from '../src/core/state';
 import { buy, calendar, fillTrough, hearts, move, pet, sell, shopStatus, tick, workPlot } from '../src/core/rules';
 import { findPath, placeProblem, suggestSpot, thingAt, workSpots } from '../src/core/grid';
-import { ANIMALS, CROPS, HEN_COLOURS, KEEP_FREE, SHOP, STORAGE_BASE } from '../src/data/balance';
-import { care } from './helpers';
+import { FIRST_CROP_SECONDS, ANIMALS, CROPS, HEN_COLOURS, KEEP_FREE, SHOP, STORAGE_BASE } from '../src/data/balance';
+import { care, settled } from './helpers';
 
 const plots = (g: GameState) => g.things.filter((t) => t.kind === 'plot');
-const rich = (made: Record<string, number> = {}) => Object.assign(newGame(), { coins: 9999, made });
+const rich = (made: Record<string, number> = {}) => Object.assign(settled(), { coins: 9999, made });
 
 describe('fields', () => {
   it('sows, ripens and harvests, and leaves the soil bare', () => {
-    const g = newGame(), p = plots(g)[0];
+    const g = settled(), p = plots(g)[0];
     workPlot(g, p.id, null);
-    expect(p.crop).toMatchObject({ kind: 'wheat', left: 10 });
-    tick(g, 10);
+    expect(p.crop).toMatchObject({ kind: 'wheat', left: FIRST_CROP_SECONDS });
+    tick(g, FIRST_CROP_SECONDS);
     workPlot(g, p.id, null);
     expect(g.stock.wheat).toBe(CROPS.wheat.yield);
     expect(p.crop).toBeNull();
   });
   it('gives the watering bonus only once', () => {
-    const g = newGame(), p = plots(g)[0];
+    const g = settled(), p = plots(g)[0];
     workPlot(g, p.id, null); workPlot(g, p.id, null); workPlot(g, p.id, null);
-    expect(p.crop!.left).toBe(7.5);
+    expect(p.crop!.left).toBe(FIRST_CROP_SECONDS * 0.75);
   });
   it('does not sow seeds that are not bought', () => {
-    const g = newGame(), p = plots(g)[0];
+    const g = settled(), p = plots(g)[0];
     workPlot(g, p.id, 'carrot');
     expect(p.crop!.kind).toBe('wheat');
   });
   it('keeps a ripe crop on the field when the storage is full', () => {
-    const g = newGame(), p = plots(g)[0];
+    const g = settled(), p = plots(g)[0];
     workPlot(g, p.id, null); tick(g, 10); g.stock.wheat = STORAGE_BASE;
     expect(workPlot(g, p.id, null)).toEqual([{ type: 'full', good: 'wheat' }]);
     expect(p.crop!.left).toBe(0);
     expect(g.stock.wheat).toBe(STORAGE_BASE);
   });
   it('lets a crop from before the calmer pace ripen in its own time', () => {
-    const g = newGame(), p = plots(g)[0];
+    const g = settled(), p = plots(g)[0];
     g.flags.sown = true; g.made.wheat = 30;
     p.crop = { kind: 'wheat', left: 8, total: 20, watered: false };
     tick(g, 8);
@@ -89,7 +89,7 @@ describe('hens', () => {
 
 describe('market and shop', () => {
   it('pays when the cart is back and never sells more than there is', () => {
-    const g = newGame(); g.stock = { wheat: 5 };
+    const g = settled(); g.stock = { wheat: 5 };
     expect(sell(g, { wheat: 99, dragon: 3 })).toBeTruthy();
     expect(g.coins).toBe(0);
     expect(sell(g, { wheat: 1 })).toBeNull();
@@ -130,11 +130,11 @@ describe('market and shop', () => {
 
 describe('the grid', () => {
   it('lets the farmer reach everything at the start', () => {
-    const g = newGame();
+    const g = settled();
     for (const t of g.things) expect(findPath(g.things, g.farmers[0], workSpots(t)), t.kind).not.toBeNull();
   });
   it('lets a girl step aside when something is put where she stands', () => {
-    const g = newGame(), house = g.things.find((t) => t.kind === 'henhouse')!;
+    const g = settled(), house = g.things.find((t) => t.kind === 'henhouse')!;
     const [a, b] = g.farmers;
     a.x = 15; a.y = 12; b.x = 24; b.y = 9;
     expect(placeProblem(g, 'henhouse', 14, 11, house.id)).toBeNull();
@@ -145,7 +145,7 @@ describe('the grid', () => {
     for (const f of g.farmers) for (const t of g.things) expect(findPath(g.things, f, workSpots(t)), t.kind).not.toBeNull();
   });
   it('refuses to lock something in', () => {
-    const g = newGame();
+    const g = settled();
     const at = { x: 34, y: 17 };
     g.things.push({ id: 90, kind: 'plot', x: 36, y: 18 }); // against the trees and the lake
     for (const [i, x] of [31, 34].entries()) g.things.push({ id: 91 + i, kind: 'henhouse', x, y: 14 });

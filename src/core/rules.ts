@@ -1049,7 +1049,8 @@ export function shopStatus(g: GameState, item: string): ShopStatus {
   const { gives, many, fromSeason, needs, after } = SHOP[item];
   // An animal that has been sold can be bought again.
   if (!many && (gives.kind === 'animal' ? g.animals.some((a) => a.kind === gives.id) : has(g, item))) return 'soldout';
-  if (gives.kind === 'animal' && !g.things.some((t) => t.kind === homeOf(gives.id))) return seasonIndex(g) < fromSeason ? 'later' : 'locked';
+  // A house that is being built for the first time has no places yet.
+  if (gives.kind === 'animal' && !places(g, homeOf(gives.id)!)) return seasonIndex(g) < fromSeason ? 'later' : 'locked';
   if (gives.kind === 'animal' && ANIMALS[gives.id] && !freePlaces(g, ANIMALS[gives.id].home)) return 'full';
   if (seasonIndex(g) < fromSeason) return 'later';
   if (Object.entries(needs).some(([k, v]) => (g.made[k] ?? 0) < v) || (after && !has(g, after))) return 'locked';
@@ -1075,8 +1076,10 @@ export function buy(g: GameState, item: string, at?: { x: number; y: number }): 
     if (!at || placeProblem(g, gives.id, at.x, at.y)) return null;
     const t = newThing(g.nextId++, gives.id, at.x, at.y);
     if (!inSeason(g, t.kind)) t.away = true;
+    if (HOUSES[t.kind]) t.building = HOUSES[t.kind][0].seconds || null;
     g.things.push(t);
     stepAside(g);
+    if (t.kind === 'henhouse') addTrough(g);
     result = t;
   } else if (gives.kind === 'animal') {
     const a = newAnimal(g.nextId++, gives.id, ANIMALS[gives.id] ? nextColour(g, gives.id) : gives.id);
@@ -1104,7 +1107,7 @@ function followHome(g: GameState, home: Thing, from: { x: number; y: number }): 
   const same = { x: t.x + home.x - from.x, y: t.y + home.y - from.y };
   Object.assign(t, fits(same) ? same : fits(t) ? { x: t.x, y: t.y } : troughSpot(g, home, t.id));
 }
-/** A farm from the time before the trough gets one, on free ground. It is full, as a gift. */
+/** The trough comes with the henhouse. A farm from the time before it gets one too, on free ground, full for the hens that live there. */
 export function addTrough(g: GameState): void {
   const home = g.things.find((t) => t.kind === 'henhouse');
   if (!home || troughOf(g)) return;

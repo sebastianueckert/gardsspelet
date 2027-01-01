@@ -1,16 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { newAnimal, newGame } from '../src/core/state';
+import { newAnimal } from '../src/core/state';
 import { fillTrough, hearts, move, pet, workHome } from '../src/core/rules';
 import { sizeOf, thingAt } from '../src/core/grid';
 import { FULL_TRUST_BONUS_EVERY, TRUST_PER_HEART } from '../src/data/balance';
 import { sv } from '../src/data/sv';
 import { Bond, CLUCK_GAP, CLUCK_REST, COMPANY, type Friend } from '../src/view/bond';
+import { settled } from './helpers';
 
 const DT = 1 / 30, TILE = 24;
 /** Hens in the yard, and one girl who walks where the test says. */
 function yard(henHearts: number[], stays = false) {
   let seed = 4711;
-  const g = newGame(), home = g.things.find((t) => t.kind === 'henhouse')!, clucks: number[] = [], glad: number[] = [], said: number[] = [];
+  const g = settled(), home = g.things.find((t) => t.kind === 'henhouse')!, clucks: number[] = [], glad: number[] = [], said: number[] = [];
   let time = 0;
   const bond = new Bond(g, () => true, (id) => { clucks.push(id); said.push(time); }, (id) => glad.push(id), () => (seed = (seed * 16807) % 2147483647) / 2147483647);
   const y = home.y + sizeOf(home.kind, home.level).h;
@@ -81,7 +82,7 @@ describe('the hearts of a hen', () => {
     expect(COMPANY).toBeLessThan(5);
   });
   it('five: the extra egg is golden brown, and the first one is told about', () => {
-    const g = newGame(), home = g.things.find((t) => t.kind === 'henhouse')!;
+    const g = settled(), home = g.things.find((t) => t.kind === 'henhouse')!;
     const a = newAnimal(99, 'hen', 'white'); a.trust = TRUST_PER_HEART * 4; g.animals.push(a); g.stock.wheat = 100;
     const golden: boolean[] = []; let eggs = 0;
     for (let i = 0; i < FULL_TRUST_BONUS_EVERY * 2; i++) {
@@ -92,7 +93,7 @@ describe('the hearts of a hen', () => {
     expect(eggs).toBe(FULL_TRUST_BONUS_EVERY * 4 + 2); expect(g.stock.egg).toBe(eggs);
   });
   it('every new heart is told about, and feeding shows it too', () => {
-    const g = newGame(), a = newAnimal(99, 'hen', 'white');
+    const g = settled(), a = newAnimal(99, 'hen', 'white');
     g.animals.push(a); g.stock.wheat = 100; a.trust = TRUST_PER_HEART - 1;
     expect(fillTrough(g)).toContainEqual({ type: 'heart', animal: 99 });
     expect(hearts(a)).toBe(2);

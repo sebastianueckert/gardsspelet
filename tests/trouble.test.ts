@@ -1,17 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { newAnimal, newGame, newThing, type Animal, type GameState } from '../src/core/state';
+import { newAnimal, newThing, type Animal, type GameState } from '../src/core/state';
 import { buy, foxAt, growth, harvestOf, isShorn, jobAt, nibbled, nurse, pet, price, sale, sellAnimal, specialDays, storming, tick, troughCalls, withered, workAt, workPlot, works, type GameEvent } from '../src/core/rules';
 import { actionsAt, hasSign, suggested } from '../src/core/actions';
 import { ANIMALS, CROPS, DRY, FOX, ILL, MEDICINE, PESTS, STORM, SEASON_SECONDS as S, SPRINKLER, TROUBLE } from '../src/data/balance';
 import { sv } from '../src/data/sv';
 import { Fox } from '../src/view/fox';
 import { isOpen } from '../src/core/grid';
+import { settled } from './helpers';
 
 const YEAR = 4 * S, DROUGHT = YEAR + S * (1 + DRY.from);
 /** Every season that can have a setback has one, or none has. */
 const always = () => 0, never = () => 0.999;
 const at = (time: number, hens = 3): GameState => {
-  const g = Object.assign(newGame(), { time, flags: { sown: true }, made: { wheat: 99 } });
+  const g = Object.assign(settled(), { time, flags: { sown: true }, made: { wheat: 99 } });
   for (let i = 0; i < hens; i++) g.animals.push(newAnimal(g.nextId++, 'hen', 'white'));
   g.things.find((t) => t.kind === 'trough')!.feed = 500;
   return g;

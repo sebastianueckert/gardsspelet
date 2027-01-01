@@ -1,15 +1,15 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { newGame, type GameState } from '../src/core/state';
+import { type GameState } from '../src/core/state';
 import { buy, seedFrom, seedReserve, tick, workPlot, type GameEvent } from '../src/core/rules';
 import { CROPS, FIELD_JOIN, GOODS, SHOP, STORAGE_BASE } from '../src/data/balance';
 import { decode } from '../src/save/store';
 import { Crew } from '../src/view/farmer';
-import { deeds } from './helpers';
+import { deeds, settled } from './helpers';
 
 const plots = (g: GameState) => g.things.filter((t) => t.kind === 'plot');
 /** A farm in its first summer, after the first harvest. */
-const farm = (more: Partial<GameState> = {}) => Object.assign(newGame(), { time: 300, flags: { sown: true }, made: { wheat: 60 }, bought: { carrots: 1, flowers: 1 }, ...more });
+const farm = (more: Partial<GameState> = {}) => Object.assign(settled(), { time: 300, flags: { sown: true }, made: { wheat: 60 }, bought: { carrots: 1, flowers: 1 }, ...more });
 const grow = (g: GameState, kind = 'wheat', left = 0) => { for (const p of plots(g)) p.crop = { kind, left, total: 50, watered: false }; };
 
 describe('seed', () => {
@@ -34,7 +34,7 @@ describe('seed', () => {
     expect([g.coins, g.stock.wheat ?? 0]).toEqual([0, 0]);
   });
   it('is a gift for the whole first round', () => {
-    const g = newGame();
+    const g = settled();
     g.coins = 50;
     for (const p of plots(g)) { expect(seedFrom(g, 'wheat')).toBe('gift'); workPlot(g, p.id, 'wheat'); }
     expect(g.coins).toBe(50);

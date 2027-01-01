@@ -354,7 +354,7 @@ export class UI {
     if (e.status === 'coming') return [sv.comingSoon];
     if (e.status === 'later') return [this.whenIs(e.fromSeason)];
     const gives = SHOP[e.id]?.gives, home = !e.step && gives?.kind === 'animal' ? homeOf(gives.id) : undefined;
-    if (home && !this.g.things.some((t) => t.kind === home)) return [sv.needsHome[home]];
+    if (home && !places(this.g, home)) return [this.g.things.some((t) => t.kind === home) ? sv.improving : sv.needsHome[home]];
     const first = !e.step && SHOP[e.id]?.after;
     if (first && !this.g.bought[first]) return [sv.needsFirst[e.id]];
     return Object.entries(e.needs).map(([k, v]) => sv.needs(v, Math.min(v, this.g.made[k] ?? 0), sv.goods[k]));

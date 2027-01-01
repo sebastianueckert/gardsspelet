@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { newGame, type GameState } from '../src/core/state';
+import { type GameState } from '../src/core/state';
 import { sell, tick } from '../src/core/rules';
 import { thingAt } from '../src/core/grid';
 import { CART_SECONDS } from '../src/data/balance';
 import { Outfit, harnessSpot, parkSpot, turnTo, type Pose } from '../src/view/outfit';
+import { settled } from './helpers';
 
 const DT = 1 / 60;
 const parkOf = (g: GameState) => parkSpot(g.things.find((t) => t.kind === 'cart')!);
@@ -23,7 +24,7 @@ function trip(g: GameState, loading = 0, o = new Outfit(g, () => 0.5)) {
 
 describe('the horse and the cart', () => {
   for (const loading of [0, 0.3, 4]) it(`drives out and backs into its place, sent after ${loading} s`, () => {
-    const g = newGame(), { log, park, o } = trip(g, loading);
+    const g = settled(), { log, park, o } = trip(g, loading);
     expect(g.earned).toBe(8);
     const out = log.filter((p) => p.cart);
     expect(out[0].t).toBeLessThan(1.1);
@@ -37,7 +38,7 @@ describe('the horse and the cart', () => {
   });
 
   it('never jumps, never spins and keeps the horse in the shafts', () => {
-    const { log } = trip(newGame(), 4);
+    const { log } = trip(settled(), 4);
     for (let i = 1; i < log.length; i++) {
       const a = log[i - 1], b = log[i];
       const turning = a.t < 2.6 && b.t >= 2.6; // out of the picture
@@ -54,14 +55,14 @@ describe('the horse and the cart', () => {
   });
 
   it('goes round what has been built on the road', () => {
-    const g = newGame();
+    const g = settled();
     g.things.push({ id: 90, kind: 'henhouse', x: 16, y: 20 });
     const { log } = trip(g, 4);
     for (const p of log) if (p.cart && p.cart.y > 440 && p.cart.y < 590) expect(thingAt(g, Math.floor(p.cart.x / 24), Math.floor(p.cart.y / 24))).toBeUndefined();
   });
 
   it('carries on when the game was closed during the trip', () => {
-    const g = newGame();
+    const g = settled();
     g.cart = { left: 1, coins: 8 };
     const o = new Outfit(g);
     o.update(DT, parkOf(g), g.cart.left, false);
@@ -70,7 +71,7 @@ describe('the horse and the cart', () => {
   });
 
   it('grazes on free ground, also when the meadow is built over', () => {
-    const g = newGame();
+    const g = settled();
     for (let x = 9; x < 17; x += 2) for (let y = 14; y < 20; y += 2) g.things.push({ id: 100 + x * 30 + y, kind: 'plot', x, y, crop: null });
     const o = new Outfit(g);
     expect(thingAt(g, Math.floor(o.horse.x / 24), Math.floor(o.horse.y / 24))).toBeUndefined();

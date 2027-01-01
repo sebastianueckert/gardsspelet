@@ -2552,6 +2552,7 @@ def build():
     add_bakery(at)
     for name, W, high, depth in (("house", 132, 56, 46), ("barn", 114, 96, 60), ("henhouse", 60, 44, 34)):
         at.add(name + ".shadow", *shadow_of_building(W, high, depth))
+    at.add("henhouse.build", *henhouse("summer", raw=True))
     for step in (2, 3):
         at.add(f"henhouse.{step}.build", *henhouse("summer", step=step, raw=True))
         at.add(f"barn.{step}.build", *barn("summer", step, True))

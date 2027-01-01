@@ -2,7 +2,7 @@ import '@fontsource/pixelify-sans/latin-500.css';
 import '@fontsource/pixelify-sans/latin-600.css';
 import './ui/style.css';
 import { Application } from 'pixi.js';
-import { ANIMALS, APPLES, BUILDINGS, CROPS, DECOR, GOODS, isFestive, MILL, RECIPES, SHOP, SPRINKLER } from './data/balance';
+import { ANIMALS, APPLES, BUILDINGS, CLOCK, CROPS, DECOR, GOODS, HENHOUSE_AT, isFestive, MILL, RECIPES, SHOP, SPRINKLER } from './data/balance';
 import { sv } from './data/sv';
 import { actionsAt, hasSign, suggested, type Action } from './core/actions';
 import { buy, chooseGood, chooseNext, chooseRecipe, grantWish, grazerOf, has, hasHarvester, nurse, nextStep, houseStep, improve, kept, freePlaces, improvements, letSit, move, pet, mangerFill, mangerNeed, plotJob, rename, seedFrom, sell, sellAnimal, shear, shopStatus, stallJob, tick, toFetch, troughCalls, winterRests, type GameEvent } from './core/rules';
@@ -178,6 +178,7 @@ async function start() {
     const near = field.length
       ? { x: field.reduce((a, t) => a + t.x + 1, 0) / field.length, y: field.reduce((a, t) => a + t.y + 1, 0) / field.length }
       // The mill is tall, so it starts lower down on the open meadow, where it hides nothing.
+      : kind === 'henhouse' ? { x: HENHOUSE_AT.x + 1.5, y: HENHOUSE_AT.y + 1 }
       : kind === 'mill' ? { x: scene.camX / TILE - 6, y: scene.camY / TILE + 6 } : { x: scene.camX / TILE, y: scene.camY / TILE };
     const old = g.things.find((t) => t.id === id), level = (old?.level ?? 1) + (grow ? 1 : 0);
     const from = !old ? (next && !placeProblem(g, kind, next.x, next.y) ? next : suggestSpot(g, kind, next ? { x: next.x + 0.5, y: next.y + 0.5 } : near)) : grow ? suggestSpot(g, kind, { x: old.x + sizeOf(kind, old.level).w / 2, y: old.y + sizeOf(kind, old.level).h }, id, level) : old;
@@ -265,6 +266,7 @@ async function start() {
           startPlacing(placed.kind, item, undefined, false, { x: placed.x + on.x, y: placed.y + on.y });
         }
       }
+      if (placed.kind === 'henhouse' && isNew) ui!.toast(sv.building);
       if (placed.shop) ui!.stall(placed);
       if (placed.mill) ui!.toast(sv.mill.ready);
       if (placed.oven) ui!.toast(sv.oven.ready);
@@ -432,6 +434,11 @@ async function start() {
     const plots = g.things.filter((t) => t.kind === 'plot'), bare = plots.some((p) => !p.crop);
     // Also for farms from the time when the fields sowed themselves.
     const again = bare && g.made.wheat > 0 && !g.flags.resown ? sv.hints.again : null;
+    // The first steps on a new farm: sow, build the henhouse while the wheat grows, and buy a hen.
+    if (bare && !g.flags.sown) return sv.hints.sow;
+    if (shopStatus(g, 'henhouse') === 'ready') return sv.hints.build;
+    if (!g.bought.hen && shopStatus(g, 'hen') === 'ready') return sv.hints.hens;
+    if (!g.flags.troughFilled && troughCalls(g)) return sv.hints.trough;
     if (!g.earned) {
       if (g.cart) return again;
       if (again && !plots.some((p) => p.crop?.left === 0)) return again;
@@ -441,8 +448,7 @@ async function start() {
       return sv.hints.wait;
     }
     if (again) return again;
-    if (!g.bought.plot && !g.bought.hen && (shopStatus(g, 'plot') === 'ready' || shopStatus(g, 'hen') === 'ready')) return sv.hints.shop;
-    if (!g.flags.troughFilled && troughCalls(g)) return sv.hints.trough;
+    if (!g.bought.plot && !g.bought.hen && shopStatus(g, 'plot') === 'ready') return sv.hints.shop;
     if (!g.made.egg && toFetch(g, 'henhouse')) return sv.hints.hen;
     if (!g.made.wool && toFetch(g, 'sheepfold')) return sv.hints.shear;
     if (!g.made.milk && toFetch(g, 'cowshed')) return sv.hints.milk;
@@ -461,7 +467,7 @@ async function start() {
     const still = ui!.isStill;
     if (still && swap) swap.until += t.deltaMS;
     if (ui!.isPaused) return;
-    if (!still) onEvents(tick(g, dt));
+    if (!still) onEvents(tick(g, dt * CLOCK));
     // At the market the girls load the cart, though no time passes.
     if (!still || ui!.isLoading) {
       crew.update(dt, ui!.isLoading);

@@ -1,11 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { newAnimal, newGame, newThing, type GameState, type Thing } from '../src/core/state';
+import { newAnimal, newThing, type GameState, type Thing } from '../src/core/state';
 import { buy, feedRounds, fieldsRest, fillTrough, jobAt, millCalls, millFill, oneRound, price, room, seedReserve, shopStatus, tick, troughCalls, troughOf, workAt, workMill } from '../src/core/rules';
 import { MILL, SEASON_SECONDS as S } from '../src/data/balance';
 import { decode } from '../src/save/store';
+import { settled } from './helpers';
 
-const farm = (time = 4 * S): GameState => Object.assign(newGame(), { time, coins: 5000, flags: { sown: true }, made: { wheat: 999 } });
+const farm = (time = 4 * S): GameState => Object.assign(settled(), { time, coins: 5000, flags: { sown: true }, made: { wheat: 999 } });
 const build = (g: GameState) => buy(g, 'mill', { x: 24, y: 17 }) as Thing;
 const run = (g: GameState, seconds: number) => { for (let i = 0; i < seconds * 4; i++) tick(g, 0.25, () => 0.5); };
 

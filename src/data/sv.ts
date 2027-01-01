@@ -29,6 +29,7 @@ export const sv = {
     cock: ['Tupp', 'Med en tupp kan hönorna få kycklingar'],
     carrots: ['Morötter', 'En ny gröda att så'],
     flowers: ['Blommor', 'En ny gröda att så'],
+    henhouse: ['Hönshus', 'Här kan hönorna bo'],
     barn: ['Lada', 'Mycket mer plats i förrådet'],
     stall: ['Gårdsstånd', 'Grannar köper och betalar bra'],
     mill: ['Väderkvarn', 'Maler vete till mjöl'],
@@ -98,7 +99,7 @@ export const sv = {
   /** For what needs another item first, see `after` in SHOP. */
   needsFirst: { harvester: 'Köp en såmaskin först' } as Record<string, string>,
   /** Before the house of an animal stands on the farm. */
-  needsHome: { sheepfold: 'Bygg ett fårhus först', cowshed: 'Bygg ett kostall först' } as Record<string, string>,
+  needsHome: { henhouse: 'Bygg ett hönshus först', sheepfold: 'Bygg ett fårhus först', cowshed: 'Bygg ett kostall först' } as Record<string, string>,
   /** Houses that can be improved, one name for each step. */
   houses: {
     henhouse: {
@@ -132,7 +133,7 @@ export const sv = {
     have: (n: number, of: number) => `Du har ${n} av ${of}. Det är ingen brådska.`, give: 'Ge',
     soldOut: 'Varorna du har valt är slut hemma. Tryck på ”Välj varor” om du vill sälja något annat.',
   },
-  improve: 'Bygg ut', improving: 'Bygger …', haveIt: 'Klart', laterStep: 'Sedan',
+  building: 'Nu bygger vi!', improve: 'Bygg ut', improving: 'Bygger …', haveIt: 'Klart', laterStep: 'Sedan',
   taken: (n: number, room: number) => `${n} av ${room} platser`,
   tight: 'Här är det för trångt. Välj en ny plats för huset.',
   place: (name: string) => `Ställ ${name.toLowerCase()} här?`,
@@ -317,6 +318,8 @@ export const sv = {
     sign: 'Välj på skylten. Eller tryck en gång till på samma ställe, så görs det gula.',
     sow: 'Tryck på en åker och så vete. Du kan också dra fingret över flera åkrar.',
     again: 'Åkern är tom. Dra fingret över den för att så igen. Det går åt 1 vete till varje åker.',
+    build: 'Hönor behöver ett hus. Öppna katalogen och bygg ett hönshus!',
+    hens: 'Hönshuset är tomt. Öppna katalogen och köp en höna!',
     wait: 'Vetet växer. Tryck på en åker och vattna, så går det fortare.',
     harvest: 'Vetet är moget! Dra fingret över åkern för att skörda.',
     sell: 'Tryck på vagnen vid vägen för att sälja vetet.',

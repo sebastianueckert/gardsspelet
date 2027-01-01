@@ -7,6 +7,7 @@ import { newGame } from '../src/core/state';
 import { COMING, SHOP } from '../src/data/balance';
 import { sv } from '../src/data/sv';
 import { decode } from '../src/save/store';
+import { settled } from './helpers';
 
 const load = () => decode(readFileSync('tests/saves/v7-saving-for-shop.json', 'utf8')).state;
 
@@ -43,11 +44,11 @@ it('puts new things first in the news, then the nearest ones', () => {
   expect(near[0].status).toBe('poor');
   expect(near.map((e) => e.cost).slice(0, 2)).toEqual([50, 80]);
   // On a new farm the shadows show what comes next.
-  expect(news(newGame(), entries(newGame())).some(isSecret)).toBe(true);
+  expect(news(settled(), entries(settled())).some(isSecret)).toBe(true);
 });
 
 it('saves for one thing at a time, until it is bought', () => {
-  const g = newGame();
+  const g = settled();
   expect(savingFor(g)).toBeNull();
   expect(toggleSaving(g, 'dragon')).toBe(false);
   toggleSaving(g, 'barn');
@@ -73,7 +74,7 @@ it('stops saving for a house when it is built', () => {
 });
 
 it('forgets a wish that no longer exists without breaking', () => {
-  const g = newGame();
+  const g = settled();
   g.savingFor = 'something.else';
   expect(savingFor(g)).toBeNull();
   expect(toggleSaving(g, 'plot')).toBe(true);

@@ -1,14 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { newGame, type GameState } from '../src/core/state';
+import { type GameState } from '../src/core/state';
 import { addTrough, buy, feedNeeded, fillTrough, homeCalls, improve, jobAt, letSit, move, oneRound, roundsLeft, tick, toFetch, troughCalls, troughFill, troughOf, workAt, workHome } from '../src/core/rules';
 import { growSpot, inYard, placeProblem, sizeOf, thingAt } from '../src/core/grid';
 import { ANIMALS, FEED_ROUNDS, NEST_ROUNDS, START, TRUST_FEED } from '../src/data/balance';
+import { settled } from './helpers';
 
 const { seconds, yield: eggs, feedAmount } = ANIMALS.hen;
 const home = (g: GameState) => g.things.find((t) => t.kind === 'henhouse')!;
 const trough = (g: GameState) => troughOf(g)!;
 function farm(hens: number, wheat = 60): GameState {
-  const g = Object.assign(newGame(), { coins: 9999, made: { wheat: 99, egg: 99 }, stock: { wheat } });
+  const g = Object.assign(settled(), { coins: 9999, made: { wheat: 99, egg: 99 }, stock: { wheat } });
   for (let i = 0; i < hens; i++) buy(g, 'hen');
   return g;
 }

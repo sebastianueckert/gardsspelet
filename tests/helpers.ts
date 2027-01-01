@@ -1,5 +1,5 @@
 import { fillTrough, workHome, type GameEvent } from '../src/core/rules';
-import type { GameState } from '../src/core/state';
+import { newGame, newThing, type GameState } from '../src/core/state';
 import type { Box } from '../src/save/store';
 export class MemoryBox implements Box {
   map = new Map<string, string>();
@@ -10,6 +10,14 @@ export class MemoryBox implements Box {
   get length() { return this.map.size; }
 }
 
+/** A farm where the henhouse is built and the coins are spent, which is how all farms began before 0.34.0. */
+export function settled(): GameState {
+  const g = newGame();
+  g.things.splice(1, 0, newThing(0, 'henhouse', 6, 9));
+  g.things.push(newThing(0, 'trough', 9, 11));
+  g.things.forEach((t, i) => { t.id = i + 1; });
+  return Object.assign(g, { coins: 0, bought: { henhouse: 1 }, nextId: g.things.length + 1 });
+}
 /** One round in the hen yard: fetches the eggs and fills the trough. */
 export function care(g: GameState): GameEvent[] {
   return [...workHome(g, g.things.find((t) => t.kind === 'henhouse')!.id), ...fillTrough(g)];
