@@ -1,6 +1,6 @@
 import { Application, Container, Graphics, Sprite, Texture } from 'pixi.js';
-import { ANIMALS, APPLES, bearsApples, DECOR, GOODS, GRAZING, MILL, OVEN, SPRINKLER, WORLD, homeOf, isPet, isWild, onPath } from '../data/balance';
-import { applesReady, foxAt, calendar, has, nibbled, storming, thirsty, withered, foldCalls, grazerOf, hasDrill, hasFeeder, hasMilker, hearts, homeCalls, houseStep, isShorn, mealsLeft, millCalls, oneRound, ovenCalls, room, roundsLeft, sownNext, specialDays, stallCalls, troughCalls, troughOf, wishReady } from '../core/rules';
+import { ANIMALS, APPLES, bearsApples, DECOR, GOODS, GRAZING, MILL, OVEN, SPRINKLER, SPRINKLER_SEEN, WORLD, homeOf, isPet, isWild, onPath } from '../data/balance';
+import { applesReady, foxAt, calendar, has, nibbled, storming, fieldsRest, thirsty, withered, foldCalls, grazerOf, hasDrill, hasFeeder, hasMilker, hearts, homeCalls, houseStep, isShorn, mealsLeft, millCalls, oneRound, ovenCalls, room, roundsLeft, sownNext, specialDays, stallCalls, troughCalls, troughOf, wishReady } from '../core/rules';
 import { cutOff, inYard, placeProblem, sizeOf, thingAt, type Point } from '../core/grid';
 import type { Animal, GameState, Thing } from '../core/state';
 import { ageOf, animalPicture, decorPicture, pictureOf, shadowOf, type Anim, type Art, type Pic } from './art';
@@ -427,9 +427,9 @@ export class Scene {
     }
   }
 
-  /** The aphids on the plants, and in a dry spell the sprinkler that turns on the field. True when there is one here. */
+  /** The aphids on the plants, and the sprinkler that turns on a field that was just sown or in a dry spell. True when there is one here. */
   private drawSprinkler(l: Look, t: Thing, dt: number): boolean {
-    const on = !!t.crop && t.crop.left > 0 && has(this.g, SPRINKLER) && specialDays(this.g) === 'dry';
+    const on = !!t.crop && t.crop.left > 0 && has(this.g, SPRINKLER) && !fieldsRest(this.g) && (specialDays(this.g) === 'dry' || t.crop.left > t.crop.total * (1 - SPRINKLER_SEEN));
     const pests = !!t.crop && t.crop.pests !== undefined;
     if ((on || pests) && !l.wares) { l.wares = [new Sprite(), new Sprite()]; this.things.addChild(...l.wares); }
     if (!l.wares) return on;

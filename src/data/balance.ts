@@ -76,8 +76,10 @@ export const STORM = { blows: 20, hits: ['henhouse', 'sheepfold', 'cowshed', 'st
  * are scared: until the board is mended, which is free, their eggs come only this fast.
  */
 export const FOX = { sneaks: 20, lays: 0.5 };
-/** Shop items that help: fields that water themselves in a dry spell, and medicine that needs only this share of the rest. */
+/** Shop items that help: a sprinkler that waters every field as by hand, also in a dry spell, and medicine that needs only this share of the rest. */
 export const SPRINKLER = 'sprinkler';
+/** It can be seen on a field until so much of the crop has grown, and all through a dry spell. */
+export const SPRINKLER_SEEN = 0.15;
 export const MEDICINE = { item: 'medicine', rest: 0.5 };
 
 /**
@@ -132,7 +134,7 @@ export const SEED_DRILL = 'seeddrill';
  * sets off `waits` seconds after something is ripe, so that the girls can be first when they want to, and needs `seconds` for
  * each field and `way` more for every square that it has to drive in between.
  */
-export const HARVESTER = { item: 'harvester', waits: 5, seconds: 2, way: 0.15 };
+export const HARVESTER = { item: 'harvester', waits: 5, seconds: 1.5, way: 0.15 };
 /** The feeder lets a portion of wheat run into the trough of the hens as soon as it is nearly empty. */
 export const FEEDER = 'feeder';
 /** "Allt" at the market leaves wheat for sowing every field, but not more than this share of the storage. */
