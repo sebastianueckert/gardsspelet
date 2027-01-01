@@ -27,7 +27,7 @@ export const GROWTH: Record<Season, Record<string, number>> = {
 };
 /** Extra goods from every harvested plot. */
 export const HARVEST_EXTRA: Partial<Record<Season, Record<string, number>>> = { autumn: { wheat: 2, carrot: 2 } };
-/** Apple trees carry fruit in this season. New apples ripen after a while. */
+/** Apple trees carry fruit in this season, the two old ones and those that are bought. New apples ripen after a while. */
 export const APPLES = { season: 'autumn' as Season, good: 'apple', yield: 8, seconds: 150 };
 /** Animals like company in winter: petting counts this many times. */
 export const WINTER_PET = 2;
@@ -315,11 +315,12 @@ export const BUILDINGS: Record<string, Building> = {
 };
 
 /**
- * Things that are only there to look nice. They never ask for anything, and nobody has to reach them. `pictures` are the
+ * Things that are only there to look nice. They never ask for anything, and nobody has to reach them, except when they
+ * bear `fruit`: those are picked like the `appletree`. `pictures` are the
  * looks they can have, taken in turn. `joins` is for pieces that grow together with those beside them.
  * Festive things are bought once and put themselves up every year: on these `days` (an id in MARKETS) or in this `season`.
  */
-export interface Decoration { pictures: string[]; joins?: true; days?: string; season?: Season }
+export interface Decoration { pictures: string[]; joins?: true; fruit?: true; days?: string; season?: Season }
 export const DECOR: Record<string, Decoration> = {
   pot: { pictures: ['pot.red', 'pot.yellow', 'pot.blue'] },
   rosebush: { pictures: ['bush.rose'] },
@@ -333,8 +334,8 @@ export const DECOR: Record<string, Decoration> = {
   christmastree: { pictures: ['julgran'], days: 'christmas' },
   strawgoat: { pictures: ['julbock'], days: 'christmas' },
   snowman: { pictures: ['snowman'], season: 'winter' },
-  // Not the `appletree` that is picked in autumn. It is smaller, and its apples are only for looks.
-  orchardtree: { pictures: ['orchard.0', 'orchard.1'] },
+  // The apple tree from the catalogue, smaller than the `appletree` that stands there from the start.
+  orchardtree: { pictures: ['orchard.0', 'orchard.1'], fruit: true },
   birch: { pictures: ['birch.0', 'birch.1'] },
   flowerbed: { pictures: ['flowerbed.0', 'flowerbed.1', 'flowerbed.2'] },
   stonewall: { pictures: ['wall'], joins: true },
@@ -343,6 +344,7 @@ export const DECOR: Record<string, Decoration> = {
   flowerbarrow: { pictures: ['flowerbarrow'] },
   swing: { pictures: ['swing'] },
 };
+export const bearsApples = (kind: string) => kind === 'appletree' || !!DECOR[kind]?.fruit;
 export const isFestive = (kind: string) => !!(DECOR[kind]?.days || DECOR[kind]?.season);
 /** So many squares can have small decorations. They have their own land, so that they never take the place of a field. */
 export const DECOR_LAND = 120;
@@ -498,6 +500,8 @@ export const SHOP: Record<string, ShopItem> = {
   cock: { section: 'animals', cost: 80, fromSeason: 1, needs: { egg: 10 }, gives: { kind: 'animal', id: 'cock' }, icon: 'cock.idle' },
   carrots: { section: 'fields', cost: 80, fromSeason: 1, needs: { wheat: 30 }, gives: { kind: 'upgrade' }, icon: 'icon.carrot' },
   flowers: { section: 'fields', cost: 120, fromSeason: 1, needs: { egg: 5 }, gives: { kind: 'upgrade' }, icon: 'icon.flower' },
+  // Two harvests each autumn: it takes two or three years to pay for itself, so that fields stay the better way to earn coins.
+  orchardtree: { section: 'fields', cost: 200, many: true, fromSeason: 2, needs: {}, gives: { kind: 'building', id: 'orchardtree' }, icon: 'orchard.0.autumn' },
   // The first thing the girls build. START has enough coins for it, a hen and a little more.
   henhouse: { section: 'houses', cost: 100, fromSeason: 0, needs: {}, gives: { kind: 'building', id: 'henhouse' }, icon: 'henhouse' },
   barn: { section: 'houses', cost: 250, fromSeason: 2, needs: { carrot: 10 }, gives: { kind: 'building', id: 'barn' }, icon: 'barn' },
@@ -530,7 +534,6 @@ export const SHOP: Record<string, ShopItem> = {
   christmastree: { section: 'decor', cost: 500, fromSeason: 2, needs: {}, gives: { kind: 'building', id: 'christmastree' }, icon: 'julgran.twinkle' },
   strawgoat: { section: 'decor', cost: 300, fromSeason: 3, needs: {}, gives: { kind: 'building', id: 'strawgoat' }, icon: 'julbock.winter' },
   snowman: { section: 'decor', cost: 300, fromSeason: 3, needs: {}, gives: { kind: 'building', id: 'snowman' }, icon: 'snowman.winter' },
-  orchardtree: { section: 'decor', cost: 200, many: true, fromSeason: 2, needs: {}, gives: { kind: 'building', id: 'orchardtree' }, icon: 'orchard.0.autumn' },
   birch: { section: 'decor', cost: 150, many: true, fromSeason: 1, needs: {}, gives: { kind: 'building', id: 'birch' }, icon: 'birch.0' },
   flowerbed: { section: 'decor', cost: 40, many: true, fromSeason: 1, needs: {}, gives: { kind: 'building', id: 'flowerbed' }, icon: 'flowerbed.0' },
   stonewall: { section: 'decor', cost: 30, many: true, fromSeason: 3, needs: {}, gives: { kind: 'building', id: 'stonewall' }, icon: 'wall.h' },

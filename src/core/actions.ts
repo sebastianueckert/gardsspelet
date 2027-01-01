@@ -1,4 +1,4 @@
-import { ANIMALS, APPLES, CROPS, FEED_ROUNDS, GOODS, GRAZING, MILL, OVEN, RECIPES } from '../data/balance';
+import { ANIMALS, APPLES, bearsApples, CROPS, FEED_ROUNDS, GOODS, GRAZING, MILL, OVEN, RECIPES } from '../data/balance';
 import { applesReady, calendar, cropUnlocked, eggsToFetch, feedOnTheWay, feedPortion, fieldsRest, forBaking, grazerOf, harvestOf, hasDrill, houseStep, kept, mangerFill, mangerNeed, millFill, oneRound, ovenFill, ovenRoom, plotJob, recipes, room, seedFrom, spare, stallJob, stallRefill, stallUses, sownNext, toFetch, troughCalls, troughFill, troughOf, wishReady, type SeedFrom } from './rules';
 import type { GameState, Thing } from './state';
 
@@ -34,7 +34,7 @@ const keeps = (g: GameState, good: string) => ({ no: 'kept' as const, keeps: { g
 const food = (g: GameState, good: string, amount: number) => { const own = Math.min(amount, g.stock[good] ?? 0); return amount > 0 ? { most: amount, ...(own && { uses: { [good]: own } }) } : {}; };
 
 /** These things have a sign. The house, the barn and the cart open their panel at once, because there is only one thing to do. */
-export const hasSign = (t: Thing) => ['plot', 'henhouse', 'trough', 'appletree'].includes(t.kind) || !!t.shop || !!t.mill || !!t.manger || !!t.oven;
+export const hasSign = (t: Thing) => ['plot', 'henhouse', 'trough'].includes(t.kind) || bearsApples(t.kind) || !!t.shop || !!t.mill || !!t.manger || !!t.oven;
 
 /** Jobs that a finger has already asked for at a thing and that are not done yet. */
 export type Queued = (thing: number) => string[];
@@ -160,7 +160,7 @@ function usualActions(g: GameState, t: Thing, queued: Queued, ordered: (thing: n
   if (t.kind === 'plot') return plotActions(g, t, queued(t.id));
   if (t.kind === 'henhouse') return henhouseActions(g, t, queued, ordered);
   if (t.kind === 'trough') return feed(g, queued, ordered);
-  if (t.kind === 'appletree') return [treeAction(g, t, queued(t.id))];
+  if (bearsApples(t.kind)) return [treeAction(g, t, queued(t.id))];
   if (t.manger) return foldActions(g, t, queued(t.id));
   if (t.mill) return millActions(g, t, queued(t.id), ordered(t.id));
   if (t.oven) return ovenActions(g, t, queued(t.id), ordered(t.id));

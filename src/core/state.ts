@@ -1,4 +1,4 @@
-import { ANIMALS, BROOD, CALVES, FIRST_NEIGHBOUR, HOUSES, LAMBS, MILL, OVEN, START } from '../data/balance';
+import { ANIMALS, bearsApples, BROOD, CALVES, FIRST_NEIGHBOUR, HOUSES, LAMBS, MILL, OVEN, START } from '../data/balance';
 
 /** Saved as is. Changing its shape means a new SAVE_VERSION and a migration in src/save/migrations.ts. */
 export interface Thing {
@@ -116,7 +116,7 @@ export interface GameState {
 export function newThing(id: number, kind: string, x: number, y: number): Thing {
   const t: Thing = { id, kind, x, y };
   if (kind === 'plot') t.crop = null;
-  if (kind === 'appletree') t.picked = null;
+  if (bearsApples(kind)) t.picked = null;
   if (HOUSES[kind]) { t.level = 1; t.building = null; }
   if (kind === 'trough') t.feed = 0;
   if (kind === 'stall') t.shop = { shelves: [], goods: {}, box: 0, next: FIRST_NEIGHBOUR, wish: null };
