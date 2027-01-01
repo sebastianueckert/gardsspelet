@@ -79,7 +79,7 @@ async function start() {
   /** The game starts again with the other farm. If the change fails, this one just goes on. */
   function changeFarm(change: () => void) {
     if (replaced) return;
-    try { change(); } catch (e) { console.error(e); return ui!.toast(sv.farms.failed); }
+    try { change(); } catch (e) { console.error(e); return ui!.answer(sv.farms.failed); }
     replaced = true;
     location.reload();
   }
@@ -92,7 +92,7 @@ async function start() {
   const SWAP_MS = 15_000;
   const chosenSeed = () => { if (swap && performance.now() > swap.until) swap = null; return swap; };
   // What the girls sow is noted at each field, see chooseNext().
-  const crew = new Crew(g, () => null, onEvents, () => ui!.toast(sv.noWay));
+  const crew = new Crew(g, () => null, onEvents, () => ui!.answer(sv.noWay));
   const scene = new Scene(app, art, g, crew);
   crew.greeted = (id) => scene.greeting(id);
   const player = new Player(localStorage), sounds = new FarmSounds(player, g, scene, crew), music = new Music(player, localStorage);
@@ -214,7 +214,7 @@ async function start() {
       if (!t) return;
       const spot = growSpot(g, t, (t.level ?? 1) + 1);
       if (spot) return startBuilding(id, spot);
-      ui!.toast(sv.tight);
+      ui!.answer(sv.tight);
       startPlacing(t.kind, undefined, id, true);
     },
     saveFor(id) { if (toggleSaving(g, id)) { ui!.look(); save(); } },
@@ -272,7 +272,7 @@ async function start() {
     cancelPlace: stopPlacing,
     exportSave() { save(); download(store.export(g)); },
     importSave(text) {
-      try { save(); store.import(text); replaced = true; location.reload(); } catch { ui!.toast(sv.importBad); }
+      try { save(); store.import(text); replaced = true; location.reload(); } catch { ui!.answer(sv.importBad); }
     },
     farms: () => store.farms(),
     get farmsFull() { return store.isFull; },
@@ -287,7 +287,7 @@ async function start() {
     update() {
       // Without a fresh save the old version keeps running.
       if (save()) updates!.apply();
-      else ui!.toast(sv.saveFailed);
+      else ui!.answer(sv.saveFailed);
     },
   });
   if (loaded.kind === 'ok' && loaded.rescued) ui.toast(sv.rescued);
@@ -304,7 +304,7 @@ async function start() {
   function sendToPlot(sx: number, sy: number) {
     const t = plotAt(sx, sy);
     if (!t) return;
-    const other = chosenSeed(), poor = (seed: string) => ui!.toast(sv.seedPoor(sv.seeds[seed], CROPS[seed].seedCost));
+    const other = chosenSeed(), poor = (seed: string) => ui!.answer(sv.seedPoor(sv.seeds[seed], CROPS[seed].seedCost));
     const job = crew.wish(t);
     // One swipe does one kind of work, so harvesting does not water the neighbours. Watering only starts where the finger lands.
     if (!job || (swipeJob ? job !== swipeJob : job === 'water')) return;
@@ -328,7 +328,7 @@ async function start() {
       sides: t.kind === 'plot' ? ['above', 'below', 'right', 'left'] : undefined,
       actions: () => (g.things.includes(t) ? actionsAt(g, t, (id) => crew.queued(id), (id) => crew.ordered(id)) : null),
       best: (all) => suggested(all, usualSeed(t)),
-      choose: (a, again) => { if (!a.no) { learnSign(again); return act(t, a); } ui!.toast(whyNot(a)); if (!ui!.sign.canAct) ui!.sign.close(); },
+      choose: (a, again) => { if (!a.no) { learnSign(again); return act(t, a); } ui!.answer(whyNot(a)); if (!ui!.sign.canAct) ui!.sign.close(); },
     });
     ui!.setHint(hint());
   }
@@ -410,6 +410,7 @@ async function start() {
     settle: () => scene.settleZoom(),
     tap(x, y) {
       const { sign } = ui!;
+      if (!sign.again(x, y) && ui!.tapMessage(x, y)) return;
       if (hen) return ui!.animal(hen);
       if (!sign.again(x, y) && scene.tapFox(scene.toWorld(x, y))) { sign.close(); return; }
       const t = scene.thingAt(scene.toWorld(x, y));
@@ -423,7 +424,7 @@ async function start() {
     },
     hold(x, y) {
       // The other hand may have opened a panel or begun a pause.
-      if (ui!.isOpen) return false;
+      if (ui!.isOpen || ui!.messageAt(x, y)) return false;
       // A slow tap on a hen is still a tap, also when she stands by her house or a field.
       if (hen) return false;
       const t = scene.thingAt(scene.toWorld(x, y));
@@ -478,6 +479,7 @@ async function start() {
     const still = ui!.isStill;
     if (still && swap) swap.until += t.deltaMS;
     if (ui!.isPaused) return;
+    ui!.readMessages(dt);
     if (!still) onEvents(tick(g, dt * CLOCK));
     // At the market the girls load the cart, though no time passes.
     if (!still || ui!.isLoading) {
