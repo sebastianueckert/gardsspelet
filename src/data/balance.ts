@@ -300,6 +300,14 @@ export const BUILDINGS: Record<string, Building> = {
   christmastree: { w: 2, h: 1, solid: true },
   strawgoat: { w: 1, h: 1, solid: true },
   snowman: { w: 1, h: 1, solid: true },
+  orchardtree: { w: 1, h: 1, solid: true },
+  birch: { w: 1, h: 1, solid: true },
+  flowerbed: { w: 1, h: 1, solid: true },
+  stonewall: { w: 1, h: 1, solid: true },
+  birdhouse: { w: 1, h: 1, solid: true },
+  well: { w: 2, h: 1, solid: true },
+  flowerbarrow: { w: 2, h: 1, solid: true },
+  swing: { w: 2, h: 1, solid: true },
 };
 
 /**
@@ -321,10 +329,19 @@ export const DECOR: Record<string, Decoration> = {
   christmastree: { pictures: ['julgran'], days: 'christmas' },
   strawgoat: { pictures: ['julbock'], days: 'christmas' },
   snowman: { pictures: ['snowman'], season: 'winter' },
+  // Not the `appletree` that is picked in autumn. It is smaller, and its apples are only for looks.
+  orchardtree: { pictures: ['orchard.0', 'orchard.1'] },
+  birch: { pictures: ['birch.0', 'birch.1'] },
+  flowerbed: { pictures: ['flowerbed.0', 'flowerbed.1', 'flowerbed.2'] },
+  stonewall: { pictures: ['wall'], joins: true },
+  birdhouse: { pictures: ['birdhouse'] },
+  well: { pictures: ['well'] },
+  flowerbarrow: { pictures: ['flowerbarrow'] },
+  swing: { pictures: ['swing'] },
 };
 export const isFestive = (kind: string) => !!(DECOR[kind]?.days || DECOR[kind]?.season);
 /** So many squares can have small decorations. They have their own land, so that they never take the place of a field. */
-export const DECOR_LAND = 80;
+export const DECOR_LAND = 120;
 
 /** One step of a house that can be improved. `room` is places for animals, or how much of each kind of goods it holds. */
 export interface HouseStep {
@@ -506,6 +523,14 @@ export const SHOP: Record<string, ShopItem> = {
   christmastree: { section: 'decor', cost: 500, fromSeason: 2, needs: {}, gives: { kind: 'building', id: 'christmastree' }, icon: 'julgran.twinkle' },
   strawgoat: { section: 'decor', cost: 300, fromSeason: 3, needs: {}, gives: { kind: 'building', id: 'strawgoat' }, icon: 'julbock.winter' },
   snowman: { section: 'decor', cost: 300, fromSeason: 3, needs: {}, gives: { kind: 'building', id: 'snowman' }, icon: 'snowman.winter' },
+  orchardtree: { section: 'decor', cost: 200, many: true, fromSeason: 2, needs: {}, gives: { kind: 'building', id: 'orchardtree' }, icon: 'orchard.0.autumn' },
+  birch: { section: 'decor', cost: 150, many: true, fromSeason: 1, needs: {}, gives: { kind: 'building', id: 'birch' }, icon: 'birch.0' },
+  flowerbed: { section: 'decor', cost: 40, many: true, fromSeason: 1, needs: {}, gives: { kind: 'building', id: 'flowerbed' }, icon: 'flowerbed.0' },
+  stonewall: { section: 'decor', cost: 30, many: true, fromSeason: 3, needs: {}, gives: { kind: 'building', id: 'stonewall' }, icon: 'wall.h' },
+  birdhouse: { section: 'decor', cost: 80, many: true, fromSeason: 2, needs: {}, gives: { kind: 'building', id: 'birdhouse' }, icon: 'birdhouse' },
+  well: { section: 'decor', cost: 250, fromSeason: 3, needs: {}, gives: { kind: 'building', id: 'well' }, icon: 'well' },
+  flowerbarrow: { section: 'decor', cost: 120, many: true, fromSeason: 2, needs: {}, gives: { kind: 'building', id: 'flowerbarrow' }, icon: 'flowerbarrow' },
+  swing: { section: 'decor', cost: 300, fromSeason: 3, needs: {}, gives: { kind: 'building', id: 'swing' }, icon: 'swing' },
 };
 
 /** Shown as shadows in the catalogue, because they are not in the game yet. */
