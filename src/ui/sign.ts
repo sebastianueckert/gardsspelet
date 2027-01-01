@@ -24,7 +24,7 @@ const BLIND_MS = 500;
 /** After the rows have been swapped for others, a quick second tap does nothing. */
 const TURN_MS = 350;
 /** How long a sign stays on which nothing can be done. */
-const READ_MS = 4000;
+const READ_MS = 7000;
 /** After a tap that can be repeated, the sign stays this long for one more. */
 const MORE_MS = 4000;
 
