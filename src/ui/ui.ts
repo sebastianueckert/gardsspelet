@@ -7,6 +7,7 @@ import { isUntouched, type Kept } from '../save/store';
 import { ageOf, animalPicture, pictureOf, type Art } from '../view/art';
 import { Book, type Card } from './book';
 import { h, num, type Child } from './dom';
+import { Messages, type Message } from './messages';
 import { Sign } from './sign';
 import { StockRow } from './stock';
 
@@ -95,6 +96,8 @@ export class UI {
   private placeBar = h('div', { class: 'placebar box' });
   private hint = h('div', { class: 'hint box' });
   private toasts = h('div', { class: 'toasts' });
+  private messages = new Messages();
+  private boxes = new Map<Message, HTMLElement>();
   private sheet: HTMLElement | null = null;
   private openKind = '';
   /** The sign at a field or a house. */
@@ -111,7 +114,7 @@ export class UI {
       this.soundButton.innerHTML = speaker(!act.muted);
       this.soundButton.setAttribute('aria-pressed', act.muted ? 'false' : 'true');
     };
-    this.soundButton = h('button', { class: 'box sound', 'aria-label': sv.sound, onclick: () => { act.mute(!act.muted); drawSound(); this.toast(act.muted ? sv.soundOff : sv.soundOn); } });
+    this.soundButton = h('button', { class: 'box sound', 'aria-label': sv.sound, onclick: () => { act.mute(!act.muted); drawSound(); this.answer(act.muted ? sv.soundOff : sv.soundOn); } });
     drawSound();
     const pause = h('button', { class: 'box sound', 'aria-label': sv.pause, onclick: () => this.pause() });
     pause.innerHTML = bars;
@@ -189,12 +192,30 @@ export class UI {
     this.hint.hidden = !text || this.isOpen || !this.placeBar.hidden;
     if (text && this.hint.textContent !== text) this.hint.textContent = text;
   }
-  toast(text: string) {
-    if ([...this.toasts.children].some((t) => t.textContent === text)) return;
-    const t = h('div', { class: 'box toast', role: 'status' }, text);
-    this.toasts.append(t);
-    while (this.toasts.children.length > 3) this.toasts.firstChild!.remove();
-    setTimeout(() => t.remove(), 3800);
+  /** News from the farm. */
+  toast(text: string) { this.messages.add(text); this.drawMessages(); }
+  /** The reply to what a finger has just done, such as why something is not possible. */
+  answer(text: string) { this.messages.add(text, true); this.drawMessages(); }
+  /** Nobody reads the messages behind a panel, so they wait until it is closed. */
+  readMessages(seconds: number) { if (!this.isOpen) { this.messages.update(seconds); this.drawMessages(); } }
+  /** Whether a tap meant a message, which then goes. Fingers pass through it, so that a stroke or the view can begin under it. */
+  tapMessage(x: number, y: number): boolean {
+    const m = this.messageAt(x, y);
+    if (m) { this.messages.close(m); this.drawMessages(); }
+    return !!m;
+  }
+  messageAt(x: number, y: number): Message | undefined {
+    for (const [m, el] of this.boxes) { const r = el.getBoundingClientRect(); if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return m; }
+  }
+  private drawMessages() {
+    const { shown } = this.messages;
+    for (const [m, el] of this.boxes) if (!shown.includes(m)) { el.remove(); this.boxes.delete(m); }
+    shown.forEach((m, i) => {
+      if (this.boxes.has(m)) return;
+      const el = h('div', { class: 'box toast', role: 'status' }, m.text, h('i', { 'aria-hidden': 'true' }, '×'));
+      this.boxes.set(m, el);
+      this.toasts.insertBefore(el, this.toasts.children[i] ?? null);
+    });
   }
 
   // --- panels --------------------------------------------------------------
@@ -561,7 +582,7 @@ export class UI {
     /** By hand: the wool falls off where the finger goes, or the milk squirts into the pail. */
     const cut = h('button', { class: 'box shears', hidden: naming || ill || !shearable(this.g, a), onclick: () => {
       const { good, yield: n } = ANIMALS[a.kind];
-      if (room(this.g, good) < n) return this.toast(sv.full(sv.goods[good]));
+      if (room(this.g, good) < n) { say.textContent = sv.full(sv.goods[good]); return; }
       shearing = true;
       cut.style.visibility = 'hidden';
       say.textContent = own.hint;
