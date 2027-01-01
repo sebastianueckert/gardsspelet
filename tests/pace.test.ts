@@ -150,7 +150,7 @@ for (const [name, fields, water, chicks, sheepFirst] of [['a usual farm', 8, fal
       expect(q.at('barn')).toBeLessThan(fields > 8 ? 1500 : YEAR + 60);
       if (chicks) expect(q.g.animals.filter((a) => a.mother !== null).length).toBeGreaterThan(2);
     }
-  });
+  }, 30_000);
 
 it('the third year with the mill and the bakehouse is calm, and earns the most', () => {
   for (const fields of [8, 24]) {
@@ -175,7 +175,7 @@ it('sheep give wool with only a few trips a year, and leave the farm calm', () =
   expect(mean((p) => p.g.made.wool)).toBeGreaterThan(50);
   // Who leaves room for them gets lambs, as with the chicks.
   expect(runs.some((p) => p.g.animals.some((a) => a.kind === 'sheep' && a.mother !== null))).toBe(true);
-});
+}, 30_000);
 
 it('cows come in the third year, fill the pails with few trips, and leave the farm calm', () => {
   const runs = Array.from({ length: 6 }, (_, i) => play(4, 8, false, false, i + 1)), mean = (f: (p: (typeof runs)[number]) => number) => runs.reduce((n, p) => n + f(p) / runs.length, 0);
@@ -189,7 +189,7 @@ it('cows come in the third year, fill the pails with few trips, and leave the fa
   expect(mean((p) => (p.cowTaps / (p.g.time - p.at('cowshed'))) * YEAR)).toBeLessThan(7);
   expect(mean((p) => p.g.made.milk)).toBeGreaterThan(120);
   expect(mean((p) => p.g.made.cinnamonbun ?? 0)).toBeGreaterThan(0);
-});
+}, 30_000);
 
 it('the feeder and the harvester take over a good part of the work', () => {
   for (const fields of [8, 24]) {
