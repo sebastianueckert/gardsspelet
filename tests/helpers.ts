@@ -1,5 +1,5 @@
 import { fillTrough, workHome, type GameEvent } from '../src/core/rules';
-import { newGame, newThing, type GameState } from '../src/core/state';
+import { newAnimal, newGame, newThing, type GameState } from '../src/core/state';
 import type { Box } from '../src/save/store';
 export class MemoryBox implements Box {
   map = new Map<string, string>();
@@ -26,3 +26,10 @@ export function care(g: GameState): GameEvent[] {
 export const deeds = (ev: GameEvent[]) => ev.filter((e) => e.type !== 'stock');
 /** Dice for seasons without a setback, see TROUBLE. */
 export const calm = () => 0.999;
+/** The same farm with a cat or a dog, who have this much trust. */
+export function withPets(...kinds: string[]): GameState { return befriended(0, ...kinds); }
+export function befriended(trust: number, ...kinds: string[]): GameState {
+  const g = settled();
+  for (const kind of kinds) g.animals.push({ ...newAnimal(g.nextId++, kind, kind), trust });
+  return g;
+}

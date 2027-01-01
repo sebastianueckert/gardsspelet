@@ -9,7 +9,7 @@ import type { PlayOptions } from './player';
 
 const TILE = 24;
 /** What the larger animals say. */
-const CALLS: Record<string, SoundName> = { sheep: 'baa', cow: 'moo' };
+const CALLS: Record<string, SoundName> = { sheep: 'baa', cow: 'moo', cat: 'meow', dog: 'woof' };
 /** What the sounds need to know about the picture. Places are art pixels. */
 export interface Stage {
   readonly outfit: Outfit;
@@ -136,7 +136,7 @@ export class FarmSounds {
       const was = (this.girls[i] ??= { x: q.x, y: q.y, way: 0, pets: false }), way = Math.hypot(q.x - was.x, q.y - was.y), x = (q.x + 0.5) * TILE, y = (q.y + 0.8) * TILE;
       was.x = q.x; was.y = q.y;
       const pets = q.action === 'pet';
-      if (loud && pets && !was.pets && this.dice() < 0.6) this.at('meow', x, y, { later: 0.8 });
+      if (loud && pets && !was.pets && this.dice() < 0.6) this.at(CALLS[q.strokes?.kind ?? ''] ?? 'meow', x, y, { later: 0.8 });
       was.pets = pets;
       // On the cart she does not walk.
       if (!q.path.length || dt <= 0) { was.way = 0; return; }

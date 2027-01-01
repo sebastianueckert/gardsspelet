@@ -182,7 +182,10 @@ describe('upgrades', () => {
     const { state } = decode(text);
     expect(state.coins).toBe(old.coins);
     expect(state.time).toBe(old.time);
-    expect(state.animals.map((a) => [a.name, a.trust])).toEqual(old.animals.map((a: any) => [a.name, a.trust]));
+    // The cat of the older farms is theirs, and comes after the animals they had.
+    const cat = JSON.parse(text).version < 21 ? [['', 0]] : [];
+    if (cat.length) expect(state.animals.at(-1)).toMatchObject({ kind: 'cat', name: '', trust: 0 });
+    expect(state.animals.map((a) => [a.name, a.trust])).toEqual([...old.animals.map((a: any) => [a.name, a.trust]), ...cat]);
     // Nothing that was placed has moved or is covered. Older farms have got a trough, full for the hens there are.
     for (const t of old.things) expect(state.things.find((q) => q.id === t.id)).toMatchObject({ kind: t.kind, x: t.x, y: t.y });
     // Whoever has seen the maypole or the Christmas tree before they were for sale has got them.

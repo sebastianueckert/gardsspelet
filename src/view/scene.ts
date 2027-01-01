@@ -1,5 +1,5 @@
 import { Application, Container, Graphics, Sprite, Texture } from 'pixi.js';
-import { ANIMALS, APPLES, DECOR, GOODS, GRAZING, MILL, OVEN, SPRINKLER, WORLD, homeOf, isWild, onPath } from '../data/balance';
+import { ANIMALS, APPLES, DECOR, GOODS, GRAZING, MILL, OVEN, SPRINKLER, WORLD, homeOf, isPet, isWild, onPath } from '../data/balance';
 import { applesReady, foxAt, calendar, has, nibbled, storming, thirsty, withered, foldCalls, grazerOf, hasDrill, hasFeeder, hasMilker, hearts, homeCalls, houseStep, isShorn, mealsLeft, millCalls, oneRound, ovenCalls, roundsLeft, sownNext, specialDays, stallCalls, troughCalls, troughOf, wishReady } from '../core/rules';
 import { inYard, placeProblem, sizeOf, thingAt, type Point } from '../core/grid';
 import type { Animal, GameState, Thing } from '../core/state';
@@ -35,7 +35,7 @@ const foldIcon = (g: GameState, t: Thing) => { const call = foldCalls(g, t), k =
 const onMeadow = (kind: string) => kind === 'ram' || !!ANIMALS[kind]?.grazes;
 /** The names of the small ones in BODY. */
 const SMALL: Record<string, string> = { hen: 'chick', sheep: 'lamb', cow: 'calf' };
-const WORDS: Record<string, string> = { hen: 'cluck', cow: 'moo' };
+const WORDS: Record<string, string> = { hen: 'cluck', cow: 'moo', cat: 'meow', dog: 'woof' };
 /** How long the cows jump for joy when they come out in spring, in seconds. */
 const JOY = 9;
 /** Where a finger finds an animal: the middle of its body above its feet, and how far around it. Its head is so high up. */
@@ -43,6 +43,7 @@ const BODY: Record<string, { up: number; reach: number; head: number }> = {
   hen: { up: 7, reach: 13, head: 14 }, chick: { up: 4, reach: 13, head: 10 }, cock: { up: 12, reach: 13, head: 20 },
   sheep: { up: 13, reach: 18, head: 26 }, lamb: { up: 9, reach: 13, head: 18 }, ram: { up: 14, reach: 19, head: 28 },
   cow: { up: 18, reach: 26, head: 38 }, calf: { up: 13, reach: 15, head: 26 },
+  cat: { up: 9, reach: 14, head: 21 }, dog: { up: 11, reach: 15, head: 26 },
 };
 /** Sheep walk so far from their house to find grass, in squares, and stay so near in winter. */
 const PASTURE = 6.5, WINTER_YARD = 3;
@@ -79,7 +80,6 @@ export class Scene {
   /** Bales of straw on the meadow at the harvest market. Only for looks: the farmer walks past and it moves out of the way. */
   private decor = { body: new Sprite(), shadow: new Sprite() };
   private girls: { body: Sprite; shadow: Sprite }[];
-  private cat = { body: new Sprite(), shadow: new Sprite() };
   private fox = { body: new Sprite(), shadow: new Sprite(), t: 0, act: '' };
   readonly reynard: Fox;
   readonly harvester: Harvester;
@@ -121,7 +121,7 @@ export class Scene {
     this.overlay.addChild(this.ghostGrid, this.ghostSprite);
     this.world.addChild(this.oldGround, this.ground, this.flat, this.marks, this.shadows, this.things, this.clouds, this.overlay, this.bubbles, this.fx);
     this.girls = crew.girls.map(() => ({ body: new Sprite(), shadow: new Sprite() }));
-    for (const q of [...this.girls, this.cat, this.fox, this.machine]) { this.shadows.addChild(q.shadow); this.things.addChild(q.body); }
+    for (const q of [...this.girls, this.fox, this.machine]) { this.shadows.addChild(q.shadow); this.things.addChild(q.body); }
     this.shadows.addChild(this.decor.shadow);
     this.things.addChild(this.decor.body);
     this.outfit = new Outfit(g);
@@ -183,7 +183,7 @@ export class Scene {
       const h = this.hens.get(a.id);
       if (!h) continue;
       const { up: high, reach } = this.bodyOf(h), up = p.y + high;
-      const q = Math.min(Math.hypot(h.x - p.x, h.y - up), this.bond.busy(a.id) ? Math.hypot(h.was.x - p.x, h.was.y - up) : Infinity) / reach;
+      const q = Math.min(Math.hypot(h.x - p.x, h.y - up), this.bond.busy(a.id) || isPet(a.kind) ? Math.hypot(h.was.x - p.x, h.was.y - up) : Infinity) / reach;
       if (q < d) { d = q; best = a; }
     }
     return best;
@@ -878,7 +878,7 @@ export class Scene {
       const m = this.neighbours.moves.find((q) => q.id === id);
       if (!m) { h.body.destroy(); h.shadow.destroy(); this.leaving.delete(id); continue; }
       h.t += dt * 1.3;
-      put(h.body, this.frame(this.art.anim(`${picture}.${m.walks ? 'walk' : 'idle'}`), h.t));
+      put(h.body, this.frame(this.art.anim(`${picture}.${m.walks ? 'walk' : isPet(h.kind) ? 'sit' : 'idle'}`), h.t));
       h.body.scale.x = m.left ? -1 : 1;
       h.body.position.set(Math.round((m.animal.x + 0.5) * TILE), Math.round((m.animal.y + 0.8) * TILE));
       h.body.zIndex = h.body.y;
@@ -928,16 +928,34 @@ export class Scene {
     }
   }
 
-  private syncCat() {
-    const c = this.crew.cat, { body, shadow } = this.cat;
-    if (!this.art.has('cat.sit')) return;
-    put(body, this.frame(this.art.anim(`cat.${c.action}`), this.clock));
-    put(shadow, this.art.pic('cat.shadow'));
-    if (c.path.length) body.scale.x = c.facing === 'left' ? -1 : 1;
-    body.position.set(Math.round((c.x + 0.5) * TILE), Math.round((c.y + 0.8) * TILE));
-    shadow.position.copyFrom(body.position);
-    body.zIndex = body.y + 0.1;
+  /** The cat and the dog walk by themselves, see `Pet` in farmer.ts. A finger finds them like the other animals. */
+  private syncPets(dt: number) {
+    for (const p of this.crew.pets) {
+      const { id, kind } = p.animal, x = (p.x + 0.5) * TILE, y = (p.y + 0.8) * TILE;
+      let h = this.hens.get(id);
+      if (!h) {
+        h = { body: new Sprite(), shadow: new Sprite(), x, y, tx: x, ty: y, wait: 0, left: false, act: p.action, t: 0, young: false, kind, shorn: false, was: { x, y } };
+        this.shadows.addChild(h.shadow);
+        this.things.addChild(h.body);
+        this.hens.set(id, h);
+      }
+      if (h.act !== p.action) { h.act = p.action; h.t = 0; }
+      h.t += dt;
+      h.x = x; h.y = y;
+      h.was.x += (x - h.was.x) * Math.min(1, dt * 5); h.was.y += (y - h.was.y) * Math.min(1, dt * 5);
+      if (p.facing === 'left' || p.facing === 'right') h.left = p.facing === 'left';
+      // The dog wags its tail while it is stroked.
+      const act = p.stroked && h.act === 'sit' && this.art.has(`${kind}.glad`) ? 'glad' : h.act;
+      put(h.body, this.frame(this.art.anim(`${kind}.${act}`), h.t));
+      put(h.shadow, this.art.pic(`${kind}.shadow`));
+      h.body.scale.x = h.left ? -1 : 1;
+      h.body.position.set(Math.round(x), Math.round(y));
+      h.shadow.position.copyFrom(h.body.position);
+      h.body.zIndex = y + 0.1;
+    }
   }
+  /** A pet has run up to a girl. */
+  greeting(id: number) { const h = this.hens.get(id); if (h) { this.says(id); this.burst('icon.heart', 1, h.x, h.y - this.bodyOf(h).head); } }
 
   private bubble(id: number, icon: string | null, x: number, y: number) {
     let b = this.bubbleOf.get(id);
@@ -1066,7 +1084,7 @@ export class Scene {
   private says(id: number) {
     const h = this.hens.get(id);
     if (!h) return;
-    const word = this.art.pic(WORDS[h.kind] ?? 'bleat'), s = new Sprite(word.tex), long = h.kind === 'hen' ? 1 : h.kind === 'cow' ? 3 : 2, up = this.bodyOf(h).head + 4;
+    const word = this.art.pic(WORDS[h.kind] ?? 'bleat'), s = new Sprite(word.tex), long = h.kind === 'hen' ? 1 : h.kind === 'cow' ? 3 : h.kind === 'cat' ? 1 : 2, up = this.bodyOf(h).head + 4;
     // The tip of the bubble is at its left end, so it is moved over when she looks to the left.
     s.pivot.set(word.ax, word.ay);
     this.fly(s, Math.round(h.x + (h.left ? -8 : 7) * long), Math.round(h.y - up), 1.6, 3);
@@ -1112,7 +1130,7 @@ export class Scene {
     this.syncDecor();
     this.syncHens(dt);
     this.syncGirls();
-    this.syncCat();
+    this.syncPets(dt);
     this.syncBirds(dt);
     this.syncFox(dt);
     this.syncHarvester(dt);

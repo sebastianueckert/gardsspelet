@@ -4,7 +4,7 @@ import { move, sell, tick, type GameEvent } from '../src/core/rules';
 import { thingAt } from '../src/core/grid';
 import { CART_SECONDS } from '../src/data/balance';
 import { Crew } from '../src/view/farmer';
-import { settled } from './helpers';
+import { settled, withPets } from './helpers';
 
 const DT = 1 / 30;
 /** The same numbers every time. */
@@ -55,10 +55,11 @@ describe('the two girls', () => {
   });
   it('stroll about, stroke the cat, and never stand in a house or a field', () => {
     const seen = new Set<string>();
-    const { g, crew, run } = farm(5);
+    const { g, crew, run } = farm(5, withPets('cat'));
     run(300, () => {
       for (const q of crew.girls) { seen.add(q.look + q.action); if (!q.path.length) expect(thingAt(g, q.at.x, q.at.y)).toBeUndefined(); }
-      expect(thingAt(g, Math.round(crew.cat.x), Math.round(crew.cat.y))?.kind ?? 'plot').toBe('plot');
+      const [cat] = crew.pets;
+      expect(thingAt(g, Math.round(cat.x), Math.round(cat.y))?.kind ?? 'plot').toBe('plot');
     });
     for (const s of ['awalk', 'bwalk', 'aidle', 'bidle', 'apet', 'bpet']) expect([...seen]).toContain(s);
   });
