@@ -307,6 +307,12 @@ export class Crew {
         q.action = 'pet'; q.rest = 4 + this.dice() * 3;
       })) return;
     }
+    // She sits on the swing for a while. `at` stays in front of it, where she goes on from.
+    const swing = this.g.things.find((t) => t.kind === 'swing');
+    if (swing && other.action !== 'swing' && this.dice() < 0.3) {
+      const front = workSpots(swing).slice(0, sizeOf('swing').w).filter((p) => this.free(p) && far(p, other.end) > 0.5);
+      if (front.length && slow(front, () => { if (other.action === 'swing') return; q.facing = 'down'; q.action = 'swing'; q.rest = 9 + this.dice() * 8; })) return;
+    }
     const house = this.g.things.find((t) => t.kind === 'henhouse');
     if (what > 0.65 && house && this.g.animals.length) {
       const s = sizeOf(house.kind, house.level), y = house.y + s.h;

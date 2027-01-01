@@ -1924,7 +1924,7 @@ def leafy_bush(w, h, season, kind, seed=0):
     return c.im({"spring": "#3c5f38", "summer": "#213f34", "autumn": "#56281f"}[season])
 
 
-def bare_apple_tree(h=54, seed=1):
+def bare_apple_tree(h=54, seed=1, apples=True):
     """The apple tree in winter: crooked branches with snow, and a few apples left for the birds."""
     r, w = RNG(seed), int(h * 0.95) + 4
     c, tips = Cv(w, h + 3), []
@@ -1947,7 +1947,7 @@ def bare_apple_tree(h=54, seed=1):
     branch(w / 2, h + 3, np.pi / 2, h * 0.33, 5.5)
     im = snow_cap(c.im(None), 1, seed, 0.5)
     c = paste(Cv(im.width, im.height), im, 0, 0)
-    for x, y in tips[1::max(1, len(tips) // 5)]:
+    for x, y in tips[1::max(1, len(tips) // 5)] if apples else []:
         c.r(x, y + 1, 3, 3, "#7a1c26").r(x, y + 1, 2, 2, RED).r(x, y + 1, 1, 1, "#ff9a7a").r(x, y, 2, 1, SNOW[4])
     return c.im(None)
 

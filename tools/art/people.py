@@ -484,6 +484,13 @@ def drive(view, n):
     return Pose(view, (0, 0), (0, d), (0, d), feet, hands, hair=(0, 0.9)[n])
 
 
+def swing(n):
+    """Sitting on the swing, seen from the front: 0 far back with the legs tucked in, 1 in the middle, 2 towards us with the legs out."""
+    lean, out = (1, 0, -1)[n], (-4.6, -3.4, -2)[n]
+    hands = ((3.4, 15.6, 9), (22.6, 15.6, 9))
+    return Pose("down", (0, 0), (0, 0), (0, lean), ((0.2, out), (-0.2, out)), hands, hair=(1.2, 0, -1.2)[n], face=("calm", "happy", "happy")[n])
+
+
 VIEWS = ("down", "up", "right")
 ANIMS = {}  # name: (pose function, number of frames, milliseconds)
 for v in VIEWS:
@@ -492,7 +499,7 @@ for v in VIEWS:
     ANIMS["drive." + v] = (lambda n, v=v: drive(v, n), 2, 160)
     ANIMS["carry." + v] = (lambda n, v=v: walk(v, n, True), 6, 110)
 ANIMS |= {"sow": (sow, 6, 130), "harvest": (harvest, 6, 140), "water": (water, 6, 140), "feed": (feed, 6, 130),
-          "collect": (collect, 4, 200), "pet": (pet, 4, 220), "cheer": (cheer, 4, 130)}
+          "collect": (collect, 4, 200), "pet": (pet, 4, 220), "cheer": (cheer, 4, 130), "swing": (swing, 3, 300)}
 
 
 def portrait(who, winter=False):
@@ -543,7 +550,7 @@ def main():
             for name, (pose, count, ms) in ANIMS.items():
                 full = f"farmer.{who}.{name}{season}"
                 for n in range(count):
-                    at.add(f"{full}.{n}", draw(who, pose(n), season != ""), *anchor(name.startswith("drive")))
+                    at.add(f"{full}.{n}", draw(who, pose(n), season != ""), *anchor(name.startswith(("drive", "swing"))))
                 at.anim(full, [f"{full}.{n}" for n in range(count)], ms)
             im = portrait(who, season != "")
             at.add(f"farmer.{who}.portrait{season}", im, im.width // 2, im.height - 1, trim=False)

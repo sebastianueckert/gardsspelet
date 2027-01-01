@@ -4,6 +4,7 @@ import { applesReady, foxAt, calendar, has, nibbled, storming, thirsty, withered
 import { inYard, placeProblem, sizeOf, thingAt, type Point } from '../core/grid';
 import type { Animal, GameState, Thing } from '../core/state';
 import { ageOf, animalPicture, decorPicture, pictureOf, shadowOf, type Anim, type Art, type Pic } from './art';
+import { Birds } from './birds';
 import { Bond, type Friend } from './bond';
 import type { Crew } from './farmer';
 import { Fox } from './fox';
@@ -83,6 +84,8 @@ export class Scene {
   readonly reynard: Fox;
   readonly harvester: Harvester;
   private machine = { body: new Sprite(), shadow: new Sprite(), chaffIn: 0 };
+  private birds = new Birds();
+  private birdPics = new Map<number, Sprite>();
   private flies: Fly[] = [];
   private bits: { body: Sprite; x: number; y: number; vx: number; vy: number; t: number; kind: string }[] = [];
   readonly outfit: Outfit;
@@ -362,14 +365,18 @@ export class Scene {
     l.shadow.visible = !t.away;
     l.shadow.position.set(x, y);
     if (!DECOR[t.kind].joins) {
-      put(l.body, this.art.has(`${name}.twinkle`) ? this.frame(this.art.anim(`${name}.twinkle`), this.clock) : this.art.pic(name, season));
-      put(l.shadow, this.art.pic(this.art.has(`${name}.shadow`) ? `${name}.shadow` : `${name}.${season}.shadow`));
+      // Trees sway while they have their summer leaves.
+      const moving = this.art.has(`${name}.twinkle`) ? `${name}.twinkle` : season === 'summer' && this.art.has(`${name}.wind`) ? `${name}.wind` : '';
+      put(l.body, moving ? this.frame(this.art.anim(moving), this.clock + t.x) : this.art.pic(t.kind === 'swing' ? 'swing.frame' : name, season));
+      const shadow = [`${name}.${season}.shadow`, `${name}.shadow`, `${name}.frame.shadow`].find((s) => this.art.has(s));
+      if (shadow) put(l.shadow, this.art.pic(shadow)); else l.shadow.visible = false;
+      if (t.kind === 'swing') this.drawSwing(l, t);
       return;
     }
     // A fence reaches out to the pieces beside it. A post stands at ends and corners, and a piece alone lies from left to right.
     const lifted = this.ghost?.id === t.id, beside = (dx: number, dy: number) => this.fences.has(`${t.kind} ${t.x + dx} ${t.y + dy}`);
     const [w, e, n, s] = lifted ? [false, false, false, false] : [beside(-1, 0), beside(1, 0), beside(0, -1), beside(0, 1)];
-    const parts = !(w || e || n || s) || (w && e && !n && !s) ? ['h'] : n && s && !w && !e ? ['v'] : [n && 'n', w && 'w', e && 'e', s && 's', 'post'].filter((p): p is string => !!p);
+    const parts = !(w || e || n || s) || (w && e && !n && !s) ? ['h'] : n && s && !w && !e ? ['v'] : [n && 'n', w && 'w', e && 'e', s && 's', this.art.has(`${name}.post`) ? 'post' : 'end'].filter((p): p is string => !!p);
     l.wares ??= [];
     while (l.wares.length < 4) { const q = new Sprite(); this.things.addChild(q); l.wares.push(q); }
     [l.body, ...l.wares].forEach((q, i) => {
@@ -382,6 +389,41 @@ export class Scene {
       q.alpha = l.body.alpha;
     });
     put(l.shadow, this.art.pic(`${name}.${(n || s) && !(w || e) ? 'v' : 'h'}.shadow`));
+  }
+
+  /** The ropes and the seat, and the girl who sits there. She is behind the frame when she swings back. */
+  private drawSwing(l: Look, t: Thing) {
+    const spots = this.art.spots['swing.seat'] ?? [[0, 0]], mid = (spots.length - 1) / 2, who = this.ghost?.id === t.id ? -1 : this.crew.girls.findIndex((q) => q.action === 'swing');
+    if (!l.wares) { l.wares = [new Sprite(), new Sprite()]; this.things.addChild(...l.wares); }
+    const [seat, girl] = l.wares, k = who < 0 ? mid : Math.round(mid + mid * Math.sin(this.clock * 2.4)), behind = k < mid ? -0.05 : 0.05;
+    put(seat, this.art.pic(`swing.seat.${k}`));
+    seat.position.copyFrom(l.body.position);
+    seat.zIndex = l.body.zIndex + behind;
+    seat.alpha = l.body.alpha;
+    girl.visible = who >= 0;
+    if (who < 0) return;
+    const pose = k < mid - 1 ? 0 : k > mid + 1 ? 2 : 1;
+    put(girl, this.art.anim(`farmer.${this.crew.girls[who].look}.swing${this.season === 'winter' ? '.winter' : ''}`).pics[pose]);
+    girl.position.set(l.body.x + spots[k][0], l.body.y + spots[k][1]);
+    girl.zIndex = seat.zIndex + 0.01;
+  }
+
+  /** Small birds come to the birdhouses. */
+  private syncBirds(dt: number) {
+    const homes = this.g.things.filter((t) => t.kind === 'birdhouse' && t.id !== this.ghost?.id).map((t) => ({ id: t.id, x: (t.x + 0.5) * TILE, y: (t.y + 1) * TILE }));
+    const birds = this.birds.update(dt, homes);
+    for (const [id, s] of this.birdPics) if (!birds.has(id)) { s.destroy(); this.birdPics.delete(id); }
+    for (const [id, b] of birds) {
+      let s = this.birdPics.get(id);
+      if (!s) { this.birdPics.set(id, s = new Sprite()); this.things.addChild(s); }
+      s.visible = b.stage !== 'away';
+      if (!s.visible) continue;
+      put(s, this.frame(this.art.anim(`bird.${b.act}`), b.t));
+      s.scale.x = b.left ? -1 : 1;
+      s.position.set(Math.round(b.x), Math.round(b.y));
+      // In the air it is in front of everything, on the roof in front of the birdhouse.
+      s.zIndex = b.act === 'fly' ? WORLD.h * TILE + 50 : b.low ? b.y : homes.find((h) => h.id === id)!.y;
+    }
   }
 
   /** The aphids on the plants, and in a dry spell the sprinkler that turns on the field. True when there is one here. */
@@ -868,7 +910,7 @@ export class Scene {
   private syncGirls() {
     for (const [i, f] of this.crew.girls.entries()) {
       const { body, shadow } = this.girls[i], me = `farmer.${f.look}`, act = f.action === 'ladybirds' ? 'sow' : f.action === 'shear' || f.action === 'milk' || f.action === 'mend' ? 'collect' : f.action;
-      body.visible = shadow.visible = !(f === this.crew.driver && this.riding);
+      body.visible = shadow.visible = !(f === this.crew.driver && this.riding) && f.action !== 'swing';
       if (!body.visible) continue;
       const side = f.facing === 'left' || f.facing === 'right';
       const names = [`${me}.${act}.${f.facing}`, ...(side ? [`${me}.${act}.right`] : []), `${me}.${act}`, `${me}.idle.${f.facing}`, `${me}.idle.right`, `${me}.idle.down`];
@@ -1071,6 +1113,7 @@ export class Scene {
     this.syncHens(dt);
     this.syncGirls();
     this.syncCat();
+    this.syncBirds(dt);
     this.syncFox(dt);
     this.syncHarvester(dt);
     this.syncNeighbours(dt);

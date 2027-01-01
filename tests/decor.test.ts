@@ -8,6 +8,8 @@ import { newThing, type GameState, type Thing } from '../src/core/state';
 import { BUILDINGS, DECOR, DECOR_LAND, MARKETS, SEASON_SECONDS, SHOP, isFestive, onRoad } from '../src/data/balance';
 import { sv } from '../src/data/sv';
 import { decode } from '../src/save/store';
+import { Birds } from '../src/view/birds';
+import { Crew } from '../src/view/farmer';
 import { calm, settled } from './helpers';
 
 const YEAR = 4 * SEASON_SECONDS, MIDSUMMER = 405, CHRISTMAS = 960;
@@ -89,6 +91,44 @@ describe('decorations', () => {
     g.coins = 0;
     g.seen = entries(g).map((e) => e.id);
     expect(news(g, entries(g)).some((e) => DECOR[e.id])).toBe(false);
+  });
+});
+
+describe('the girls and the birds', () => {
+  const dice = (seed: number) => () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+
+  it('sells one well and one swing, and many of the others', () => {
+    for (const i of ['orchardtree', 'birch', 'flowerbed', 'stonewall', 'birdhouse', 'flowerbarrow']) expect(SHOP[i].many, i).toBe(true);
+    for (const i of ['well', 'swing']) expect(SHOP[i].many, i).toBeUndefined();
+  });
+
+  it('lets one girl at a time sit on the swing, and work comes first', () => {
+    const g = rich(YEAR), swing = place(g, 'swing'), crew = new Crew(g, () => 'wheat', () => {}, () => {}, dice(77));
+    const on = () => crew.girls.filter((q) => q.action === 'swing');
+    let seen = 0;
+    for (let t = 0; t < 400; t += 1 / 30) {
+      crew.update(1 / 30, false);
+      expect(on().length).toBeLessThan(2);
+      for (const q of on()) { seen++; expect(workSpots(swing)).toContainEqual({ x: q.at.x, y: q.at.y }); }
+    }
+    expect(seen).toBeGreaterThan(30 * 9);
+    expect(seen).toBeLessThan(30 * 300);
+    while (!on().length) crew.update(1 / 30, false);
+    for (const p of g.things.filter((t) => t.kind === 'plot').slice(0, 2)) crew.send(p.id);
+    expect(on()).toHaveLength(0);
+  });
+
+  it('has a bird at the birdhouse now and then, also after it has been moved', () => {
+    const birds = new Birds(dice(5)), home = { id: 1, x: 200, y: 300 }, stages = new Set<string>();
+    for (let t = 0; t < 120; t += 1 / 30) {
+      const b = birds.update(1 / 30, [home]).get(1)!;
+      stages.add(b.stage);
+      if (b.stage === 'there') expect(Math.hypot(b.x - home.x, b.y - home.y)).toBeLessThan(45);
+    }
+    expect([...stages].sort()).toEqual(['away', 'come', 'go', 'there']);
+    while (birds.update(1 / 30, [home]).get(1)!.stage !== 'there');
+    expect(birds.update(1 / 30, [{ ...home, x: 500 }]).get(1)!.stage).toBe('go');
+    expect(birds.update(1 / 30, []).size).toBe(0);
   });
 });
 
