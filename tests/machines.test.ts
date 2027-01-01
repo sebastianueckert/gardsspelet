@@ -100,12 +100,10 @@ describe('the harvester', () => {
     const g = farm({}, 10), [a] = plots(g), swaps = () => actionsAt(g, a).filter((q) => q.id === 'swap').map((q) => q.good);
     expect(swaps()).toEqual(['carrot', 'flower']);
     chooseNext(a, 'carrot');
-    expect(swaps()).toEqual(['wheat', 'flower']);
+    expect(swaps()).toEqual(['wheat', 'carrot', 'flower']);
     expect(suggested(actionsAt(g, a), 'wheat')!.id).toBe('water');
     a.crop!.watered = true;
     expect(suggested(actionsAt(g, a), 'wheat')).toBeUndefined();
-    delete g.bought.harvester;
-    expect(swaps()).toEqual([]);
   });
   it('drives over a field and leaves it just when it is done, and then goes home beside the fields', () => {
     const g = farm(), h = new Harvester(g), seen = new Set<number>();

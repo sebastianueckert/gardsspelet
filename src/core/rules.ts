@@ -503,6 +503,13 @@ export function workPlot(g: GameState, id: number, seed: string | null): GameEve
   return ev;
 }
 
+/** Another crop has been chosen for a field that still grows. */
+export const toReplace = (plot: Thing) => !!plot.crop && plot.crop.left > 0 && !!plot.next && plot.next !== plot.crop.kind;
+/** What grows there makes room for the chosen crop. Without coins for the seed it stays. */
+export function replaceCrop(g: GameState, plot: Thing): GameEvent[] {
+  return toReplace(plot) ? sow(g, plot, plot.next!, false) : [];
+}
+
 // --- the harvester ---------------------------------------------------------------
 export const hasHarvester = (g: GameState) => has(g, HARVESTER.item) && hasDrill(g);
 /** What is sown here next, by hand or by the seed drill, unless the girls choose something else: the same as before. Undefined for a field where nothing has grown yet. */
