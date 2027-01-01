@@ -1,5 +1,5 @@
 import { ANIMALS, APPLES, bearsApples, CROPS, FEED_ROUNDS, GOODS, GRAZING, MILL, OVEN, RECIPES } from '../data/balance';
-import { applesReady, calendar, cropUnlocked, feedOnTheWay, feedPortion, fieldsRest, forBaking, grazerOf, harvestOf, hasDrill, hasHarvester, houseStep, kept, mangerFill, mangerNeed, millFill, oneRound, ovenFill, ovenRoom, plotJob, recipes, room, seedFrom, spare, stallJob, stallRefill, stallUses, sownNext, toFetch, troughCalls, troughFill, troughOf, wishReady, type SeedFrom } from './rules';
+import { applesReady, calendar, cropUnlocked, eggsToFetch, feedOnTheWay, feedPortion, fieldsRest, forBaking, grazerOf, harvestOf, hasDrill, hasHarvester, houseStep, kept, mangerFill, mangerNeed, millFill, oneRound, ovenFill, ovenRoom, plotJob, recipes, room, seedFrom, spare, stallJob, stallRefill, stallUses, sownNext, toFetch, troughCalls, troughFill, troughOf, wishReady, type SeedFrom } from './rules';
 import type { GameState, Thing } from './state';
 
 /** Why something can not be done now. The texts are in sv.sign. */
@@ -12,6 +12,7 @@ export interface Action {
   target: number;
   /** What is sown, baked or given away. */
   good?: string;
+  /** How much of it, or how many eggs are fetched. */
   amount?: number;
   /** What it takes from the storage. */
   uses?: Record<string, number>;
@@ -75,7 +76,7 @@ function henhouseActions(g: GameState, t: Thing, queued: Queued, ordered: (thing
   const { good, yield: n } = ANIMALS.hen;
   const no: Why | null = !g.animals.some((a) => ANIMALS[a.kind]?.home === t.kind) ? 'noHens' : !toFetch(g, t.kind) ? 'noEggs' : queued(t.id).length ? 'busy' : room(g, good) < n ? 'full' : null;
   // She also fills a trough that is nearly empty, and then the button says so.
-  return [{ id: 'eggs', target: t.id, ...(no ? { no } : food(g, ANIMALS.hen.feed, feedOnTheWay(g))) }, ...feed(g, queued, ordered)];
+  return [{ id: 'eggs', target: t.id, ...(no ? { no } : { amount: eggsToFetch(g), ...food(g, ANIMALS.hen.feed, feedOnTheWay(g)) }) }, ...feed(g, queued, ordered)];
 }
 
 function treeAction(g: GameState, t: Thing, queued: string[]): Action {

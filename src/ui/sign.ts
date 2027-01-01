@@ -177,7 +177,11 @@ export class Sign {
 
   /** The sign may grow while it is open, but it never shrinks. */
   private measure(): boolean {
+    // Without the width it was given, so that a longer text makes it wider.
+    const { style } = this.el, set = style.width;
+    style.width = '';
     const w = Math.max(this.size.w, this.el.offsetWidth), high = Math.max(this.size.h, this.el.offsetHeight);
+    style.width = set;
     if (w === this.size.w && high === this.size.h) return false;
     this.size = { w, h: high };
     return true;
@@ -245,6 +249,7 @@ export class Sign {
       if (a.seed === 'own') note(-a.amount!, GOODS[a.good!].icon);
       if (a.coins) note(pays ? -a.coins : a.coins, 'icon.coin');
       if (a.amount && ['flour', 'grind', 'take'].includes(a.id)) note(a.amount, GOODS[a.good!].icon);
+      if (a.amount && a.id === 'eggs') note(a.amount, ICONS.eggs);
     }
     if (!group && a.no) notes.push(h('i', {}, whyText(a)));
     const label = [text, !group && a.no && whyText(a), !group && uses.length > 0 && words.takes(uses.map(([k, n]) => `${n} ${sv.goods[k].toLowerCase()}`).join(', ')), a.ordered && words.ordered(a.ordered)].filter(Boolean).join(', ');

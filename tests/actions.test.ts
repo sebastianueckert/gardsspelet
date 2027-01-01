@@ -1,7 +1,8 @@
 import { describe, expect, it, test } from 'vitest';
 import { actionsAt, hasSign, suggested, type Action } from '../src/core/actions';
-import { capacity, workAt } from '../src/core/rules';
+import { capacity, workAt, workHome } from '../src/core/rules';
 import { newAnimal, newThing, type GameState, type Thing } from '../src/core/state';
+import { FULL_TRUST_BONUS_EVERY, TRUST_PER_HEART } from '../src/data/balance';
 import { sv } from '../src/data/sv';
 import { signSpot } from '../src/ui/sign';
 import { settled } from './helpers';
@@ -65,6 +66,20 @@ describe('the henhouse', () => {
     expect(suggested(actionsAt(g, house), 'wheat')?.target).toBe(at(g, 'trough').id);
     g.animals[0].waiting = 1;
     expect(suggested(actionsAt(g, house), 'wheat')?.id).toBe('eggs');
+  });
+  it('says how many eggs there are, which is what the girl brings home', () => {
+    for (const space of [Infinity, 7, 5]) {
+      const g = farm(), house = at(g, 'henhouse');
+      hens(g, 3);
+      // The second hen has five hearts, and her next round but one has the extra egg.
+      Object.assign(g.animals[1], { trust: TRUST_PER_HEART * 4, collected: FULL_TRUST_BONUS_EVERY - 2 });
+      for (const a of g.animals) a.waiting = 2;
+      if (space < Infinity) g.stock.egg = capacity(g) - space;
+      const before = g.stock.egg ?? 0, { amount } = actionsAt(g, house)[0];
+      if (space === Infinity) expect(amount).toBe(13);
+      workHome(g, house.id);
+      expect(g.stock.egg - before).toBe(amount);
+    }
   });
   it('says why the trough is not filled', () => {
     const g = farm(), trough = at(g, 'trough');
