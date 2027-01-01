@@ -208,6 +208,7 @@ export function tick(g: GameState, dt: number, dice: () => number = Math.random)
   const days = specialDays(g);
   if (days !== daysBefore) ev.push({ type: 'days', days });
   if (days !== 'dry') for (const t of g.things) if (t.wet) delete t.wet;
+  ev.push(...sprinkle(g));
   for (const { crop } of g.things) if (crop && crop.left > 0) {
     if (thirsty(g, crop)) crop.dry = (crop.dry ?? 0) + dt; else if (crop.dry && (days === 'dry' || !withered(crop))) crop.dry = 0;
     if (crop.pests !== undefined) crop.pests += dt;
@@ -431,7 +432,8 @@ export const seedReserve = (g: GameState) => Math.min(g.things.filter((t) => t.k
 
 /** How long a crop that is sown now needs. It follows the field that is ready at nearly the same time. */
 function ripeTogether(g: GameState, crop: string, watered: boolean): number {
-  const { seconds } = CROPS[crop], speed = growth(g, { kind: crop, watered });
+  // What the sprinkler waters from the first moment has the whole bonus already.
+  const seconds = CROPS[crop].seconds * (sprinkles(g) ? 1 - WATER_BONUS : 1), speed = growth(g, { kind: crop, watered });
   if (!speed) return seconds;
   let best = seconds, d = FIELD_JOIN;
   for (const { crop: c } of g.things) {
@@ -440,6 +442,16 @@ function ripeTogether(g: GameState, crop: string, watered: boolean): number {
     if (off <= d) { d = off; best = wait * speed; }
   }
   return best;
+}
+
+/** Does the sprinkler water the fields now? Always, except while they rest in winter. */
+const sprinkles = (g: GameState) => has(g, SPRINKLER) && !fieldsRest(g);
+/** It waters what is sown at once, see `sow()`. This is for what grew before it was bought, or was sown in winter. */
+function sprinkle(g: GameState): GameEvent[] {
+  if (!sprinkles(g)) return [];
+  const dry = g.things.filter((t) => t.crop && t.crop.left > 0 && !t.crop.watered);
+  for (const t of dry) waterCrop(t.crop!);
+  return dry.map((t) => ({ type: 'watered', thing: t.id }));
 }
 
 function waterCrop(c: Crop): void {
@@ -455,7 +467,7 @@ function sow(g: GameState, plot: Thing, crop: string, drill: boolean): GameEvent
   if (seed === 'bought') g.coins -= CROPS[crop].seedCost;
   g.flags.sown = true;
   if (!first) g.flags.resown = true;
-  const watered = !!plot.wet, total = first ? FIRST_CROP_SECONDS : ripeTogether(g, crop, watered);
+  const watered = !!plot.wet || sprinkles(g), total = first ? FIRST_CROP_SECONDS : ripeTogether(g, crop, watered);
   plot.crop = { kind: crop, left: total, total, watered };
   delete plot.next;
   return [{ type: 'sown', thing: plot.id, crop, seed, drill }, ...ev];

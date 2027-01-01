@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { newAnimal, newThing, type Animal, type GameState } from '../src/core/state';
 import { buy, foxAt, growth, harvestOf, isShorn, jobAt, nibbled, nurse, pet, price, sale, sellAnimal, specialDays, storming, tick, troughCalls, withered, workAt, workPlot, works, type GameEvent } from '../src/core/rules';
 import { actionsAt, hasSign, suggested } from '../src/core/actions';
-import { ANIMALS, CROPS, DRY, FOX, ILL, MEDICINE, PESTS, STORM, SEASON_SECONDS as S, SPRINKLER, TROUBLE } from '../src/data/balance';
+import { ANIMALS, CROPS, DRY, FOX, ILL, MEDICINE, PESTS, STORM, SEASON_SECONDS as S, SPRINKLER, TROUBLE, WATER_BONUS } from '../src/data/balance';
 import { sv } from '../src/data/sv';
 import { Fox } from '../src/view/fox';
 import { isOpen } from '../src/core/grid';
@@ -60,7 +60,7 @@ describe('the dry spell', () => {
     const g = at(DROUGHT + 1), p = field(g, 60);
     g.bought[SPRINKLER] = 1;
     run(g, 40);
-    expect([p.crop!.left, withered(p.crop!)]).toEqual([20, false]);
+    expect([p.crop!.left, withered(p.crop!)]).toEqual([60 * (1 - WATER_BONUS) - 40, false]);
     p.crop!.dry = 99;
     run(g, 1);
     expect(withered(p.crop!)).toBe(false);
