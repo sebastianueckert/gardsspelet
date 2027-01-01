@@ -457,6 +457,7 @@ function sow(g: GameState, plot: Thing, crop: string, drill: boolean): GameEvent
   if (!first) g.flags.resown = true;
   const watered = !!plot.wet, total = first ? FIRST_CROP_SECONDS : ripeTogether(g, crop, watered);
   plot.crop = { kind: crop, left: total, total, watered };
+  delete plot.next;
   return [{ type: 'sown', thing: plot.id, crop, seed, drill }, ...ev];
 }
 
@@ -483,21 +484,22 @@ export function workPlot(g: GameState, id: number, seed: string | null): GameEve
   add(g.made, c.kind, amount);
   const ev: GameEvent[] = [{ type: 'gain', good: c.kind, amount, thing: id }, store(g, c.kind, amount, id)];
   plot.crop = null;
-  delete plot.next;
-  if (hasDrill(g)) ev.push(...sow(g, plot, wish ?? c.kind, true));
+  // The field remembers, so that the same is sown again unless the girls choose something else.
+  plot.next = wish ?? c.kind;
+  if (hasDrill(g)) ev.push(...sow(g, plot, plot.next, true));
   return ev;
 }
 
 // --- the harvester ---------------------------------------------------------------
 export const hasHarvester = (g: GameState) => has(g, HARVESTER.item) && hasDrill(g);
-/** What the seed drill sows here after the next harvest, unless the girls choose something else. */
-export const sownNext = (plot: Thing) => plot.next ?? plot.crop!.kind;
+/** What is sown here next, by hand or by the seed drill, unless the girls choose something else: the same as before. Undefined for a field where nothing has grown yet. */
+export const sownNext = (plot: Thing): string | undefined => plot.next ?? plot.crop?.kind;
 /** Chooses that. With the harvester a field is not ripe for long, so it can be chosen at any time. */
 export function chooseNext(plot: Thing, crop: string): void {
-  if (!plot.crop || plot.crop.kind === crop) delete plot.next; else plot.next = crop;
+  if (plot.crop?.kind === crop) delete plot.next; else plot.next = crop;
 }
 /** Can the harvester do this field? It leaves a ripe one alone while there is no room for the harvest or no coins for the seed. Nothing is lost. */
-const canReap = (g: GameState, t: Thing) => t.kind === 'plot' && !!t.crop && t.crop.left <= 0 && room(g, t.crop.kind) >= harvestOf(g, t.crop) && !!seedFrom(g, sownNext(t));
+const canReap = (g: GameState, t: Thing) => t.kind === 'plot' && !!t.crop && t.crop.left <= 0 && room(g, t.crop.kind) >= harvestOf(g, t.crop) && !!seedFrom(g, sownNext(t)!);
 /** It drives along the rows, so a field on the same row is nearer than one below. */
 const drive = (g: GameState, t: Thing) => Math.abs(t.x - g.harvester.x) + 2.5 * Math.abs(t.y - g.harvester.y);
 function reap(g: GameState, dt: number): GameEvent[] {

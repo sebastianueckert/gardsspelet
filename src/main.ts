@@ -5,7 +5,7 @@ import { Application } from 'pixi.js';
 import { ANIMALS, APPLES, BUILDINGS, CLOCK, CROPS, DECOR, GOODS, HENHOUSE_AT, isFestive, isPet, MILL, RECIPES, SHOP, SPRINKLER } from './data/balance';
 import { sv } from './data/sv';
 import { actionsAt, hasSign, suggested, type Action } from './core/actions';
-import { buy, chooseGood, chooseNext, chooseRecipe, grantWish, grazerOf, has, hasHarvester, nurse, nextStep, houseStep, improve, kept, freePlaces, improvements, letSit, move, pet, mangerFill, mangerNeed, plotJob, rename, seedFrom, sell, sellAnimal, shear, shopStatus, stallJob, tick, toFetch, troughCalls, winterRests, type GameEvent } from './core/rules';
+import { buy, chooseGood, chooseNext, chooseRecipe, grantWish, grazerOf, has, hasHarvester, nurse, nextStep, houseStep, improve, kept, freePlaces, improvements, letSit, move, pet, mangerFill, mangerNeed, plotJob, rename, seedFrom, sell, sellAnimal, shear, shopStatus, sownNext, stallJob, tick, toFetch, troughCalls, winterRests, type GameEvent } from './core/rules';
 import { toggleSaving } from './core/catalogue';
 import { growSpot, placeProblem, sizeOf, suggestSpot } from './core/grid';
 import { newGame, type Animal, type GameState, type Thing } from './core/state';
@@ -84,15 +84,17 @@ async function start() {
     location.reload();
   }
 
-  /** The seed for bare fields: the one that was sown last. */
+  /** The seed for fields where nothing has grown yet: the one that was chosen last. All others get the same again. */
   let sowing = 'wheat';
-  /** Another crop for the seed drill. It counts for the next strokes too, and after a while the drill sows the same again. */
-  let swap: { seed: string; until: number } | null = null;
+  const usualSeed = (t: Thing) => sownNext(t) ?? sowing;
+  /** Another crop than before. It counts for the next strokes too, and after a while every field gets the same again. `bare` was chosen at a bare field, so it does not change what the seed drill does. */
+  let swap: { seed: string; until: number; bare: boolean } | null = null;
   const SWAP_MS = 15_000;
   function seedFor(job: Job): string | null {
-    if (job !== 'harvest') return sowing;
+    if (job !== 'harvest' && job !== 'sow') return null;
     const now = performance.now();
     if (!swap || now > swap.until) return swap = null;
+    if (job === 'harvest' && swap.bare) return null;
     swap.until = now + SWAP_MS;
     return swap.seed;
   }
@@ -311,7 +313,11 @@ async function start() {
     const job = crew.wish(t);
     // One swipe does one kind of work, so harvesting does not water the neighbours. Watering only starts where the finger lands.
     if (!job || (swipeJob ? job !== swipeJob : job === 'water')) return;
-    if (job === 'sow' && !seedFrom(g, sowing)) return ui!.toast(sv.seedPoor(sv.seeds[sowing], CROPS[sowing].seedCost));
+    if (job === 'sow') {
+      const seed = (task ? task.seed : seedFor(job)) ?? usualSeed(t);
+      if (!seedFrom(g, seed)) return ui!.toast(sv.seedPoor(sv.seeds[seed], CROPS[seed].seedCost));
+      chooseNext(t, seed);
+    }
     swipeJob = job;
     if (job === 'harvest' && hasHarvester(g)) { const seed = seedFor(job); if (seed) chooseNext(t, seed); }
     task = crew.send(t.id, task);
@@ -324,7 +330,7 @@ async function start() {
       // Above a field there is mostly another field or the meadow, below it the sign would hide what is going to be done next.
       sides: t.kind === 'plot' ? ['above', 'below', 'right', 'left'] : undefined,
       actions: () => (g.things.includes(t) ? actionsAt(g, t, (id) => crew.queued(id), (id) => crew.ordered(id)) : null),
-      best: (all) => suggested(all, sowing),
+      best: (all) => suggested(all, usualSeed(t)),
       choose: (a, again) => { if (!a.no) { learnSign(again); return act(t, a); } ui!.toast(whyNot(a)); if (!ui!.sign.canAct) ui!.sign.close(); },
     });
     ui!.setHint(hint());
@@ -345,7 +351,11 @@ async function start() {
       if (plotJob(g, t) !== 'harvest') { ui!.toast(sv.sownNext(sv.goods[a.good!])); return; }
     }
     if (a.id === 'sow' || a.id === 'swap') sowing = a.good!;
-    if (a.id === 'swap') swap = { seed: a.good!, until: performance.now() + SWAP_MS };
+    if (a.id === 'swap') swap = { seed: a.good!, until: performance.now() + SWAP_MS, bare: false };
+    else if (a.id === 'sow') {
+      swap = a.good === usualSeed(t) ? null : { seed: a.good!, until: performance.now() + SWAP_MS, bare: true };
+      chooseNext(t, a.good!);
+    }
     else if (a.id === 'harvest') swap = null;
     crew.send(a.target, null, a.most);
   }

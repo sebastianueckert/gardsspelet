@@ -172,16 +172,19 @@ def cat_close(k, eye=1.0, tip=0, nod=(0, 0), breath=0.0, lean=0.0):
 
 
 # The same bubble as the hens have, with other words.
-LETTERS = {"V": ("k...k", "k...k", "k...k", ".k.k.", "..k.."), "O": (".kkk.", "k...k", "k...k", "k...k", ".kkk."), "F": ("kkkkk", "k....", "kkk..", "k....", "k...."),
-           "M": ("k...k", "kk.kk", "k.k.k", "k...k", "k...k"), "J": ("...k", "...k", "...k", "k..k", ".kk."), "A": (".kkk.", "k...k", "kkkkk", "k...k", "k...k"), "U": ("k...k", "k...k", "k...k", "k...k", ".kkk."), "!": ("k", "k", "k", ".", "k")}
+LETTERS = {
+    "m": ("", "", "xxxx.", "x.x.x", "x.x.x", "x.x.x", "x.x.x", ""), "j": ("..x", "", "..x", "..x", "..x", "..x", "x.x", ".x."), "a": ("", "", ".xx.", "...x", ".xxx", "x..x", ".xxx", ""),
+    "u": ("", "", "x..x", "x..x", "x..x", "x..x", ".xxx", ""), "v": ("", "", "x...x", "x...x", ".x.x.", ".x.x.", "..x..", ""), "o": ("", "", ".xx.", "x..x", "x..x", "x..x", ".xx.", ""),
+    "f": (".xx", "x..", "xxx", "x..", "x..", "x..", "x..", ""), "!": ("x", "x", "x", "x", "x", "", "x", ""),
+}
 
 
 def bubble(word):
-    rows = [".".join(LETTERS[c][i] for c in word) for i in range(5)]
-    w = len(rows[0])
-    top = [" " + "." * (w + 4) + " "]
-    body = ["." * (w + 6)] + ["..." + r.replace("k", "x") + "..." for r in rows] + ["." * (w + 6)]
-    frame = [" " + "k" * (w + 6) + " "] + ["k" + r + "k" for r in body] + [" kk...." + "k" * (w + 1) + " ", "  k..k" + " " * (w + 2), "  k.k " + " " * (w + 2), "  kk  " + " " * (w + 2)]
+    wide = {c: max(map(len, LETTERS[c])) for c in word}
+    rows = ["." + ".".join(LETTERS[c][i].ljust(wide[c], ".") for c in word) + "." for i in range(8)]
+    w = len(rows[0]) + 2
+    frame = [" " + "k" * w + " "] + ["k" + r + "k" for r in ["." * w] + ["." + r + "." for r in rows] + ["." * w]]
+    frame += [" kk..." + "k" * (w - 5) + " ", "  k.k", "  kk"]
     return pixels(frame, dict(zip("k.x", ("#3b2430", "#fbf0d9", "#8a3b32"))), line=False)
 
 
@@ -220,8 +223,8 @@ def build():
     add("cat.close.idle", [large(), large(breath=1), large(eye=0), large(tip=1), large(tip=2), large(nod=(0.9, 0.3))], foot, 190,
         (0, 0, 0, 1, 1, 1, 0, 2, 0, 0, 3, 4, 3, 0, 1, 1, 0, 5, 5, 5, 5, 0), False)
     add("cat.close.happy", [large(eye=0, nod=(0, -0.3)), large(eye=0, lean=0.7, nod=(0, 0.2), breath=1), large(eye=0, lean=1.2, nod=(0, 0.6), breath=1, tip=1), large(eye=0, lean=0.7, nod=(0, 0.2))], foot, 280, None, False)
-    at.add("woof", bubble("VOFF!"), 3, 11)
-    at.add("meow", bubble("MJAU"), 3, 11)
+    at.add("woof", bubble("voff!"), 3, 14)
+    at.add("meow", bubble("mjau!"), 3, 14)
     at.save()
 
 

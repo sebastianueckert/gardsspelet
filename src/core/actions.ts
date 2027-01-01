@@ -167,7 +167,7 @@ function usualActions(g: GameState, t: Thing, queued: Queued, ordered: (thing: n
   return t.shop ? stallActions(g, t, queued(t.id)) : [];
 }
 
-/** The action that a second tap does: the most useful one that is possible. `seed` is what was sown last. */
+/** The action that a second tap does: the most useful one that is possible. `seed` is what grew on the field before. */
 export function suggested(all: Action[], seed: string): Action | undefined {
   // Another crop is only for those who look for it, never for a quick second tap.
   const can = all.filter((a) => !a.no && a.id !== 'swap');
